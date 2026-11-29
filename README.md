@@ -5,7 +5,7 @@
 > **Coming soon:** the first preview, **version 0.1**, will be released on **Friday, December 4, 2026**.
 > Watch this repository (or star it) to be notified when it is out.
 
-![Standing in the middle of the city: classes rise as buildings on both sides of the square, the other parts of the system line the skyline](docs/images/street-level-day.jpg)
+![A software system as a city in daylight: groups of towers in different colours, canals, roads and bridges between them, mountains on the horizon](docs/images/hero-city-day.jpg)
 
 ---
 
@@ -18,8 +18,8 @@ CodeCivitas turns a codebase into a city you can walk through:
 
 - **Projects become towns, namespaces become districts, types become buildings.** Where something stands tells you
   where it belongs. Big things look big, small things look small.
-- **Lenses answer questions.** Instead of switching layers on and off, you ask a question, such as *"What is
-  important here?"*, *"What is never used?"* or *"What is affected if I change this?"*, and the city shows the answer.
+- **Lenses answer questions.** Instead of switching layers on and off, you ask a question, such as *"Where is it
+  complicated?"*, *"What is no longer used?"* or *"What is affected if I change this?"*, and the city shows the answer.
 - **Your AI agent is your guide.** It can take you on a tour, point at the places that matter and explain how they fit
   together. You and the agent look at the same city at the same time, and you always keep the wheel.
 - **Facts come from the code, words come from the AI.** The structure you see is measured, not guessed. The agent adds
@@ -27,32 +27,43 @@ CodeCivitas turns a codebase into a city you can walk through:
 - **Every path ends at the real line of code.** The city is a way in, not a replacement. One click and you are in the
   source.
 
-## A first look
+## See where your agent is looking
+
+![The whole city at dusk from above: a warm light in the centre with beams running to many buildings that glow faintly](docs/images/agent-light-cone-dusk.jpg)
+
+An AI agent reads code all the time, and usually you cannot see where. In CodeCivitas it leaves a trail: what it has
+just read lights up, together with the code it is likely to read next. You see at a glance which part of the system
+your agent is working with, and which parts it has not touched.
+
+![An airport outside the city: a small plane labelled with the agent's name stands at the terminal](docs/images/agent-arrives-airport.jpg)
+
+When an agent connects, its plane lands.
+
+## A closer look
+
+![A selected building split into floors next to the real C# code, with one method highlighted and a card with facts about the class](docs/images/city-and-code.jpg)
+
+**Straight to the code.** Pick a building and read the real source beside the city. Each floor is a member, and the
+card tells you what the class is, who uses it and what it uses.
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/images/city-overview.jpg" alt="A whole software system seen from above: every project a town, every coloured block a district, the arcs show how the parts depend on each other"></td>
-    <td width="50%"><img src="docs/images/street-level-night.jpg" alt="The same street at night: lit windows mark the code that other code relies on"></td>
+    <td width="50%"><img src="docs/images/system-connections.jpg" alt="The city at dusk from above with glowing arcs between the projects"></td>
+    <td width="50%"><img src="docs/images/lens-unused.jpg" alt="A darkened city where a few buildings glow red; a card explains why the selected class is likely unused"></td>
   </tr>
   <tr>
-    <td><b>See the whole system.</b> From above, the parts of your software and the ties between them at one glance.</td>
-    <td><b>Day and night.</b> At night the lit windows show which code the rest of the system relies on.</td>
+    <td><b>See the whole system.</b> The main connections between projects at a glance.</td>
+    <td><b>Ask a question.</b> <i>"What is no longer used?"</i> The city shows the candidates and says why, and what
+      speaks against it.</td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/images/city-street.jpg" alt="Close to a building: a panel tells what it is, who uses it and what it uses"></td>
-    <td width="50%"><img src="docs/images/lens-complexity.jpg" alt="The lens 'Where is it complicated?' lights up the heaviest parts of a large system with 100,000 types"></td>
+    <td width="50%"><img src="docs/images/guided-tour.jpg" alt="The city with a tour bar showing station 2 of 4, its explanation and a field to ask a question"></td>
+    <td width="50%"><img src="docs/images/evening-street.jpg" alt="An evening view of tall buildings with lit windows, trees and a river"></td>
   </tr>
   <tr>
-    <td><b>Walk the streets.</b> Every building is a piece of your code. Click it and you learn what it is, who uses it
-      and what it depends on.</td>
-    <td><b>Ask a question.</b> <i>"Where is it complicated?"</i> The city lights up the answer, even for very large
-      systems.</td>
-  </tr>
-  <tr>
-    <td colspan="2"><img src="docs/images/city-and-code.jpg" alt="The city next to the real source code: the selected building opens at the matching lines"></td>
-  </tr>
-  <tr>
-    <td colspan="2"><b>Straight to the code.</b> Pick a building, and the real source opens right beside the city.</td>
+    <td><b>Take a tour.</b> Your agent walks you through the code station by station, and you can ask about any of
+      them.</td>
+    <td><b>Day and night.</b> After dark, lit windows show which classes other code refers to.</td>
   </tr>
 </table>
 
