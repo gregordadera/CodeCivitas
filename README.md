@@ -46,26 +46,21 @@ When an agent connects, its plane lands.
 **Straight to the code.** Pick a building and read the real source beside the city. Each floor is a member, and the
 card tells you what the class is, who uses it and what it uses.
 
-<table>
-  <tr>
-    <td width="50%"><img src="docs/images/system-connections.jpg" alt="The city at dusk from above with glowing arcs between the projects"></td>
-    <td width="50%"><img src="docs/images/lens-unused.jpg" alt="A darkened city where a few buildings glow red; a card explains why the selected class is likely unused"></td>
-  </tr>
-  <tr>
-    <td><b>See the whole system.</b> The main connections between projects at a glance.</td>
-    <td><b>Ask a question.</b> <i>"What is no longer used?"</i> The city shows the candidates and says why, and what
-      speaks against it.</td>
-  </tr>
-  <tr>
-    <td width="50%"><img src="docs/images/guided-tour.jpg" alt="The city with a tour bar showing station 2 of 4, its explanation and a field to ask a question"></td>
-    <td width="50%"><img src="docs/images/evening-street.jpg" alt="An evening view of tall buildings with lit windows, trees and a river"></td>
-  </tr>
-  <tr>
-    <td><b>Take a tour.</b> Your agent walks you through the code station by station, and you can ask about any of
-      them.</td>
-    <td><b>Day and night.</b> After dark, lit windows show which classes other code refers to.</td>
-  </tr>
-</table>
+![The city at dusk from above with glowing arcs between the projects](docs/images/system-connections.jpg)
+
+**See the whole system.** The main connections between projects at a glance.
+
+![A darkened city where a few buildings glow red; a card explains why the selected class is likely unused](docs/images/lens-unused.jpg)
+
+**Ask a question.** *"What is no longer used?"* The city shows the candidates and says why, and what speaks against it.
+
+![The city with a tour bar showing station 2 of 4, its explanation and a field to ask a question](docs/images/guided-tour.jpg)
+
+**Take a tour.** Your agent walks you through the code station by station, and you can ask about any of them.
+
+![An evening view of tall buildings with lit windows, trees and a river](docs/images/evening-street.jpg)
+
+**Day and night.** After dark, lit windows show which classes other code refers to.
 
 <sub>Screenshots of a work-in-progress build, showing a generated sample system. The release may look different.</sub>
 
