@@ -25,8 +25,8 @@ repository when this code is broken. Usually a friendly note comes first; seriou
 
 ## Reporting
 
-If someone breaks this code, please tell the maintainer privately through the contact details at
-[www.dadera.de](https://www.dadera.de), or use **Report content** in the menu of the comment on GitHub. Reports are
+If someone breaks this code, please tell the maintainer privately at
+[contact@dadera.de](mailto:contact@dadera.de), or use **Report content** in the menu of the comment on GitHub. Reports are
 treated confidentially.
 
 This code applies in all spaces of the project: issues, pull requests, discussions and anywhere you represent the
