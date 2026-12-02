@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Question or help
+    url: https://github.com/gregordadera/CodeCivitas/discussions/categories/q-a
+    about: Ask how something works or how to set it up.
+  - name: Show what you built
+    url: https://github.com/gregordadera/CodeCivitas/discussions/categories/show-and-tell
+    about: Tours, a fork for another language, your city. We would love to see it.
+  - name: Security problem
+    url: https://github.com/gregordadera/CodeCivitas/security/advisories/new
+    about: Report a vulnerability privately. Please never in a public issue.

@@ -1,0 +1,79 @@
+name: Bug report
+description: Something does not work, or the city shows something wrong.
+labels: ["bug", "needs triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for reporting. Please do not post code, names or screenshots you are not allowed to share.
+        Security problems go to the [Security tab](https://github.com/gregordadera/CodeCivitas/security), not here.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect, and what happened instead?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: The shorter, the better. Can you reproduce it with the sample city?
+      placeholder: |
+        1. Start CodeCivitas with the sample city
+        2. Open the lens "What is no longer used?"
+        3. ...
+    validations:
+      required: true
+  - type: dropdown
+    id: source
+    attributes:
+      label: Which city?
+      options:
+        - The sample city
+        - My own C# / .NET solution
+        - A model file
+    validations:
+      required: true
+  - type: dropdown
+    id: agent
+    attributes:
+      label: Which agent was connected?
+      options:
+        - None
+        - Codex
+        - Claude Code
+        - OpenCode
+        - Another agent (please name it below)
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: CodeCivitas version
+      placeholder: "0.1.0"
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Operating system, browser and Node.js version
+      placeholder: "Windows 11, Chrome 142, Node.js 24.2"
+    validations:
+      required: true
+  - type: textarea
+    id: size
+    attributes:
+      label: Size of your solution
+      description: Only for your own solution. Roughly how many projects and types? Anything special about it?
+  - type: textarea
+    id: log
+    attributes:
+      label: Output of the command line
+      description: Start CodeCivitas with `--verbose` and paste what it printed. Remove anything private.
+      render: text
+  - type: textarea
+    id: more
+    attributes:
+      label: Anything else?
+      description: Screenshots, the agent you used if it is not in the list, ideas about the cause.

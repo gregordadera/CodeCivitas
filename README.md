@@ -5,6 +5,8 @@
 > **Coming soon:** the first preview, **version 0.1**, will be released on **Friday, December 4, 2026**.
 > Watch this repository (or star it) to be notified when it is out.
 
+English · [Deutsch](README.de.md)
+
 ![A software system as a city in daylight: groups of towers in different colours, canals, roads and bridges between them, mountains on the horizon](docs/images/hero-city-day.jpg)
 
 ---
@@ -64,6 +66,24 @@ card tells you what the class is, who uses it and what it uses.
 
 <sub>Screenshots of a work-in-progress build, showing a generated sample system. The release may look different.</sub>
 
+## More in the first preview
+
+- **Learn it by doing.** A short guided practice in the sample city shows you the controls one at a time: moving
+  around, finding a type, asking a question, reading the code. A first flight over your city gives you the lay of the
+  land, with subtitles and an optional voice.
+- **Find your way.** A compass, a minimap and a flat 2D map for large systems. Parks, squares and a few landmarks
+  give districts a face you can remember. From close by, streets get paving, crossings, lamps, benches and trees.
+- **Read and change code in place.** The source opens next to the city with C# colours. Small edits can be made
+  right there, and your own editor (VS Code or Visual Studio) is one click away.
+- **Ask your agent about what you see.** Select a building, a few buildings or the whole city, and CodeCivitas
+  drafts a question for your agent. You read it, change it if you like, and send it yourself.
+- **Make your own tours.** Ask your agent to write one, or put one together from the views you visit. Tours are
+  saved next to your solution, so your team can take them too.
+- **See what changed.** When you come back, the city tells you what is new, what grew, what was renamed and what is
+  no longer used since your last visit.
+- **Keep notes.** Mark what you keep on purpose, and the city and your agent will remember it.
+- **In English and German.**
+
 ## Who is it for?
 
 The first preview is made for developers who **find their way into code they do not know yet**: a new job, a new
@@ -83,19 +103,38 @@ code. A sample city that needs nothing else comes with it, so you can look aroun
 The city itself does not care which language it shows. **You are welcome to fork CodeCivitas** and connect an
 analyzer for Java, TypeScript, Python or any other language. We would love to see it.
 
+## Which agents?
+
+CodeCivitas works with AI coding agents, not just one vendor's. Your agent connects to the city through the
+[Model Context Protocol (MCP)](https://modelcontextprotocol.io). We have tried it with **Codex**, **Claude Code** and
+**OpenCode**; other agents that speak MCP should work too. You do not need an agent to look around: the city, the
+lenses and the code work on their own.
+
 ## What will version 0.1 be?
 
 A first preview. It is meant to be tried, questioned and improved. Expect rough edges, and expect things to change.
 Your feedback will shape what comes next.
 
-It works with AI coding agents, not just one vendor's.
+What you will need:
+
+- [Node.js](https://nodejs.org) 24 or later.
+- A current browser. A graphics card helps; without one, CodeCivitas shows a flat map instead of the 3D city.
+- For your own code: a C# / .NET solution and the AICB analyzer. For the sample city: nothing else.
+
+How to install and start it will be described here on release day.
 
 ## Free, and staying free
 
 CodeCivitas is free and open source under the [Apache License 2.0](LICENSE). There are no paid features and none are
 planned.
 
-## Stay in touch
+## Feedback, issues and contributions
 
 - **Watch** this repository to hear about the release.
-- After the release, ideas and problems are welcome as [issues](../../issues).
+- **Found a problem or have an idea?** Open an [issue](../../issues/new/choose). The forms ask for what we need to
+  help you. Please read [how we handle issues and contributions](CONTRIBUTING.md) first.
+- **Questions and showing what you built** belong in [Discussions](../../discussions).
+- **Security problems** are reported privately, never in a public issue: see [SECURITY.md](SECURITY.md).
+- Everyone taking part follows our [code of conduct](CODE_OF_CONDUCT.md).
+
+CodeCivitas is maintained by a single person. Every report is read, but an answer can take a few days.

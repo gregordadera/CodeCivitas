@@ -1,0 +1,42 @@
+name: Idea
+description: Suggest something new, or a change to what is there.
+labels: ["idea", "needs triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for your idea. CodeCivitas tries hard to stay simple, so please start with the problem,
+        not the solution. For a loose thought or a question, [Discussions](https://github.com/gregordadera/CodeCivitas/discussions) may be a better place.
+  - type: textarea
+    id: question
+    attributes:
+      label: What did you want to find out or do?
+      description: The question you wanted the city to answer, or the task you were on.
+      placeholder: "I joined a new team and wanted to know which part of the code handles payments ..."
+    validations:
+      required: true
+  - type: textarea
+    id: today
+    attributes:
+      label: What gets in the way today?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What would help?
+      description: Your proposal, if you have one. A sketch or screenshot is welcome.
+  - type: dropdown
+    id: area
+    attributes:
+      label: Which part is it about?
+      multiple: true
+      options:
+        - The city and how it looks
+        - Lenses (questions to the city)
+        - The agent and tours
+        - Code panel and editing
+        - Analyzer and other languages
+        - Accessibility
+        - Documentation
+        - Something else

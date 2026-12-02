@@ -1,0 +1,146 @@
+# CodeCivitas
+
+**Erkunde deinen Code als Stadt, gemeinsam mit deinem KI-Agenten.**
+
+> **Bald verfügbar:** Die erste Vorschau, **Version 0.1**, erscheint am **Freitag, 4. Dezember 2026**.
+> Beobachte dieses Repository (Watch) oder gib ihm einen Stern, um davon zu erfahren.
+
+[English](README.md) · Deutsch
+
+![Ein Softwaresystem als Stadt bei Tag: Gruppen von Hochhäusern in verschiedenen Farben, Kanäle, Straßen und Brücken dazwischen, Berge am Horizont](docs/images/hero-city-day.jpg)
+
+---
+
+## Was ist CodeCivitas?
+
+Jeder Code hat eine Gestalt, aber man bekommt sie selten zu sehen. Man öffnet Dateien einzeln, springt zwischen Tabs
+und baut sich langsam eine Karte im Kopf. CodeCivitas zeichnet diese Karte für dich.
+
+CodeCivitas macht aus einer Codebasis eine Stadt, durch die du gehen kannst:
+
+- **Projekte werden Städte, Namespaces werden Viertel, Typen werden Gebäude.** Wo etwas steht, zeigt, wohin es gehört.
+  Großes sieht groß aus, Kleines klein.
+- **Linsen beantworten Fragen.** Statt Ebenen ein- und auszuschalten, stellst du eine Frage, etwa *„Wo ist es
+  kompliziert?“*, *„Was wird nicht mehr benutzt?“* oder *„Was ist betroffen, wenn ich das ändere?“*, und die Stadt zeigt
+  die Antwort.
+- **Dein KI-Agent ist dein Stadtführer.** Er kann dich auf eine Tour mitnehmen, auf die wichtigen Stellen zeigen und
+  erklären, wie sie zusammenhängen. Du und der Agent seht dieselbe Stadt zur selben Zeit, und das Steuer behältst du.
+- **Fakten kommen aus dem Code, Worte von der KI.** Die Struktur ist gemessen, nicht geraten. Der Agent ergänzt
+  Erklärungen, und du kannst beides immer auseinanderhalten.
+- **Jeder Weg endet an der echten Codezeile.** Die Stadt ist ein Zugang, kein Ersatz. Ein Klick, und du bist im
+  Quelltext.
+
+## Sieh, wohin dein Agent schaut
+
+![Die ganze Stadt in der Dämmerung von oben: ein warmes Licht in der Mitte, von dem Strahlen zu vielen schwach leuchtenden Gebäuden laufen](docs/images/agent-light-cone-dusk.jpg)
+
+Ein KI-Agent liest ständig Code, und meist siehst du nicht, wo. In CodeCivitas hinterlässt er eine Spur: Was er gerade
+gelesen hat, leuchtet auf, zusammen mit dem Code, den er wahrscheinlich als Nächstes liest. Du siehst auf einen Blick,
+mit welchem Teil des Systems dein Agent arbeitet und welche Teile er noch nicht angefasst hat.
+
+![Ein Flughafen vor der Stadt: ein kleines Flugzeug mit dem Namen des Agenten steht am Terminal](docs/images/agent-arrives-airport.jpg)
+
+Wenn sich ein Agent verbindet, landet sein Flugzeug.
+
+## Genauer hingesehen
+
+![Ein ausgewähltes Gebäude, in Etagen geteilt, neben dem echten C#-Code, eine Methode hervorgehoben, dazu eine Karte mit Fakten zur Klasse](docs/images/city-and-code.jpg)
+
+**Direkt zum Code.** Wähle ein Gebäude und lies den echten Quelltext neben der Stadt. Jede Etage ist ein Member, und
+die Karte sagt, was die Klasse ist, wer sie benutzt und was sie benutzt.
+
+![Die Stadt in der Dämmerung von oben mit leuchtenden Bögen zwischen den Projekten](docs/images/system-connections.jpg)
+
+**Das ganze System sehen.** Die wichtigsten Verbindungen zwischen den Projekten auf einen Blick.
+
+![Eine abgedunkelte Stadt, in der einige Gebäude rot leuchten; eine Karte erklärt, warum die gewählte Klasse wahrscheinlich nicht benutzt wird](docs/images/lens-unused.jpg)
+
+**Eine Frage stellen.** *„Was wird nicht mehr benutzt?“* Die Stadt zeigt die Kandidaten, sagt warum und was dagegen
+spricht.
+
+![Die Stadt mit einer Tourleiste bei Station 2 von 4, ihrer Erklärung und einem Feld für eine Frage](docs/images/guided-tour.jpg)
+
+**Eine Tour machen.** Dein Agent führt dich Station für Station durch den Code, und du kannst zu jeder nachfragen.
+
+![Abendlicher Blick auf hohe Gebäude mit erleuchteten Fenstern, Bäumen und einem Fluss](docs/images/evening-street.jpg)
+
+**Tag und Nacht.** Nach Einbruch der Dunkelheit zeigen erleuchtete Fenster, auf welche Klassen anderer Code verweist.
+
+<sub>Bilder einer Entwicklungsversion mit einem erzeugten Beispielsystem. Die Veröffentlichung kann anders aussehen.</sub>
+
+## Außerdem in der ersten Vorschau
+
+- **Lernen durch Ausprobieren.** Eine kurze Führung in der Beispielstadt zeigt die Bedienung Schritt für Schritt:
+  bewegen, einen Typ finden, eine Frage stellen, den Code lesen. Ein erster Flug über deine Stadt verschafft dir den
+  Überblick, mit Untertiteln und auf Wunsch mit Stimme.
+- **Den Weg finden.** Ein Kompass, eine Minikarte und eine flache 2D-Karte für große Systeme. Parks, Plätze und
+  einige Wahrzeichen geben Vierteln ein Gesicht, das man sich merkt. Aus der Nähe bekommen Straßen Pflaster,
+  Zebrastreifen, Laternen, Bänke und Bäume.
+- **Code lesen und ändern, wo er steht.** Der Quelltext öffnet sich neben der Stadt mit C#-Farben. Kleine Änderungen
+  gehen direkt dort, und dein eigener Editor (VS Code oder Visual Studio) ist einen Klick entfernt.
+- **Den Agenten fragen, was du siehst.** Wähle ein Gebäude, mehrere Gebäude oder die ganze Stadt, und CodeCivitas
+  entwirft eine Frage an deinen Agenten. Du liest sie, änderst sie nach Belieben und schickst sie selbst ab.
+- **Eigene Touren.** Lass deinen Agenten eine schreiben oder stelle eine aus den Ansichten zusammen, die du besuchst.
+  Touren werden neben deiner Solution gespeichert, so kann dein Team sie auch machen.
+- **Sehen, was sich geändert hat.** Wenn du zurückkommst, sagt die Stadt, was seit deinem letzten Besuch neu ist, was
+  gewachsen ist, was umbenannt wurde und was nicht mehr benutzt wird.
+- **Vermerke.** Markiere, was du bewusst behältst, und die Stadt und dein Agent merken es sich.
+- **Auf Deutsch und Englisch.**
+
+## Für wen ist es?
+
+Die erste Vorschau ist für Entwicklerinnen und Entwickler gemacht, die sich **in Code einarbeiten, den sie noch nicht
+kennen**: ein neuer Job, ein neues Team, ein geerbtes Projekt, ein Open-Source-Projekt, zu dem du beitragen willst.
+
+Spätere Versionen sollen auch der täglichen Arbeit an vertrautem Code dienen, Architektinnen und Tech Leads bei der
+Suche nach Schwachstellen helfen und allen, die lernen wollen, wie echte Software aufgebaut ist.
+
+## Woher kommen die Fakten?
+
+CodeCivitas rät nicht, wie dein Code zusammenhängt. Ein Analysewerkzeug, das den Code so liest wie der Compiler,
+zeigt ihm, was wirklich da ist.
+
+Heute gibt es ein solches Werkzeug: **AICB**, das **C# / .NET**-Solutions liest. Darum zeigt CodeCivitas vorerst
+C#-Code. Eine Beispielstadt, die sonst nichts braucht, ist dabei, sodass du dich sofort umsehen kannst.
+
+Der Stadt selbst ist egal, welche Sprache sie zeigt. **Du bist eingeladen, CodeCivitas zu forken** und ein
+Analysewerkzeug für Java, TypeScript, Python oder jede andere Sprache anzuschließen. Wir würden es gern sehen.
+
+## Welche Agenten?
+
+CodeCivitas arbeitet mit KI-Coding-Agenten, nicht nur mit denen eines Anbieters. Dein Agent verbindet sich über das
+[Model Context Protocol (MCP)](https://modelcontextprotocol.io) mit der Stadt. Ausprobiert haben wir es mit **Codex**,
+**Claude Code** und **OpenCode**; andere Agenten, die MCP sprechen, sollten auch gehen. Zum Umsehen brauchst du
+keinen Agenten: Stadt, Linsen und Code funktionieren auch allein.
+
+## Was wird Version 0.1?
+
+Eine erste Vorschau. Sie ist zum Ausprobieren, Hinterfragen und Verbessern da. Rechne mit Ecken und Kanten und damit,
+dass sich noch vieles ändert. Deine Rückmeldung bestimmt, wie es weitergeht.
+
+Was du brauchst:
+
+- [Node.js](https://nodejs.org) 24 oder neuer.
+- Einen aktuellen Browser. Eine Grafikkarte hilft; ohne sie zeigt CodeCivitas eine flache Karte statt der 3D-Stadt.
+- Für deinen eigenen Code: eine C# / .NET-Solution und das Analysewerkzeug AICB. Für die Beispielstadt: nichts
+  weiter.
+
+Wie man es installiert und startet, steht am Tag der Veröffentlichung hier.
+
+## Kostenlos, und das bleibt so
+
+CodeCivitas ist kostenlos und quelloffen unter der [Apache License 2.0](LICENSE). Es gibt keine bezahlten Funktionen,
+und es sind keine geplant.
+
+## Rückmeldungen, Issues und Beiträge
+
+- **Beobachte** dieses Repository (Watch), um von der Veröffentlichung zu erfahren.
+- **Ein Problem gefunden oder eine Idee?** Öffne ein [Issue](../../issues/new/choose). Die Formulare fragen nach dem,
+  was wir brauchen, um zu helfen. Bitte lies vorher, [wie wir mit Issues und Beiträgen umgehen](CONTRIBUTING.md)
+  (auf Englisch). Du darfst gern auf Deutsch schreiben.
+- **Fragen und Vorzeigen, was du gebaut hast,** gehören in die [Discussions](../../discussions).
+- **Sicherheitsprobleme** meldest du vertraulich, nie in einem öffentlichen Issue: siehe [SECURITY.md](SECURITY.md).
+- Für alle, die mitmachen, gilt unser [Verhaltenskodex](CODE_OF_CONDUCT.md).
+
+CodeCivitas wird von einer einzelnen Person betreut. Jede Meldung wird gelesen, aber eine Antwort kann ein paar Tage
+dauern.
