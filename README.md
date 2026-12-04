@@ -105,8 +105,8 @@ people who are learning how real software is put together.
 CodeCivitas does not guess how your code fits together. It is shown what is really there by an analyzer that reads
 the code the way the compiler does.
 
-Today there is one such analyzer: **AICB**, which reads **C# / .NET** solutions. So for now, CodeCivitas shows C#
-code. A sample city that needs nothing else comes with it, so you can look around right away.
+Today there is one such analyzer: **[AICB](https://github.com/gregordadera/aicb-roslyn-mcp)** (AIContextBuilder), which reads **C# / .NET** solutions. So
+for now, CodeCivitas shows C# code. A sample city that needs nothing else comes with it, so you can look around right away.
 
 The city itself does not care which language it shows. **You are welcome to fork CodeCivitas** and connect an
 analyzer for Java, TypeScript, Python or any other language. We would love to see it. The model it reads is an open
@@ -144,7 +144,7 @@ What you need:
 
     npx codecivitas --sample
 
-**Open your own C# / .NET solution.** Install the analyzer AICB once, then start CodeCivitas in the folder of your
+**Open your own C# / .NET solution.** Install the analyzer [AICB](https://github.com/gregordadera/aicb-roslyn-mcp) once, then start CodeCivitas in the folder of your
 solution:
 
     dotnet tool install -g aicb-roslyn-mcp

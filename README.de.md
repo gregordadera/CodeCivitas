@@ -105,8 +105,8 @@ Versionen sollen für sie mehr tun und auch allen helfen, die lernen wollen, wie
 CodeCivitas rät nicht, wie dein Code zusammenhängt. Ein Analysewerkzeug, das den Code so liest wie der Compiler,
 zeigt ihm, was wirklich da ist.
 
-Heute gibt es ein solches Werkzeug: **AICB**, das **C# / .NET**-Solutions liest. Darum zeigt CodeCivitas vorerst
-C#-Code. Eine Beispielstadt, die sonst nichts braucht, ist dabei, sodass du dich sofort umsehen kannst.
+Heute gibt es ein solches Werkzeug: **[AICB](https://github.com/gregordadera/aicb-roslyn-mcp)** (AIContextBuilder), das **C# / .NET**-Solutions
+liest. Darum zeigt CodeCivitas vorerst C#-Code. Eine Beispielstadt, die sonst nichts braucht, ist dabei, sodass du dich sofort umsehen kannst.
 
 Der Stadt selbst ist egal, welche Sprache sie zeigt. **Du bist eingeladen, CodeCivitas zu forken** und ein
 Analysewerkzeug für Java, TypeScript, Python oder jede andere Sprache anzuschließen. Wir würden es gern sehen. Das
@@ -146,7 +146,7 @@ Was du brauchst:
 
     npx codecivitas --sample
 
-**Die eigene C# / .NET-Solution öffnen.** Einmal das Analysewerkzeug AICB installieren, dann CodeCivitas im Ordner
+**Die eigene C# / .NET-Solution öffnen.** Einmal das Analysewerkzeug [AICB](https://github.com/gregordadera/aicb-roslyn-mcp) installieren, dann CodeCivitas im Ordner
 deiner Solution starten:
 
     dotnet tool install -g aicb-roslyn-mcp

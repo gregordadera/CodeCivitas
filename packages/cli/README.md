@@ -27,7 +27,7 @@ A solution filter (`.slnf`, as Visual Studio saves it) is a city of its own: its
 settings are kept apart from those of the whole solution, while it reads the sources and tours of the solution it
 filters. For a very large solution it is the way to a city that loads fast.
 
-CodeCivitas reads the solution through **AICB**, a separate .NET tool that analyses it with Roslyn. Install it once:
+CodeCivitas reads the solution through **[AICB](https://github.com/gregordadera/aicb-roslyn-mcp)**, a separate .NET tool that analyses it with Roslyn. Install it once:
 
 ```sh
 dotnet tool install -g aicb-roslyn-mcp
