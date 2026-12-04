@@ -11,7 +11,7 @@
 
 [English](README.md) · Deutsch
 
-![Ein Softwaresystem als Stadt bei Tag: Gruppen von Hochhäusern in verschiedenen Farben, Kanäle, Straßen und Brücken dazwischen, Berge am Horizont](docs/images/hero-city-day.jpg)
+https://github.com/user-attachments/assets/49f6c511-8cf9-4a43-8887-af5a8bcedd6c
 
 ---
 
