@@ -1,0 +1,12 @@
+{
+  "name": "@codecivitas/provider-aicb",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Starts AICB over stdio and calls export_model (way 2, standalone start).",
+  "license": "Apache-2.0",
+  "author": "Gregor Dadera",
+  "exports": { ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" } },
+  "files": ["dist"],
+  "dependencies": { "@codecivitas/core": "workspace:*", "@modelcontextprotocol/sdk": "^1.32.2" }
+}

@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/App/App.csproj" />
+    <Project Path="src/Lib/Lib.csproj" />
+    <Project Path="src/Broken/Broken.csproj" />
+    <Project Path="src/Old/Old.csproj" />
+  </Folder>
+</Solution>

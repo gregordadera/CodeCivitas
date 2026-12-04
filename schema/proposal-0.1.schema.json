@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:codecivitas:schema:proposal:0.1",
+  "title": "CodeCivitas proposal 0.1",
+  "$comment": "Open format: anyone may implement this schema in any software, open or closed, without permission or attribution. The schema file itself is licensed under Apache-2.0. See docs/contracts.md, section Implementing the formats. Deliberately without anyOf, oneOf, $ref and null, so hosts that flatten tool schemas keep it whole.",
+  "description": "A planned change to the code, as data: steps applied in order to a copy of the model for a preview, and turned into an order for the agent only by a human click. Targets are types or members by ID or name and name the code as it is now, not as earlier steps leave it. One flat step object serves every operation; which fields an operation needs is checked by checkProposal: note needs kind and text, rename needs name, move needs to (project optional), split needs into. Plain text only; nothing in it is executed.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "title", "origin", "steps"],
+  "properties": {
+    "schema": { "const": "codecivitas.proposal/0.1" },
+    "title": { "type": "string", "minLength": 1, "maxLength": 200, "description": "Short plain text, e.g. 'Move tax types to Tax'." },
+    "origin": { "enum": ["user", "agent"], "description": "user: made by a click in the city. agent: suggested by the agent; still needs the user's click to become an order." },
+    "reason": { "type": "string", "maxLength": 500, "description": "Why, in one or two sentences. Plain text." },
+    "steps": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 200,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["op", "target"],
+        "properties": {
+          "op": { "enum": ["note", "remove", "rename", "move", "split"], "description": "note, remove, rename and move are previewed; split is part of the format only and not estimated yet." },
+          "target": { "type": "string", "minLength": 1, "maxLength": 500, "description": "A type: ID, qualified name or an unambiguous name, as in a scene. Or a member: its ID, 'Type.Member', or 'Type.Member(params)' for one overload." },
+          "kind": { "enum": ["keep", "caution"], "description": "note: the kind of code note." },
+          "text": { "type": "string", "minLength": 1, "maxLength": 200, "description": "note: the reason, one sentence." },
+          "name": { "type": "string", "minLength": 1, "maxLength": 200, "description": "rename: the new simple name; type parameters may be left out." },
+          "to": { "type": "string", "maxLength": 500, "description": "move: for a type the target namespace, e.g. 'Shop.Tax'; empty for the global namespace. It need not exist yet. For a member the target type." },
+          "project": { "type": "string", "minLength": 1, "maxLength": 500, "description": "move: the target project by name or ID. Absent: the project of the type. Not for a member." },
+          "into": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 20,
+            "description": "split: the new types and the members of the target that go into each, by name. A member is named once, and not when another step removes, renames, moves or notes it.",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["name", "members"],
+              "properties": {
+                "name": { "type": "string", "minLength": 1, "maxLength": 200 },
+                "members": { "type": "array", "minItems": 1, "maxItems": 200, "items": { "type": "string", "minLength": 1, "maxLength": 200 } }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

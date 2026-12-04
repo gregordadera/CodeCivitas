@@ -1,0 +1,87 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:codecivitas:schema:scene:0.1",
+  "title": "CodeCivitas scene 0.1",
+  "$comment": "Open format: anyone may implement this schema in any software, open or closed, without permission or attribution. The schema file itself is licensed under Apache-2.0. See docs/contracts.md, section Implementing the formats.",
+  "description": "Shared view state: LLM command, tour station, bookmark, history entry, test case. Partial scenes merge into the current one; arrays replace, null clears. Symbols are IDs or names. The camera is semantic, never coordinates.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "schema": { "const": "codecivitas.scene/0.1" },
+    "select": { "type": "array", "items": { "$ref": "#/$defs/ref" }, "maxItems": 50 },
+    "lens": { "enum": ["overview", "relations", "unused", "complexity", "layers", "changes", "impact", "architecture", "path", "hotspots", "domain", "security", "health", "effects", "wiring"] },
+    "metric": {
+      "description": "What the colours of the lens show. complexity: complexity, cognitive, complexityMax, lines, members, fanIn, fanOut; layers: layer, role; hotspots: complexity, cognitive, complexityMax, lines (weighed against the changes from Git); effects: effects (every token) or one token (database, network, io, messaging, cache, serialization, logging = the street lamps, unclassified); wiring: made (who builds it), container (registrations of the container); security: entrances, routes (the HTTP routes as signs). A metric of another lens has no effect; null goes back to the default of the lens.",
+      "oneOf": [{ "type": "null" }, { "enum": ["complexity", "cognitive", "complexityMax", "lines", "members", "fanIn", "fanOut", "layer", "role", "effects", "database", "network", "io", "messaging", "cache", "serialization", "logging", "unclassified", "made", "container", "entrances", "routes"] }]
+    },
+    "path": {
+      "description": "The question of the lens path. gate: the way from the nearest city gate (entry point) to the selection; between: from the first selected symbol to the second; onward: what the selection leads to. Absent or null: gate for one selected symbol, between for two; without a selection the lens shows the gates. Kept when the lens changes.",
+      "oneOf": [{ "type": "null" }, { "enum": ["gate", "between", "onward"] }]
+    },
+    "healthView": {
+      "description": "The view of the lens health. compiler: compiler errors and warnings per building; refactor: the refactor list (complex methods no test aims at); coverage: measured test coverage from a coverage file; findings: the findings of the provider's insight producers (open, tolerated, resolved). Absent: the view the window has (the user's choice, else the first one with data). There is no null. Kept when the lens changes; a view that does not know the field or the value ignores it.",
+      "enum": ["compiler", "refactor", "coverage", "findings"]
+    },
+    "focus": {
+      "oneOf": [
+        { "type": "null" },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["direction", "depth", "rest"],
+          "properties": {
+            "direction": { "enum": ["in", "out", "both"] },
+            "depth": { "type": "integer", "minimum": 1, "maximum": 5 },
+            "kinds": { "type": "array", "items": { "enum": ["call", "inherit", "use", "inject", "event"] }, "uniqueItems": true },
+            "rest": { "enum": ["dim", "isolate"] }
+          }
+        }
+      ]
+    },
+    "camera": {
+      "oneOf": [
+        { "type": "null" },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["frame"],
+          "properties": {
+            "frame": { "type": "array", "items": { "$ref": "#/$defs/ref" }, "maxItems": 50 },
+            "distance": { "enum": ["land", "city", "district", "building", "close"] },
+            "transition": { "enum": ["fly", "cut"] }
+          }
+        }
+      ]
+    },
+    "open": {
+      "oneOf": [
+        { "type": "null" },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["symbol"],
+          "properties": {
+            "symbol": { "$ref": "#/$defs/ref" },
+            "line": { "type": "integer", "minimum": 1 }
+          }
+        }
+      ]
+    },
+    "marks": {
+      "type": "array",
+      "maxItems": 20,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["at", "text"],
+        "properties": {
+          "at": { "$ref": "#/$defs/ref" },
+          "text": { "type": "string", "minLength": 1, "maxLength": 200 }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "ref": { "type": "string", "minLength": 1, "maxLength": 500 }
+  }
+}

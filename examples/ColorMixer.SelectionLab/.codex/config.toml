@@ -1,0 +1,4 @@
+[mcp_servers.aicb]
+command = "aicb"
+args = ["mcp"]
+tool_timeout_sec = 300

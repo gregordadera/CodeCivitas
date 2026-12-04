@@ -1,0 +1,215 @@
+{
+  "schema": "codecivitas.model/0.1",
+  "source": {
+    "provider": "sample",
+    "providerVersion": "1.0.0",
+    "solution": "Paint.sln",
+    "revision": "v2:0000000000000041",
+    "analyzedAt": "2026-11-28T08:00:00Z",
+    "files": [
+      { "path": "Paint.App/Program.cs", "hash": "1a2b3c4d5e6f7081" },
+      { "path": "Paint.App/Ui/Palette.cs", "hash": "0f1e2d3c4b5a6978" },
+      { "path": "Paint.Core/Mixer.cs", "hash": "a1b2c3d4e5f60718" },
+      { "path": "Paint.Core/Color.cs", "hash": "b2c3d4e5f6071829" },
+      { "path": "Paint.Core/Legacy.cs", "hash": "c3d4e5f60718293a" },
+      { "path": "Paint.Tests/MixerTests.cs", "hash": "d4e5f60718293a4b" }
+    ]
+  },
+  "projects": [
+    {
+      "id": "p:Paint.App", "name": "Paint.App", "path": "Paint.App/Paint.App.csproj", "folder": null, "isTest": false, "analyzed": true,
+      "targetFrameworks": ["net8.0", "net9.0"], "outputKind": "exe",
+      "packages": [
+        { "name": "Spectre.Console", "version": "0.49.1", "resolved": "0.49.1" },
+        { "name": "System.Text.Json", "version": "9.0.0", "frameworks": ["net8.0"] }
+      ],
+      "unresolved": [{ "kind": "package", "name": "Paint.Brushes", "reason": "restoreFailed", "message": "Unable to find package Paint.Brushes." }]
+    },
+    {
+      "id": "p:Paint.Core", "name": "Paint.Core", "path": "Paint.Core/Paint.Core.csproj", "folder": null, "isTest": false, "analyzed": true,
+      "targetFrameworks": ["net8.0"], "outputKind": "library", "publicApi": { "value": "internal", "source": "rule" },
+      "outsideProjects": [{ "name": "Shared.Contracts", "path": "../Shared/Shared.Contracts.csproj", "found": true, "conditional": true }]
+    },
+    {
+      "id": "p:Paint.Tests", "name": "Paint.Tests", "path": "Paint.Tests/Paint.Tests.csproj", "folder": null, "isTest": true, "analyzed": true,
+      "targetFrameworks": ["net8.0"], "outputKind": "test"
+    }
+  ],
+  "types": [
+    {
+      "id": "t:Paint.App|Program", "project": "p:Paint.App", "ns": "", "name": "Program", "qualifiedName": "Program",
+      "kind": "class", "access": "internal", "outer": null, "generated": false,
+      "files": [{ "path": "Paint.App/Program.cs", "start": 1, "end": 4 }],
+      "role": { "value": "EntryPoint", "source": "fact" }, "layer": { "value": "UI", "source": "inferred" },
+      "metrics": { "loc": 4, "members": 1, "methods": 1, "complexity": 1, "cognitive": 0 },
+      "usage": { "state": "root", "root": "entryPoint", "entry": { "kind": "topLevel" } }
+    },
+    {
+      "id": "t:Paint.App|Paint.App.Ui.Palette", "project": "p:Paint.App", "ns": "Paint.App.Ui", "name": "Palette", "qualifiedName": "Paint.App.Ui.Palette",
+      "kind": "class", "access": "internal", "outer": null, "generated": false,
+      "files": [{ "path": "Paint.App/Ui/Palette.cs", "start": 3, "end": 20 }, { "path": "Paint.App/Ui/Palette.Designer.cs", "start": 1, "end": 30, "generated": true }],
+      "generatedParts": ["Paint.App/obj/Generated/Palette.g.cs"],
+      "roleExplicitlyNone": true, "layer": { "value": "UI", "source": "rule" }, "layerRule": 0,
+      "metrics": { "loc": 48, "members": 2, "methods": 1, "complexity": 2, "cognitive": 1 },
+      "markupFile": "Paint.App/Ui/Palette.xaml",
+      "hash": "1111222233334444",
+      "usage": { "state": "root", "root": "markup", "entry": { "kind": "view" } }
+    },
+    {
+      "id": "t:Paint.Core|Paint.Core.Mixer", "project": "p:Paint.Core", "ns": "Paint.Core", "name": "Mixer", "qualifiedName": "Paint.Core.Mixer",
+      "kind": "class", "access": "public", "outer": null, "generated": false,
+      "files": [{ "path": "Paint.Core/Mixer.cs", "start": 3, "end": 30 }],
+      "role": { "value": "Service", "source": "inferred" }, "layer": { "value": "Domain", "source": "rule" },
+      "metrics": { "loc": 28, "members": 3, "methods": 2, "complexity": 5, "cognitive": 4 },
+      "hash": "2222333344445555",
+      "summary": "Mixes two colours.",
+      "domain": { "value": "Colour", "source": "explicit" },
+      "responsibility": { "value": "Blends colours by weight", "source": "explicit" },
+      "contextExplicitlyNone": true,
+      "testReach": { "direct": 1, "indirect": 0, "none": 1, "unknown": 0 },
+      "reachedVia": { "kind": "call", "from": "t:Paint.App|Program" }
+    },
+    {
+      "id": "t:Paint.Core|Paint.Core.Color", "project": "p:Paint.Core", "ns": "Paint.Core", "name": "Color", "qualifiedName": "Paint.Core.Color",
+      "kind": "enum", "access": "public", "outer": null, "generated": false,
+      "files": [{ "path": "Paint.Core/Color.cs", "start": 1, "end": 5 }],
+      "role": { "value": "Enum", "source": "fact" }, "layer": { "value": "Domain", "source": "rule" },
+      "metrics": { "loc": 5, "members": 2, "complexity": 0 },
+      "hash": "3333444455556666",
+      "reachedVia": { "kind": "use", "from": "m:Paint.Core|Paint.Core.Mixer.Mix(Paint.Core.Color)" }
+    },
+    {
+      "id": "t:Paint.Core|Paint.Core.Legacy", "project": "p:Paint.Core", "ns": "Paint.Core", "name": "Legacy", "qualifiedName": "Paint.Core.Legacy",
+      "kind": "class", "access": "internal", "outer": null, "generated": false,
+      "files": [{ "path": "Paint.Core/Legacy.cs", "start": 3, "end": 12 }],
+      "layer": { "value": "Domain", "source": "rule" },
+      "metrics": { "loc": 10, "members": 1, "methods": 1 },
+      "notes": [
+        { "kind": "obsolete", "form": "attribute", "via": "Obsolete", "text": "Use Mixer.", "error": true },
+        { "kind": "task", "form": "comment", "via": "TODO", "text": "remove after 2.0", "file": 0, "line": 5 }
+      ],
+      "usage": { "state": "unused", "confidence": "likely", "reasons": ["noReferences"], "depth": 0 }
+    },
+    {
+      "id": "t:Paint.Core|Paint.Core.DocOnly", "project": "p:Paint.Core", "ns": "Paint.Core", "name": "DocOnly", "qualifiedName": "Paint.Core.DocOnly",
+      "kind": "class", "access": "internal", "outer": null, "generated": false,
+      "files": [{ "path": "Paint.Core/Legacy.cs", "start": 14, "end": 16 }],
+      "layer": { "value": "Domain", "source": "rule" },
+      "metrics": { "loc": 3, "members": 0, "complexity": 0 },
+      "usage": { "state": "unused", "confidence": "possible", "reasons": ["unreachable"], "depth": 1, "doubts": ["usedByDoubtful"] }
+    },
+    {
+      "id": "t:Paint.Tests|Paint.Tests.MixerTests", "project": "p:Paint.Tests", "ns": "Paint.Tests", "name": "MixerTests", "qualifiedName": "Paint.Tests.MixerTests",
+      "kind": "class", "access": "public", "outer": null, "generated": false,
+      "files": [{ "path": "Paint.Tests/MixerTests.cs", "start": 3, "end": 15 }],
+      "metrics": { "loc": 13, "members": 1, "methods": 1, "complexity": 1 }
+    }
+  ],
+  "members": [
+    {
+      "id": "m:Paint.App|Program.<Main>$(string[])", "type": "t:Paint.App|Program", "name": "<Main>$", "kind": "method", "access": "private",
+      "modifiers": ["static"], "file": 0, "start": 1, "end": 4, "loc": 4, "complexity": 1, "cognitive": 0,
+      "usage": { "state": "root", "root": "entryPoint", "entry": { "kind": "topLevel" } }
+    },
+    {
+      "id": "m:Paint.Core|Paint.Core.Mixer.Mixer(int)", "type": "t:Paint.Core|Paint.Core.Mixer", "name": "Mixer", "kind": "constructor", "access": "public",
+      "file": 0, "start": 3, "end": 3, "loc": 0, "signature": "Mixer(int)", "primary": true,
+      "usage": { "state": "unused", "confidence": "likely", "reasons": ["noReferences"], "depth": 0 }
+    },
+    {
+      "id": "m:Paint.Core|Paint.Core.Mixer.Mix(Paint.Core.Color)", "type": "t:Paint.Core|Paint.Core.Mixer", "name": "Mix", "kind": "method", "access": "public",
+      "file": 0, "start": 5, "end": 20, "loc": 16, "complexity": 4, "cognitive": 4,
+      "signature": "public Color Mix(Color a)", "qualifiedName": "Paint.Core.Mixer.Mix",
+      "summary": "Returns the mix of the colour with the current one.", "domain": { "value": "Colour", "source": "explicit" },
+      "hash": "aaaabbbbccccdddd", "bodyHash": "eeeeffff00001111",
+      "testReach": { "state": "direct" },
+      "reachedVia": { "kind": "call", "from": "m:Paint.App|Program.<Main>$(string[])" }
+    },
+    {
+      "id": "m:Paint.Core|Paint.Core.Mixer.Reset()", "type": "t:Paint.Core|Paint.Core.Mixer", "name": "Reset", "kind": "method", "access": "public",
+      "file": 0, "start": 22, "end": 28, "loc": 7, "complexity": 1, "cognitive": 0,
+      "signature": "public void Reset()", "qualifiedName": "Paint.Core.Mixer.Reset",
+      "testReach": { "state": "none" },
+      "usage": { "state": "unused", "confidence": "likely", "reasons": ["noReferences"], "depth": 0 }
+    },
+    {
+      "id": "m:Paint.Core|Paint.Core.Color.Red", "type": "t:Paint.Core|Paint.Core.Color", "name": "Red", "kind": "field", "access": "public",
+      "file": 0, "start": 3, "end": 3, "loc": 1, "signature": "Red = 1", "enumMember": true,
+      "usage": { "state": "unused", "confidence": "likely", "reasons": ["noReferences"], "depth": 0 }
+    },
+    {
+      "id": "m:Paint.Core|Paint.Core.Color.Green", "type": "t:Paint.Core|Paint.Core.Color", "name": "Green", "kind": "field", "access": "public",
+      "file": 0, "start": 4, "end": 4, "loc": 1, "signature": "Green = 2", "enumMember": true
+    },
+    {
+      "id": "m:Paint.App|Paint.App.Ui.Palette.Palette()", "type": "t:Paint.App|Paint.App.Ui.Palette", "name": "Palette", "kind": "constructor", "access": "public",
+      "file": 0, "start": 3, "end": 3, "loc": 0, "signature": "public Palette()", "implicit": true
+    },
+    {
+      "id": "m:Paint.App|Paint.App.Ui.Palette.Paint()", "type": "t:Paint.App|Paint.App.Ui.Palette", "name": "Paint", "kind": "method", "access": "public",
+      "file": 0, "start": 5, "end": 18, "loc": 14, "complexity": 2, "cognitive": 1,
+      "implements": ["m:Paint.Core|Paint.Core.Mixer.Reset()"]
+    },
+    {
+      "id": "m:Paint.Core|Paint.Core.Legacy.Run()", "type": "t:Paint.Core|Paint.Core.Legacy", "name": "Run", "kind": "method", "access": "public",
+      "file": 0, "start": 5, "end": 10, "loc": 6
+    },
+    {
+      "id": "m:Paint.Tests|Paint.Tests.MixerTests.Mixes()", "type": "t:Paint.Tests|Paint.Tests.MixerTests", "name": "Mixes", "kind": "method", "access": "public",
+      "file": 0, "start": 5, "end": 14, "loc": 10, "complexity": 1
+    }
+  ],
+  "edges": [
+    { "from": "t:Paint.App|Program", "to": "t:Paint.Core|Paint.Core.Mixer", "kind": "call", "count": 2 },
+    { "from": "t:Paint.Core|Paint.Core.Mixer", "to": "t:Paint.Core|Paint.Core.Color", "kind": "use", "count": 3 },
+    { "from": "t:Paint.App|Paint.App.Ui.Palette", "to": "t:Paint.Core|Paint.Core.Mixer", "kind": "inject", "count": 1, "uncertain": true, "uncertainReason": "implementedOutside", "generatedCount": 1 },
+    { "from": "t:Paint.Core|Paint.Core.Legacy", "to": "t:Paint.Core|Paint.Core.DocOnly", "kind": "use", "count": 1, "docCrefOnly": true },
+    { "from": "t:Paint.Tests|Paint.Tests.MixerTests", "to": "t:Paint.Core|Paint.Core.Mixer", "kind": "call", "count": 1 }
+  ],
+  "memberEdges": [
+    { "from": "m:Paint.App|Program.<Main>$(string[])", "to": "m:Paint.Core|Paint.Core.Mixer.Mix(Paint.Core.Color)", "kind": "call", "count": 1 }
+  ],
+  "analyses": {
+    "usage": {
+      "version": 4,
+      "roots": { "entryPoint": 2, "markup": 1 },
+      "entryKinds": { "topLevel": "The top-level statements of a file.", "view": "The class of a markup file." },
+      "reachedVia": "The step the classification first reached a node by.",
+      "reachedViaKinds": { "call": "from calls it.", "use": "from uses it." },
+      "limits": ["Candidates, not proof."]
+    },
+    "notes": {
+      "version": 2,
+      "syntax": { "keep": { "example": "/// <ai keep=\"<reason>\" />", "pattern": "^\\s*///\\s*<ai keep=\"(?<reason>[^\"]*)\"" } },
+      "placement": "lineBeforeDeclaration",
+      "signs": { "obsolete": "An [Obsolete] on the declaration.", "task": "A task comment.", "taskKeywords": ["TODO", "HACK", "FIXME", "UNDONE"] }
+    },
+    "references": { "version": 2, "source": "fact", "by": "sample", "notRead": ["p:Paint.Tests"], "conditional": 1, "frameworkSpecific": 1, "notChecked": 0 },
+    "roles": {
+      "version": 2,
+      "rules": [{ "value": "Enum", "source": "fact", "rule": "The type is an enum." }],
+      "values": [{ "value": "Enum", "types": 1, "bySource": { "fact": 1 } }]
+    },
+    "layers": {
+      "version": 1,
+      "order": ["Contracts", "Domain", "Application", "Infrastructure", "Presentation"],
+      "direction": "A relation to a later layer in order is against the layers.",
+      "values": [{ "value": "UI", "rankedAs": "Presentation", "types": 2, "bySource": { "inferred": 1, "rule": 1 } }, { "value": "Domain", "rankedAs": "Domain", "types": 4 }],
+      "profile": "Sidecar layer profile",
+      "rules": [{ "pattern": "Paint.App.Ui", "matchType": "Exact", "layer": "UI", "project": "Paint.App" }]
+    },
+    "generated": { "version": 1, "limits": ["A generator's part of a type is not in files."] },
+    "edges": { "version": 1, "uncertainReasons": { "implementedOutside": "No type of the solution implements it." } },
+    "members": { "version": 1, "ids": "m:<project>|<member key>", "idForms": [{ "name": "method", "form": "<type key>.<name>(<parameter types>)", "example": "Shop.Plain.Paint()" }] },
+    "fingerprints": { "version": 2, "format": "The first 16 lowercase hex digits of a SHA-256." },
+    "tests": { "version": 1, "judged": 2, "states": { "direct": 1, "indirect": 0, "none": 1, "unknown": 0 } },
+    "summaries": { "version": 1, "types": 1, "typesTotal": 7, "members": 1, "membersTotal": 10, "summary": "The first sentence of the XML doc summary." },
+    "semantics": {
+      "version": 1, "axes": ["domain", "responsibility", "context"], "memberAxes": ["domain"],
+      "values": { "domain": [{ "value": "Colour", "types": 1, "members": 1, "bySource": { "explicit": 2 } }], "responsibility": [{ "value": "Blends colours by weight", "types": 1, "bySource": { "explicit": 1 } }], "context": [] },
+      "explicitlyNone": { "domain": 0, "responsibility": 0, "context": 1 },
+      "inferredLeftOut": { "domain": 0, "responsibility": 6, "context": 6 }
+    }
+  },
+  "warnings": ["A workload this solution needs is missing: run dotnet workload restore. Code: workload-missing."]
+}

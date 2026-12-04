@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>CodeCivitas renderer</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        overflow: hidden;
+        background: #e8edf2;
+        font: 13px/1.4 system-ui, "Segoe UI", sans-serif;
+        color: #1b2530;
+      }
+      #city {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        display: block;
+        touch-action: none;
+        outline: none;
+      }
+      #bar {
+        position: absolute;
+        top: 8px;
+        left: 8px;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        align-items: center;
+        padding: 6px 8px;
+        background: rgb(255 255 255 / 0.88);
+        border: 1px solid #c5ccd3;
+        border-radius: 6px;
+      }
+      #bar select,
+      #bar input,
+      #bar button {
+        font: inherit;
+        padding: 2px 6px;
+      }
+      #bar input {
+        width: 4.5em;
+      }
+      #status {
+        position: absolute;
+        left: 8px;
+        bottom: 8px;
+        max-width: calc(100% - 32px);
+        margin: 0;
+        padding: 6px 8px;
+        background: rgb(255 255 255 / 0.88);
+        border: 1px solid #c5ccd3;
+        border-radius: 6px;
+        font: 12px/1.45 ui-monospace, Consolas, monospace;
+        white-space: pre-wrap;
+        pointer-events: none;
+      }
+      #overlay {
+        position: absolute;
+        inset: 0;
+        display: none;
+        align-items: center;
+        justify-content: center;
+        background: rgb(232 237 242 / 0.85);
+        font-size: 15px;
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="city" tabindex="0"></canvas>
+    <div id="overlay"></div>
+    <div id="bar">
+      <label>Preset
+        <select id="preset">
+          <option>tiny</option>
+          <option>S</option>
+          <option>M</option>
+          <option>L</option>
+        </select>
+      </label>
+      <label>Seed <input id="seed" type="number" min="0" step="1" /></label>
+      <label>LOD
+        <select id="lod">
+          <option value="1.5">fine (1.5 px)</option>
+          <option value="3">default (3 px)</option>
+          <option value="4">coarse (4 px)</option>
+          <option value="0">off</option>
+        </select>
+      </label>
+      <button id="overview" title="Home">Overview</button>
+      <button id="focus" title="F">Frame selection</button>
+      <button id="lens">Lens demo</button>
+      <button id="arcs">Arcs demo</button>
+      <button id="trail" title="The trail of an agent with a light cone of 40 buildings around the selection. Shift-click: 200 buildings, three read.">Trail demo</button>
+      <button id="few" title="A lens that lights 12 small buildings. Shift-click: 400, which is many.">Few lit</button>
+      <button id="bench" title="Circular flight, 8 s. Shift-click: cost per frame, independent of the display.">Benchmark</button>
+      <button id="agent-add" title="An agent connects: its aircraft lands. Shift-click: it is there at once.">Agent +</button>
+      <button id="agent-remove" title="The agent that came first leaves: its aircraft takes off. Shift-click: it is gone at once.">Agent −</button>
+      <button id="agent-work" title="The agents work, or stop working: tower and gate lights.">Agents work</button>
+      <button id="lose">Lose context</button>
+      <button id="suspend">Suspend</button>
+    </div>
+    <pre id="status">loading…</pre>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

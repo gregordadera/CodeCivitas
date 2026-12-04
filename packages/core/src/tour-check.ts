@@ -1,0 +1,92 @@
+/**
+ * The check of curated tours for a team: what `codecivitas tours check` prints and the panel Tours shows per tour.
+ * Pure logic; reading the files is the server's (`tour-files.ts`, the same reader the window uses).
+ *
+ * A tour file has a problem when it cannot play (broken JSON, another schema, no station that can play), when reading
+ * it changed something (a field left out or cut: the file is not what it says), or when a station names a symbol the
+ * model lacks (outdated). Without a model only the format can be checked.
+ */
+
+import type { Model } from "./model.js";
+import { symbolIndexOf } from "./proposal.js";
+import type { SymbolRef } from "./scene.js";
+import { checkTourSymbols, type Tour, type TourLevel, type TourOrigin } from "./tour.js";
+
+/** What the check found for one file. */
+export interface TourFileCheck {
+  /** File name without `.tour.json`. */
+  name: string;
+  /** Null when the file cannot play (`problems` says why). */
+  title: string | null;
+  stations: number;
+  /** What reading changed or why it cannot play; never a quote of the file. */
+  problems: string[];
+  /** Outdated stations (1-based) with the refs the model lacks; empty without a model. */
+  outdated: { station: number; missing: SymbolRef[] }[];
+  /** The file can play and nothing is wrong with it. */
+  ok: boolean;
+  /**
+   * Translations marked possibly outdated (`TourText.stale`: the station's own text changed after them), 1-based
+   * stations. Not a problem: `ok` stays as it is; the check names them so a team can look. Absent when there are none.
+   */
+  staleTexts?: { station: number; lang: string; level?: TourLevel }[];
+  /**
+   * Who stands behind the words, from the file as read: its origin, its author (the reviewer when
+   * `reviewed`) and the author of the draft a person reviewed (`draftedBy`). Absent when the file cannot play or
+   * names nobody.
+   */
+  origin?: TourOrigin;
+  author?: string;
+  draftedBy?: string;
+}
+
+/** The check of one tour file as `readTour` read it; `exists` null: no model, the format only. */
+export function checkTourFile(name: string, read: { tour: Tour | null; problems: readonly string[] }, exists: ((ref: SymbolRef) => boolean) | null): TourFileCheck {
+  const tour = read.tour;
+  const outdated = tour && exists ? checkTourSymbols(tour.stations, exists).flatMap((c, i) => (c.missing.length > 0 ? [{ station: i + 1, missing: c.missing }] : [])) : [];
+  const out: TourFileCheck = { name, title: tour?.title ?? null, stations: tour?.stations.length ?? 0, problems: [...read.problems], outdated, ok: tour !== null && read.problems.length === 0 && outdated.length === 0 };
+  const stale = (tour?.stations ?? []).flatMap((s, i) => (s.texts ?? []).filter((t) => t.stale).map((t) => ({ station: i + 1, lang: t.lang, ...(t.level ? { level: t.level } : {}) })));
+  if (stale.length > 0) out.staleTexts = stale;
+  if (tour) {
+    out.origin = tour.origin;
+    if (tour.author) out.author = tour.author;
+    if (tour.draftedBy) out.draftedBy = tour.draftedBy;
+  }
+  return out;
+}
+
+/**
+ * Does a ref name something in the model, exactly (an ambiguous name does not)? As the server checks a station: the
+ * symbol index (types, namespaces, projects), else a member by ID or as "Type.Member" (the type unambiguous, the member
+ * by name, then by name in any case).
+ */
+export function modelRefExists(model: Model): (ref: SymbolRef) => boolean {
+  const index = symbolIndexOf(model);
+  let members: { ids: Set<string>; byType: Map<string, string[]> } | null = null;
+  const types = new Set(model.types.map((t) => t.id));
+  const memberLookup = () => {
+    if (members) return members;
+    const ids = new Set<string>();
+    const byType = new Map<string, string[]>();
+    for (const m of model.members ?? []) {
+      ids.add(m.id);
+      const list = byType.get(m.type);
+      if (list) list.push(m.name);
+      else byType.set(m.type, [m.name]);
+    }
+    return (members = { ids, byType });
+  };
+  return (ref) => {
+    if (typeof ref !== "string") return false;
+    if (index.resolve(ref).ok) return true;
+    const { ids, byType } = memberLookup();
+    if (ids.has(ref)) return true;
+    const dot = ref.lastIndexOf(".");
+    if (dot <= 0) return false;
+    const owner = index.resolve(ref.slice(0, dot));
+    if (!owner.ok || owner.ids.length !== 1 || !types.has(owner.ids[0]!)) return false;
+    const name = ref.slice(dot + 1).replace(/\(.*$/, "");
+    const list = byType.get(owner.ids[0]!) ?? [];
+    return list.includes(name) || list.some((n) => n.toLowerCase() === name.toLowerCase());
+  };
+}

@@ -1,0 +1,127 @@
+{
+  "schema": "codecivitas.tour/0.1",
+  "title": "How a color is mixed",
+  "lang": "en",
+  "level": "developer",
+  "origin": "agent",
+  "createdAt": "2026-12-03T16:00:00Z",
+  "stations": [
+    {
+      "title": "Five projects, five layers",
+      "scene": { "lens": "layers", "camera": { "frame": [], "distance": "land" } },
+      "text": "The solution has five projects, and each one is a layer: **Contracts** holds the interfaces and data the others share, **Core** the color math (layer Domain), **Application** the use cases, **Infrastructure** keeps presets and history in memory, and **ConsoleApp** is the demo (layer Presentation). The layers come from the rules in `ColorMixer.SelectionLab.aicb.json` beside the solution.",
+      "texts": [
+        { "lang": "de", "text": "Die Solution hat fünf Projekte, und jedes ist eine Schicht: **Contracts** hält die Schnittstellen und Daten, die alle teilen, **Core** die Farbrechnung (Schicht Domain), **Application** die Anwendungsfälle, **Infrastructure** hält Vorlagen und Verlauf im Speicher, und **ConsoleApp** ist die Vorführung (Schicht Presentation). Die Schichten kommen aus den Regeln in `ColorMixer.SelectionLab.aicb.json` neben der Solution." }
+      ],
+      "symbols": [
+        "ColorMixer.SelectionLab.Contracts",
+        "ColorMixer.SelectionLab.Core",
+        "ColorMixer.SelectionLab.Application",
+        "ColorMixer.SelectionLab.Infrastructure",
+        "ColorMixer.SelectionLab.ConsoleApp"
+      ]
+    },
+    {
+      "title": "Where it starts",
+      "scene": {
+        "select": ["ColorMixer.SelectionLab.ConsoleApp.DemoCompositionRoot"],
+        "open": { "symbol": "DemoCompositionRoot.BuildRunner" }
+      },
+      "text": "`Program` has three lines: it asks `DemoCompositionRoot` for a runner and runs it. `BuildRunner` wires every service by hand, without a container, so the whole object graph fits on one screen.",
+      "texts": [
+        { "lang": "de", "text": "`Program` hat drei Zeilen: Es lässt sich von `DemoCompositionRoot` einen Runner geben und startet ihn. `BuildRunner` verdrahtet jeden Dienst von Hand, ohne Container, so passt der ganze Objektgraph auf einen Bildschirm." }
+      ],
+      "symbols": ["Program", "DemoCompositionRoot.BuildRunner"]
+    },
+    {
+      "title": "The demo asks for a mix",
+      "scene": {
+        "select": ["ColorMixer.SelectionLab.ConsoleApp.DemoRunner"],
+        "open": { "symbol": "DemoRunner.RunSimpleMix" }
+      },
+      "text": "`RunSimpleMix` fills a `ColorMixRequest` with two colors and a `MixMode` and hands it to `MixColorUseCase.Execute`. The other scenarios load a preset, read the history and send values out of range.",
+      "texts": [
+        { "lang": "de", "text": "`RunSimpleMix` füllt einen `ColorMixRequest` mit zwei Farben und einem `MixMode` und gibt ihn an `MixColorUseCase.Execute`. Die anderen Szenarien laden eine Vorlage, lesen den Verlauf und schicken Werte außerhalb des Bereichs." }
+      ],
+      "symbols": ["DemoRunner.RunSimpleMix", "ColorMixer.SelectionLab.Contracts.ColorMixRequest", "MixColorUseCase.Execute"]
+    },
+    {
+      "title": "The use case",
+      "scene": {
+        "select": ["ColorMixer.SelectionLab.Application.UseCases.MixColorUseCase"],
+        "lens": "relations",
+        "focus": { "direction": "out", "depth": 1, "rest": "dim" },
+        "camera": { "frame": ["ColorMixer.SelectionLab.Application.UseCases.MixColorUseCase"], "distance": "building" }
+      },
+      "text": "`Execute` tells the whole story in four steps: validate the request, mix, record the result in the history, format it. The first three go through interfaces from Contracts, so the use case does not know the classes behind them; only the formatter is a class of its own layer.",
+      "texts": [
+        { "lang": "de", "text": "`Execute` erzählt alles in vier Schritten: Anfrage prüfen, mischen, Ergebnis im Verlauf festhalten, formatieren. Die ersten drei gehen über Schnittstellen aus Contracts, daher kennt der Anwendungsfall die Klassen dahinter nicht; nur der Formatierer ist eine Klasse seiner eigenen Schicht." }
+      ],
+      "symbols": [
+        "MixColorUseCase.Execute",
+        "ColorMixer.SelectionLab.Contracts.IColorValidationService",
+        "ColorMixer.SelectionLab.Contracts.IColorMixerService",
+        "ColorMixer.SelectionLab.Contracts.IColorHistoryService"
+      ]
+    },
+    {
+      "title": "Mixing",
+      "scene": {
+        "select": ["ColorMixer.SelectionLab.Application.Services.ColorMixerService"],
+        "open": { "symbol": "ColorMixerService.Mix" }
+      },
+      "text": "`Mix` builds the two colors with `ColorRecipeBuilder`, blends them with `ColorBlendCalculator` and asks `ColorContrastAnalyzer` whether the result is dark or light.",
+      "texts": [
+        { "lang": "de", "text": "`Mix` baut die beiden Farben mit `ColorRecipeBuilder`, mischt sie mit `ColorBlendCalculator` und fragt `ColorContrastAnalyzer`, ob das Ergebnis dunkel oder hell ist." }
+      ],
+      "symbols": [
+        "ColorMixerService.Mix",
+        "ColorMixer.SelectionLab.Core.Helpers.ColorRecipeBuilder",
+        "ColorMixer.SelectionLab.Core.Services.ColorBlendCalculator",
+        "ColorMixer.SelectionLab.Core.Services.ColorContrastAnalyzer"
+      ]
+    },
+    {
+      "title": "The color math",
+      "scene": {
+        "select": ["ColorMixer.SelectionLab.Core.Services.ColorBlendCalculator"],
+        "open": { "symbol": "ColorBlendCalculator.Blend" }
+      },
+      "text": "`Blend` picks one of three formulas by the mode: average, additive or multiply. Every result goes through `ColorNormalizationHelper.Normalize`, which clamps each channel to 0 to 255.",
+      "texts": [
+        { "lang": "de", "text": "`Blend` wählt je nach Modus eine von drei Formeln: Mittelwert, Addition oder Multiplikation. Jedes Ergebnis läuft durch `ColorNormalizationHelper.Normalize`, das jeden Kanal auf 0 bis 255 begrenzt." }
+      ],
+      "symbols": ["ColorBlendCalculator.Blend", "ColorNormalizationHelper.Normalize"]
+    },
+    {
+      "title": "What is kept, what is shown",
+      "scene": {
+        "select": [
+          "ColorMixer.SelectionLab.Infrastructure.MemoryColorHistoryService",
+          "ColorMixer.SelectionLab.Application.Services.ColorResultFormatter"
+        ],
+        "camera": {
+          "frame": [
+            "ColorMixer.SelectionLab.Infrastructure.MemoryColorHistoryService",
+            "ColorMixer.SelectionLab.Application.Services.ColorResultFormatter"
+          ],
+          "distance": "city"
+        }
+      },
+      "text": "`MemoryColorHistoryService.Record` keeps every result in a list in Infrastructure; the history scenario reads it back. `ColorResultFormatter.Format` turns the result into the line the console prints: hex, RGB, mode and brightness.",
+      "texts": [
+        { "lang": "de", "text": "`MemoryColorHistoryService.Record` hält jedes Ergebnis in einer Liste in Infrastructure; das Verlaufs-Szenario liest sie wieder. `ColorResultFormatter.Format` macht aus dem Ergebnis die Zeile, die die Konsole ausgibt: Hex, RGB, Modus und Helligkeit." }
+      ],
+      "symbols": ["MemoryColorHistoryService.Record", "ColorResultFormatter.Format"]
+    },
+    {
+      "title": "Three business areas",
+      "scene": { "lens": "domain", "camera": { "frame": [], "distance": "land" } },
+      "text": "The domain lens colors the city by the domain map in `ColorMixer.SelectionLab.aicb.json`: **Color mixing** for Contracts, Core and Application, **Presets and history** for Infrastructure, and **Demo** for the console app. The map gives each project one area, so the preset use cases in Application count as color mixing.",
+      "texts": [
+        { "lang": "de", "text": "Die Linse Fachbereich färbt die Stadt nach der Fachlichkeits-Karte in `ColorMixer.SelectionLab.aicb.json`: **Color mixing** für Contracts, Core und Application, **Presets and history** für Infrastructure und **Demo** für die Konsolenanwendung. Die Karte gibt jedem Projekt einen Bereich, daher zählen die Anwendungsfälle für Vorlagen in Application zum Farbmischen." }
+      ],
+      "symbols": ["ColorMixer.SelectionLab.Infrastructure", "ColorMixer.SelectionLab.ConsoleApp"]
+    }
+  ]
+}

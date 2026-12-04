@@ -1,0 +1,813 @@
+{
+  "schema": "codecivitas.model/0.1",
+  "source": {
+    "provider": "sample",
+    "providerVersion": "1.0.0",
+    "solution": "Shop.sln",
+    "revision": "v2:0000000000000215",
+    "analyzedAt": "2026-11-28T12:00:00Z",
+    "parts": [
+      "members",
+      "memberEdges",
+      "effects",
+      "lifecycle",
+      "injection",
+      "insights",
+      "routes"
+    ],
+    "buildInputs": "b1:0123456789abcdef"
+  },
+  "projects": [
+    {
+      "id": "p:Shop.Web",
+      "name": "Shop.Web",
+      "path": "Shop.Web/Shop.Web.csproj",
+      "folder": null,
+      "isTest": false,
+      "analyzed": true,
+      "outputKind": "exe"
+    },
+    {
+      "id": "p:Shop.Tests",
+      "name": "Shop.Tests",
+      "path": "Shop.Tests/Shop.Tests.csproj",
+      "folder": null,
+      "isTest": true,
+      "analyzed": true,
+      "outputKind": "test"
+    }
+  ],
+  "types": [
+    {
+      "id": "t:Shop.Web|Shop.Web.OrdersController",
+      "project": "p:Shop.Web",
+      "ns": "Shop.Web",
+      "name": "OrdersController",
+      "qualifiedName": "Shop.Web.OrdersController",
+      "kind": "class",
+      "access": "public",
+      "outer": null,
+      "generated": false,
+      "files": [
+        {
+          "path": "Shop.Web/OrdersController.cs",
+          "start": 1,
+          "end": 60
+        }
+      ],
+      "metrics": {
+        "loc": 60,
+        "members": 3
+      },
+      "effects": [
+        "database",
+        "logging",
+        "messaging",
+        "telemetry"
+      ],
+      "effectsPropagated": [
+        "database"
+      ],
+      "lifecycle": {
+        "createdByTotal": 0,
+        "providedByTotal": 0,
+        "injectedIntoTotal": 0,
+        "referencedBy": [
+          "t:Shop.Tests|Shop.Tests.OrdersTests"
+        ],
+        "referencedByTotal": 1
+      },
+      "insights": [
+        {
+          "producer": "quality-long-methods",
+          "severity": "warning",
+          "state": "open",
+          "member": "Get",
+          "text": "OrdersController.Get(int): 62 lines"
+        },
+        {
+          "producer": "async-missing-suffix",
+          "severity": "warning",
+          "state": "suppressed",
+          "text": "OrdersController.Cancel(int) : Task"
+        }
+      ]
+    },
+    {
+      "id": "t:Shop.Web|Shop.Web.Billing.Invoice",
+      "project": "p:Shop.Web",
+      "ns": "Shop.Web.Billing",
+      "name": "Invoice",
+      "qualifiedName": "Shop.Web.Billing.Invoice",
+      "kind": "class",
+      "access": "public",
+      "outer": null,
+      "generated": false,
+      "files": [
+        {
+          "path": "Shop.Web/Billing/Invoice.cs",
+          "start": 1,
+          "end": 30
+        }
+      ],
+      "metrics": {
+        "loc": 30,
+        "members": 3
+      },
+      "effects": [
+        "database"
+      ],
+      "effectsPropagated": [
+        "database"
+      ],
+      "lifecycle": {
+        "createdBy": [
+          "m:Shop.Web|Shop.Web.OrdersController.Get(int)",
+          "m:Shop.Tests|Shop.Tests.OrdersTests.Totals()"
+        ],
+        "createdByTotal": 12,
+        "providedBy": [
+          "m:Shop.Web|Shop.Web.Billing.Ledger.Find(int)"
+        ],
+        "providedByTotal": 1,
+        "injectedIntoTotal": 0,
+        "referencedBy": [
+          "t:Shop.Web|Shop.Web.Billing.Ledger",
+          "t:Shop.Web|Shop.Web.OrdersController"
+        ],
+        "referencedByTotal": 3
+      },
+      "insights": [
+        {
+          "producer": "quality-large-classes",
+          "severity": "info",
+          "state": "dismissed",
+          "text": "Invoice: 31 members"
+        },
+        {
+          "producer": "quality-anti-patterns",
+          "severity": "warning",
+          "state": "resolved",
+          "text": "Invoice.Pay: catch without handling"
+        }
+      ],
+      "insightsTotal": 12
+    },
+    {
+      "id": "t:Shop.Web|Shop.Web.Billing.Ledger",
+      "project": "p:Shop.Web",
+      "ns": "Shop.Web.Billing",
+      "name": "Ledger",
+      "qualifiedName": "Shop.Web.Billing.Ledger",
+      "kind": "class",
+      "access": "public",
+      "outer": null,
+      "generated": false,
+      "files": [
+        {
+          "path": "Shop.Web/Billing/Ledger.cs",
+          "start": 1,
+          "end": 25
+        }
+      ],
+      "metrics": {
+        "loc": 25,
+        "members": 2
+      },
+      "effects": [
+        "database"
+      ],
+      "lifecycle": {
+        "createdByTotal": 0,
+        "providedByTotal": 0,
+        "injectedIntoTotal": 0,
+        "referencedBy": [
+          "t:Shop.Web|Shop.Web.Billing.ILedger"
+        ],
+        "referencedByTotal": 1
+      }
+    },
+    {
+      "id": "t:Shop.Web|Shop.Web.Billing.ILedger",
+      "project": "p:Shop.Web",
+      "ns": "Shop.Web.Billing",
+      "name": "ILedger",
+      "qualifiedName": "Shop.Web.Billing.ILedger",
+      "kind": "interface",
+      "access": "public",
+      "outer": null,
+      "generated": false,
+      "files": [
+        {
+          "path": "Shop.Web/Billing/ILedger.cs",
+          "start": 1,
+          "end": 8
+        }
+      ],
+      "metrics": {
+        "loc": 8,
+        "members": 0
+      },
+      "lifecycle": {
+        "createdByTotal": 0,
+        "providedByTotal": 0,
+        "injectedInto": [
+          "t:Shop.Web|Shop.Web.OrdersController"
+        ],
+        "injectedIntoTotal": 1,
+        "referencedBy": [
+          "t:Shop.Web|Shop.Web.Billing.Ledger",
+          "t:Shop.Web|Shop.Web.OrdersController"
+        ],
+        "referencedByTotal": 2
+      }
+    },
+    {
+      "id": "t:Shop.Web|Shop.Web.Billing.IClock",
+      "project": "p:Shop.Web",
+      "ns": "Shop.Web.Billing",
+      "name": "IClock",
+      "qualifiedName": "Shop.Web.Billing.IClock",
+      "kind": "interface",
+      "access": "public",
+      "outer": null,
+      "generated": false,
+      "files": [
+        {
+          "path": "Shop.Web/Billing/IClock.cs",
+          "start": 1,
+          "end": 5
+        }
+      ],
+      "metrics": {
+        "loc": 5,
+        "members": 0
+      },
+      "lifecycle": {
+        "createdByTotal": 0,
+        "providedByTotal": 0,
+        "injectedInto": [
+          "t:Shop.Web|Shop.Web.Billing.Payment"
+        ],
+        "injectedIntoTotal": 1,
+        "referencedBy": [
+          "t:Shop.Web|Shop.Web.Billing.Payment"
+        ],
+        "referencedByTotal": 1
+      }
+    },
+    {
+      "id": "t:Shop.Web|Shop.Web.Billing.Payment",
+      "project": "p:Shop.Web",
+      "ns": "Shop.Web.Billing",
+      "name": "Payment",
+      "qualifiedName": "Shop.Web.Billing.Payment",
+      "kind": "class",
+      "access": "public",
+      "outer": null,
+      "generated": false,
+      "files": [
+        {
+          "path": "Shop.Web/Billing/Payment.cs",
+          "start": 1,
+          "end": 15
+        }
+      ],
+      "metrics": {
+        "loc": 15,
+        "members": 1
+      },
+      "effects": [],
+      "lifecycle": {
+        "createdBy": [
+          "m:Shop.Web|Shop.Web.Billing.Invoice.Pay(decimal)"
+        ],
+        "createdByTotal": 1,
+        "providedByTotal": 0,
+        "injectedIntoTotal": 0,
+        "referencedBy": [
+          "t:Shop.Web|Shop.Web.Billing.Invoice"
+        ],
+        "referencedByTotal": 1
+      }
+    },
+    {
+      "id": "t:Shop.Tests|Shop.Tests.OrdersTests",
+      "project": "p:Shop.Tests",
+      "ns": "Shop.Tests",
+      "name": "OrdersTests",
+      "qualifiedName": "Shop.Tests.OrdersTests",
+      "kind": "class",
+      "access": "public",
+      "outer": null,
+      "generated": false,
+      "files": [
+        {
+          "path": "Shop.Tests/OrdersTests.cs",
+          "start": 1,
+          "end": 20
+        }
+      ],
+      "metrics": {
+        "loc": 20,
+        "members": 1
+      },
+      "effects": [
+        "unknown"
+      ]
+    }
+  ],
+  "members": [
+    {
+      "id": "m:Shop.Web|Shop.Web.OrdersController.Get(int)",
+      "type": "t:Shop.Web|Shop.Web.OrdersController",
+      "name": "Get",
+      "kind": "method",
+      "access": "public",
+      "file": 0,
+      "start": 5,
+      "end": 18,
+      "loc": 14,
+      "effects": [
+        "database",
+        "logging"
+      ],
+      "effectsPropagated": [
+        "database"
+      ],
+      "effectsVia": {
+        "database": "m:Shop.Web|Shop.Web.Billing.Invoice.Pay(decimal)"
+      },
+      "complexity": 4
+    },
+    {
+      "id": "m:Shop.Web|Shop.Web.OrdersController.Status()",
+      "type": "t:Shop.Web|Shop.Web.OrdersController",
+      "name": "Status",
+      "kind": "method",
+      "access": "public",
+      "file": 0,
+      "start": 20,
+      "end": 24,
+      "loc": 5,
+      "effects": [],
+      "complexity": 1
+    },
+    {
+      "id": "m:Shop.Web|Shop.Web.OrdersController.Cancel(int)",
+      "type": "t:Shop.Web|Shop.Web.OrdersController",
+      "name": "Cancel",
+      "kind": "method",
+      "access": "public",
+      "file": 0,
+      "start": 26,
+      "end": 40,
+      "loc": 15,
+      "effects": [
+        "database",
+        "messaging",
+        "telemetry"
+      ],
+      "effectsPropagated": [
+        "database"
+      ],
+      "effectsVia": {
+        "database": "m:Shop.Web|Shop.Web.Billing.Invoice.Pay(decimal)"
+      },
+      "complexity": 3,
+      "insights": [
+        {
+          "producer": "async-missing-suffix",
+          "severity": "warning",
+          "state": "suppressed",
+          "text": "OrdersController.Cancel(int) : Task"
+        }
+      ]
+    },
+    {
+      "id": "m:Shop.Web|Shop.Web.Billing.Invoice.Total()",
+      "type": "t:Shop.Web|Shop.Web.Billing.Invoice",
+      "name": "Total",
+      "kind": "method",
+      "access": "public",
+      "file": 0,
+      "start": 3,
+      "end": 9,
+      "loc": 7,
+      "effects": [],
+      "complexity": 2
+    },
+    {
+      "id": "m:Shop.Web|Shop.Web.Billing.Invoice.Amount",
+      "type": "t:Shop.Web|Shop.Web.Billing.Invoice",
+      "name": "Amount",
+      "kind": "property",
+      "access": "public",
+      "file": 0,
+      "start": 11,
+      "end": 11,
+      "loc": 1
+    },
+    {
+      "id": "m:Shop.Web|Shop.Web.Billing.Invoice.Pay(decimal)",
+      "type": "t:Shop.Web|Shop.Web.Billing.Invoice",
+      "name": "Pay",
+      "kind": "method",
+      "access": "public",
+      "file": 0,
+      "start": 13,
+      "end": 28,
+      "loc": 16,
+      "effects": [
+        "database"
+      ],
+      "effectsPropagated": [
+        "database"
+      ],
+      "effectsVia": {
+        "database": "m:Shop.Web|Shop.Web.Billing.Ledger.Record(Shop.Web.Billing.Invoice)"
+      },
+      "complexity": 2
+    },
+    {
+      "id": "m:Shop.Web|Shop.Web.Billing.Ledger.Record(Shop.Web.Billing.Invoice)",
+      "type": "t:Shop.Web|Shop.Web.Billing.Ledger",
+      "name": "Record",
+      "kind": "method",
+      "access": "public",
+      "file": 0,
+      "start": 3,
+      "end": 15,
+      "loc": 13,
+      "effects": [
+        "database"
+      ],
+      "complexity": 2
+    },
+    {
+      "id": "m:Shop.Web|Shop.Web.Billing.Ledger.Find(int)",
+      "type": "t:Shop.Web|Shop.Web.Billing.Ledger",
+      "name": "Find",
+      "kind": "method",
+      "access": "public",
+      "file": 0,
+      "start": 17,
+      "end": 23,
+      "loc": 7,
+      "effects": [
+        "database"
+      ],
+      "complexity": 1
+    },
+    {
+      "id": "m:Shop.Web|Shop.Web.Billing.Payment.IsSettled()",
+      "type": "t:Shop.Web|Shop.Web.Billing.Payment",
+      "name": "IsSettled",
+      "kind": "method",
+      "access": "public",
+      "file": 0,
+      "start": 3,
+      "end": 6,
+      "loc": 4,
+      "effects": [],
+      "complexity": 1
+    },
+    {
+      "id": "m:Shop.Tests|Shop.Tests.OrdersTests.Totals()",
+      "type": "t:Shop.Tests|Shop.Tests.OrdersTests",
+      "name": "Totals",
+      "kind": "method",
+      "access": "public",
+      "file": 0,
+      "start": 5,
+      "end": 12,
+      "loc": 8,
+      "effects": [
+        "unknown"
+      ],
+      "complexity": 1
+    }
+  ],
+  "edges": [
+    {
+      "from": "t:Shop.Web|Shop.Web.OrdersController",
+      "to": "t:Shop.Web|Shop.Web.Billing.Invoice",
+      "kind": "call",
+      "count": 2
+    },
+    {
+      "from": "t:Shop.Web|Shop.Web.OrdersController",
+      "to": "t:Shop.Web|Shop.Web.Billing.ILedger",
+      "kind": "inject",
+      "count": 1,
+      "implementations": [
+        "t:Shop.Web|Shop.Web.Billing.Ledger"
+      ]
+    },
+    {
+      "from": "t:Shop.Web|Shop.Web.Billing.Ledger",
+      "to": "t:Shop.Web|Shop.Web.Billing.ILedger",
+      "kind": "inherit",
+      "count": 1
+    },
+    {
+      "from": "t:Shop.Web|Shop.Web.Billing.Ledger",
+      "to": "t:Shop.Web|Shop.Web.Billing.Invoice",
+      "kind": "use",
+      "count": 1
+    },
+    {
+      "from": "t:Shop.Web|Shop.Web.Billing.Invoice",
+      "to": "t:Shop.Web|Shop.Web.Billing.Payment",
+      "kind": "call",
+      "count": 1
+    },
+    {
+      "from": "t:Shop.Web|Shop.Web.Billing.Payment",
+      "to": "t:Shop.Web|Shop.Web.Billing.IClock",
+      "kind": "inject",
+      "count": 1,
+      "implementationsPartial": true
+    },
+    {
+      "from": "t:Shop.Tests|Shop.Tests.OrdersTests",
+      "to": "t:Shop.Web|Shop.Web.OrdersController",
+      "kind": "call",
+      "count": 1
+    }
+  ],
+  "analyses": {
+    "effects": {
+      "version": 1,
+      "vocabulary": [
+        {
+          "token": "io"
+        },
+        {
+          "token": "network"
+        },
+        {
+          "token": "database"
+        },
+        {
+          "token": "serialization"
+        },
+        {
+          "token": "logging"
+        },
+        {
+          "token": "cache"
+        },
+        {
+          "token": "messaging"
+        },
+        {
+          "token": "unknown"
+        }
+      ],
+      "members": {
+        "analysed": 9,
+        "pure": 3,
+        "notAnalysed": 1
+      },
+      "types": {
+        "analysed": 5,
+        "pure": 1
+      },
+      "counts": {
+        "database": {
+          "direct": 2,
+          "propagated": 3
+        },
+        "logging": {
+          "direct": 1,
+          "propagated": 0
+        },
+        "messaging": {
+          "direct": 1,
+          "propagated": 0
+        },
+        "unknown": {
+          "direct": 1,
+          "propagated": 0
+        },
+        "telemetry": {
+          "direct": 1,
+          "propagated": 0
+        }
+      },
+      "via": "Per propagated token of a member the member it arrives through.",
+      "limits": [
+        "Not analysed, so without effects: a field, an auto-implemented property, a member without a body."
+      ]
+    },
+    "lifecycle": {
+      "version": 1,
+      "cap": 2,
+      "types": 7,
+      "typesWith": {
+        "createdBy": 2,
+        "providedBy": 1,
+        "injectedInto": 2,
+        "referencedBy": 5
+      },
+      "meaning": "types[].lifecycle: per bucket at most cap IDs and <bucket>Total counting all; a total of 0 is measured none.",
+      "limits": []
+    },
+    "injection": {
+      "version": 1,
+      "verdict": "complete",
+      "registrationCount": 6,
+      "testRegistrations": 1,
+      "services": 4,
+      "keyed": 1,
+      "injectEdges": 2,
+      "injectEdgesEnriched": 2,
+      "injectEdgesPartial": 1,
+      "registrations": [
+        {
+          "service": "t:Shop.Web|Shop.Web.Billing.ILedger",
+          "serviceName": "ILedger",
+          "implementation": "t:Shop.Web|Shop.Web.Billing.Ledger",
+          "implementationName": "Ledger",
+          "lifetime": "scoped",
+          "file": "Shop.Web/Program.cs",
+          "line": 12,
+          "declaringMethod": "Program.Main",
+          "project": "p:Shop.Web"
+        },
+        {
+          "service": "t:Shop.Web|Shop.Web.Billing.IClock",
+          "serviceName": "IClock",
+          "implementationForm": "factory",
+          "lifetime": "singleton",
+          "file": "Shop.Web/Program.cs",
+          "line": 13,
+          "project": "p:Shop.Web",
+          "note": "factory"
+        },
+        {
+          "service": "t:Shop.Web|Shop.Web.Billing.IClock",
+          "serviceName": "IClock",
+          "implementationName": "UtcClock",
+          "lifetime": "singleton",
+          "file": "Shop.Web/Program.cs",
+          "line": 14,
+          "project": "p:Shop.Web",
+          "key": "utc"
+        },
+        {
+          "serviceName": "IMessageBus",
+          "implementationName": "InMemoryBus",
+          "lifetime": "pooled",
+          "file": "Shop.Web/Program.cs",
+          "line": 15,
+          "project": "p:Shop.Web"
+        },
+        {
+          "serviceForm": "dynamic",
+          "implementationForm": "dynamic",
+          "lifetime": "dynamic",
+          "file": "Shop.Web/Program.cs",
+          "line": 16,
+          "project": "p:Shop.Web"
+        },
+        {
+          "service": "t:Shop.Web|Shop.Web.Billing.ILedger",
+          "serviceName": "ILedger",
+          "implementationName": "FakeLedger",
+          "lifetime": "transient",
+          "file": "Shop.Tests/OrdersTests.cs",
+          "line": 8,
+          "project": "p:Shop.Tests",
+          "test": true
+        }
+      ],
+      "limits": [
+        "An inject edge without implementations is not known to be unbound."
+      ]
+    },
+    "insights": {
+      "version": 1,
+      "profile": {
+        "id": "quality-profile/default",
+        "name": "Default",
+        "source": "builtIn",
+        "thresholds": {
+          "longMethodLoc": 50,
+          "largeClassMembers": 25
+        }
+      },
+      "triage": "read",
+      "onTypes": 14,
+      "onMembers": 1,
+      "cappedNodes": 1,
+      "unplaced": {
+        "noType": 0,
+        "typeNotFound": 1,
+        "typeAmbiguous": 0
+      },
+      "producers": [
+        {
+          "id": "quality-long-methods",
+          "severity": "warning",
+          "title": "1 methods over 50 LOC or complexity 10",
+          "findings": 1,
+          "states": {
+            "open": 1
+          }
+        },
+        {
+          "id": "quality-large-classes",
+          "severity": "info",
+          "title": "1 classes with more than 25 members",
+          "findings": 1,
+          "states": {
+            "dismissed": 1
+          }
+        }
+      ],
+      "limits": []
+    },
+    "routes": {
+      "version": 1,
+      "total": 6,
+      "controller": 3,
+      "minimalApi": 3,
+      "conventionalActions": 0,
+      "minimalApiVerdict": "read",
+      "cap": 5,
+      "items": [
+        {
+          "source": "controller",
+          "verbs": [
+            "GET"
+          ],
+          "template": "/orders/{id}",
+          "member": "m:Shop.Web|Shop.Web.OrdersController.Get(int)",
+          "type": "t:Shop.Web|Shop.Web.OrdersController",
+          "file": "Shop.Web/OrdersController.cs",
+          "line": 5,
+          "authorization": {
+            "effective": "required",
+            "from": "type"
+          }
+        },
+        {
+          "source": "controller",
+          "verbs": [
+            "GET"
+          ],
+          "template": "/orders/status",
+          "member": "m:Shop.Web|Shop.Web.OrdersController.Status()",
+          "type": "t:Shop.Web|Shop.Web.OrdersController",
+          "file": "Shop.Web/OrdersController.cs",
+          "line": 20,
+          "authorization": {
+            "effective": "anonymous",
+            "from": "member"
+          }
+        },
+        {
+          "source": "controller",
+          "verbs": [
+            "POST"
+          ],
+          "templateExpression": "Routes.Cancel",
+          "member": "m:Shop.Web|Shop.Web.OrdersController.Cancel(int)",
+          "type": "t:Shop.Web|Shop.Web.OrdersController",
+          "file": "Shop.Web/OrdersController.cs",
+          "line": 26
+        },
+        {
+          "source": "minimalApi",
+          "verbs": [
+            "GET"
+          ],
+          "template": "/health",
+          "file": "Shop.Web/Program.cs",
+          "line": 20,
+          "handler": "lambda",
+          "authorization": {
+            "effective": "anonymous",
+            "from": "route"
+          }
+        },
+        {
+          "source": "minimalApi",
+          "verbs": [
+            "*"
+          ],
+          "template": "/ping",
+          "prefixKnown": false,
+          "file": "Shop.Web/Program.cs",
+          "line": 22,
+          "handler": "lambda"
+        }
+      ],
+      "limits": [
+        "At most 5 items; total counts every route."
+      ]
+    }
+  }
+}

@@ -1,0 +1,51 @@
+{
+  "layerRules": [
+    {
+      "pattern": "ColorMixer.SelectionLab.Infrastructure",
+      "matchType": "StartsWith",
+      "layer": "Infrastructure"
+    },
+    {
+      "pattern": "ColorMixer.SelectionLab.Application",
+      "matchType": "StartsWith",
+      "layer": "Application"
+    },
+    {
+      "pattern": "ColorMixer.SelectionLab.ConsoleApp",
+      "matchType": "StartsWith",
+      "layer": "Presentation"
+    },
+    {
+      "pattern": "ColorMixer.SelectionLab.Contracts",
+      "matchType": "StartsWith",
+      "layer": "Contracts"
+    },
+    {
+      "pattern": "ColorMixer.SelectionLab.Core",
+      "matchType": "StartsWith",
+      "layer": "Domain"
+    }
+  ],
+  "domainRules": [
+    {
+      "project": "ColorMixer.SelectionLab.Application",
+      "domain": "Color mixing"
+    },
+    {
+      "project": "ColorMixer.SelectionLab.ConsoleApp",
+      "domain": "Demo"
+    },
+    {
+      "project": "ColorMixer.SelectionLab.Contracts",
+      "domain": "Color mixing"
+    },
+    {
+      "project": "ColorMixer.SelectionLab.Core",
+      "domain": "Color mixing"
+    },
+    {
+      "project": "ColorMixer.SelectionLab.Infrastructure",
+      "domain": "Presets and history"
+    }
+  ]
+}

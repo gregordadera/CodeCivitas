@@ -1,0 +1,404 @@
+/**
+ * The lens "Impact": what is affected if I change this? To a selection (types, a district, a city) the
+ * types that depend on it, in stages by distance over incoming type relations: stage 1 depends on the selection
+ * directly, stage 2 on stage 1, stage 3 stands for distance 3 or more. Types in test projects are the tests of the
+ * change and are counted apart, so the filter bar can say "41 types in 4 cities, 9 tests".
+ *
+ * Always an approximation, and the lens says so (`IMPACT_LIMITS`):
+ * - Type relations, not members: a change to one member reaches only the types that use that member; the lens shows
+ *   everything that uses the type.
+ * - Relations the provider marks uncertain (reflection, dynamic calls, injection it could not resolve) count, but a
+ *   type that is reached only through them is marked (`ImpactBit.Uncertain`) and counted apart.
+ * - Only the types of this solution: packages, other solutions and callers from outside (HTTP, messages) are not in
+ *   the model.
+ * The kinds of relations can be chosen as in the focus mechanics (`Focus.kinds`); the direction is always "used by",
+ * and the depth is not cut: the stages are the depth.
+ *
+ * A widely used type reaches most of the solution in three steps. "Everything" says nothing, so the lens keeps what
+ * still discriminates: stage 1 and stage 2 by count and by city, the direct dependents that are themselves most used
+ * (they carry the reach on), and the rest as one number ("and 9,400 more at distance 3 or more"). When the dependents
+ * are `WIDE_SHARE` of the solution or more and at least `WIDE_MIN` types (`wide`), stage 3 recedes into the dusk
+ * (`emphasis`) instead of lighting up the whole city.
+ *
+ * Linear in the relations: two breadth-first searches (all relations, and certain relations only). The relations
+ * come from `cityGraph` (`lens-graph.ts`).
+ */
+
+import { Flag, NodeKind, type CityPackage } from "./city.js";
+import { cityGraph, isUncertainBits, kindMask, type CityGraph } from "./lens-graph.js";
+import { EDGE_KINDS, type KnownEdgeKind } from "./model.js";
+
+/** Stages per node in `ImpactResult.stage`: 1 direct, 2, 3 = distance 3 or more; 0 not affected. */
+export const IMPACT_STAGES = 3;
+/** `stage` of a building in the selection itself. */
+export const IMPACT_SELECTED = 255;
+/** Words of the stages, for legend, list and `look`. */
+export const IMPACT_STAGE_WORDS = ["", "direct", "distance 2", "distance 3 or more"] as const;
+/** From this share of the solution on, an impact is wide: stage 3 recedes, the text leads with stages 1 and 2. */
+export const WIDE_SHARE = 0.25;
+/** ... and at least this many types: a handful of dependents is readable whatever its share. */
+export const WIDE_MIN = 100;
+
+/** Bits per node in `ImpactResult.bits`. */
+export const ImpactBit = {
+  /** Reached only through relations the provider marks uncertain. */
+  Uncertain: 1 << 0,
+  /** In a test project: a test of the change. */
+  Test: 1 << 1,
+  /** Generated code. */
+  Generated: 1 << 2,
+} as const;
+
+/** What the lens can and cannot tell, one sentence each: the legend and `look` name them. */
+export const IMPACT_LIMITS = [
+  "An approximation over type relations: a change to one member reaches only the types that use that member, the lens shows every type that uses the type.",
+  "Relations the provider marks uncertain (reflection, dynamic calls, unresolved injection) count; types reached only through them are counted apart.",
+  "Only the types of this solution: packages, other solutions and callers from outside are not in the model.",
+] as const;
+
+export interface ImpactOptions {
+  /** Kinds of relations to follow (`Focus.kinds`); none or empty: all. */
+  kinds?: readonly KnownEdgeKind[] | null;
+}
+
+/** Counts of a group (city or district) or of the whole impact. Types outside test projects and tests apart. */
+export interface ImpactCounts {
+  /** Types outside test projects per stage 1 to 3 (index 0 unused, always 0). */
+  stages: number[];
+  /** Types outside test projects, all stages. */
+  types: number;
+  /** Types in test projects, all stages. */
+  tests: number;
+  /** Of `types` and `tests`, reached only through uncertain relations. */
+  uncertain: number;
+  /** Of `types`, generated code. */
+  generated: number;
+}
+
+export interface ImpactGroup extends ImpactCounts {
+  node: number;
+}
+
+/** A direct dependent with how much depends on it in turn: it carries the reach on. */
+export interface ImpactCarrier {
+  node: number;
+  /** Distinct types that depend on it (`fanIn` of the package). */
+  fanIn: number;
+}
+
+export interface ImpactResult {
+  /** The package carries the relations (`cityGraph`); without them nothing is affected and the lens says why. */
+  available: boolean;
+  /** Buildings of the selection (types, and all types below a selected district, city or region). */
+  selection: number[];
+  /** Selected nodes that are not buildings (districts, cities, regions), in the order given. */
+  groups: number[];
+  /** IDs of the selection the package does not know. */
+  unknown: string[];
+  /** The kinds followed; null = all. */
+  kinds: KnownEdgeKind[] | null;
+  /** Per node: 1 to 3 (`IMPACT_STAGES`) for a dependent, `IMPACT_SELECTED`, 0 otherwise. */
+  stage: Uint8Array;
+  /** Per node: distance of a dependent (1 or more), 0 otherwise. Saturates at 65,535. */
+  distance: Uint16Array;
+  /** Per node: `ImpactBit`. */
+  bits: Uint8Array;
+  /** Per node: 0..1, how much the building stands out in the dusk. */
+  emphasis: Float32Array;
+  /** All dependents. */
+  total: ImpactCounts;
+  /** Cities and districts with dependents, most first. */
+  cities: ImpactGroup[];
+  districts: ImpactGroup[];
+  /** Types outside test projects and outside the selection: what "share" is measured against. */
+  solution: number;
+  /** `total.types / solution`. */
+  share: number;
+  /** `share >= WIDE_SHARE` with at least `WIDE_MIN` types. */
+  wide: boolean;
+  maxDistance: number;
+  /** Direct dependents outside test projects that are most used themselves, at most `CARRIERS`. */
+  carriers: ImpactCarrier[];
+  /**
+   * Of the direct dependents (stage 1), those nested in a selected type (their outermost type is selected): they live
+   * inside what is changed, and the texts name them apart ("103 direct (51 of them its own nested types)"). Types
+   * outside test projects and tests apart, as `total`.
+   */
+  ownNested: { types: number; tests: number };
+}
+
+/** Direct dependents named as carriers of the reach. */
+export const CARRIERS = 5;
+
+const zero = (): ImpactCounts => ({ stages: [0, 0, 0, 0], types: 0, tests: 0, uncertain: 0, generated: 0 });
+
+/** The emphasis of a stage in the dusk: the selection brightest, then by distance; stage 3 recedes when wide. */
+export function impactEmphasis(stage: number, wide: boolean): number {
+  if (stage === IMPACT_SELECTED) return 1;
+  if (stage === 1) return 0.9;
+  if (stage === 2) return 0.65;
+  if (stage === 3) return wide ? 0.2 : 0.4;
+  return 0;
+}
+
+/**
+ * The impact of a selection. `select` are IDs as the scene holds them (types, districts, cities, regions, the land).
+ * Without relations in the package (`cityGraph` is null), `available` is false and nothing is affected.
+ */
+export function impactOf(city: CityPackage, select: readonly string[], options: ImpactOptions = {}, graph: CityGraph | null = cityGraph(city)): ImpactResult {
+  const n = city.nodeCount;
+  const stage = new Uint8Array(n);
+  const distance = new Uint16Array(n);
+  const bits = new Uint8Array(n);
+  const emphasis = new Float32Array(n);
+  const kinds = options.kinds && options.kinds.length > 0 ? EDGE_KINDS.filter((k) => options.kinds!.includes(k)) : null;
+  const selection: number[] = [];
+  const groups: number[] = [];
+  const unknown: string[] = [];
+  const nodeOfId = graph?.nodeOfId ?? idMap(city);
+  for (const id of select) {
+    const node = nodeOfId.get(id);
+    if (node === undefined) {
+      unknown.push(id);
+      continue;
+    }
+    if (city.kind[node] === NodeKind.Building) {
+      if (stage[node] !== IMPACT_SELECTED) {
+        stage[node] = IMPACT_SELECTED;
+        selection.push(node);
+      }
+      continue;
+    }
+    groups.push(node);
+    for (let i = node, end = city.subtreeEnd[node]!; i < end; i++) {
+      if (city.kind[i] === NodeKind.Building && stage[i] !== IMPACT_SELECTED) {
+        stage[i] = IMPACT_SELECTED;
+        selection.push(i);
+      }
+    }
+  }
+  for (const v of selection) emphasis[v] = 1;
+  const result: ImpactResult = {
+    available: graph !== null,
+    selection,
+    groups,
+    unknown,
+    kinds,
+    stage,
+    distance,
+    bits,
+    emphasis,
+    total: zero(),
+    cities: [],
+    districts: [],
+    solution: 0,
+    share: 0,
+    wide: false,
+    maxDistance: 0,
+    carriers: [],
+    ownNested: { types: 0, tests: 0 },
+  };
+  let solution = 0;
+  for (let i = 0; i < n; i++) if (city.kind[i] === NodeKind.Building && stage[i] !== IMPACT_SELECTED && !(city.flags[i]! & Flag.Test)) solution++;
+  result.solution = solution;
+  if (!graph || selection.length === 0) return result;
+
+  // Breadth-first over the relations that point at what is reached: first all of them, then certain ones only.
+  const mask = kindMask(kinds);
+  const all = reach(graph, selection, mask, false);
+  const certain = reach(graph, selection, mask, true);
+  const total = result.total;
+  const cityCounts = new Map<number, ImpactGroup>();
+  const districtCounts = new Map<number, ImpactGroup>();
+  const count = (map: Map<number, ImpactGroup>, node: number): ImpactGroup => {
+    let g = map.get(node);
+    if (!g) map.set(node, (g = { node, ...zero() }));
+    return g;
+  };
+  for (let i = 0; i < n; i++) {
+    const d = all[i]!;
+    if (d <= 0) continue;
+    const s = Math.min(IMPACT_STAGES, d);
+    stage[i] = s;
+    distance[i] = Math.min(0xffff, d);
+    if (d > result.maxDistance) result.maxDistance = d;
+    const test = (city.flags[i]! & Flag.Test) !== 0;
+    const generated = (city.flags[i]! & Flag.Generated) !== 0;
+    const uncertain = certain[i]! <= 0;
+    bits[i] = (uncertain ? ImpactBit.Uncertain : 0) | (test ? ImpactBit.Test : 0) | (generated ? ImpactBit.Generated : 0);
+    const targets = [total, count(cityCounts, graph.cityOf[i]!), count(districtCounts, graph.holderOf[i]!)];
+    for (const c of targets) {
+      if (test) c.tests++;
+      else {
+        c.types++;
+        c.stages[s]!++;
+        if (generated) c.generated++;
+      }
+      if (uncertain) c.uncertain++;
+    }
+  }
+  result.share = solution > 0 ? total.types / solution : 0;
+  result.wide = result.share >= WIDE_SHARE && total.types >= WIDE_MIN;
+  for (let i = 0; i < n; i++) if (stage[i]! > 0 && stage[i]! <= IMPACT_STAGES) emphasis[i] = impactEmphasis(stage[i]!, result.wide);
+  // Direct dependents nested in a selected type: they belong to it.
+  for (let i = 0; i < n; i++) {
+    if (stage[i] !== 1) continue;
+    const o = graph.outermost[i]!;
+    if (o < 0 || o === i || stage[o] !== IMPACT_SELECTED) continue;
+    if (bits[i]! & ImpactBit.Test) result.ownNested.tests++;
+    else result.ownNested.types++;
+  }
+  const order = (a: ImpactGroup, b: ImpactGroup) => b.types - a.types || b.stages[1]! - a.stages[1]! || b.tests - a.tests || a.node - b.node;
+  result.cities = [...cityCounts.values()].filter((g) => g.node >= 0).sort(order);
+  result.districts = [...districtCounts.values()].filter((g) => g.node >= 0).sort(order);
+  // Direct dependents that are most used themselves.
+  const carriers: ImpactCarrier[] = [];
+  const fanIn = city.fanIn;
+  for (let i = 0; i < n; i++) {
+    if (stage[i] !== 1 || bits[i]! & ImpactBit.Test) continue;
+    carriers.push({ node: i, fanIn: fanIn ? fanIn[i]! : graph.inStart[i + 1]! - graph.inStart[i]! });
+  }
+  const label = (i: number) => city.strings[city.labelRef[i]!]!;
+  carriers.sort((a, b) => b.fanIn - a.fanIn || (label(a.node) < label(b.node) ? -1 : label(a.node) > label(b.node) ? 1 : a.node - b.node));
+  result.carriers = carriers.slice(0, CARRIERS).filter((c) => c.fanIn > 0);
+  return result;
+}
+
+/** Distance per node from the selection against the direction of the relations; 0 = not reached, -1 = the selection. */
+function reach(graph: CityGraph, selection: readonly number[], mask: number, certainOnly: boolean): Int32Array {
+  const { inStart, inFrom, inBits } = graph;
+  const distance = new Int32Array(graph.nodeCount);
+  const queue = new Int32Array(graph.nodeCount);
+  let head = 0;
+  let tail = 0;
+  for (const v of selection) {
+    distance[v] = -1;
+    queue[tail++] = v;
+  }
+  while (head < tail) {
+    const v = queue[head++]!;
+    const next = distance[v]! < 0 ? 1 : distance[v]! + 1;
+    for (let k = inStart[v]!, end = inStart[v + 1]!; k < end; k++) {
+      const b = inBits[k]!;
+      if (!((mask >> (b & 7)) & 1)) continue;
+      if (certainOnly && isUncertainBits(b)) continue;
+      const u = inFrom[k]!;
+      if (distance[u] !== 0) continue;
+      distance[u] = next;
+      queue[tail++] = u;
+    }
+  }
+  return distance;
+}
+
+function idMap(city: CityPackage): Map<string, number> {
+  const m = new Map<string, number>();
+  for (let i = 0; i < city.nodeCount; i++) m.set(city.strings[city.idRef[i]!]!, i);
+  return m;
+}
+
+/** One row of the legend: a stage, the selection, the tests or the uncertain ones. */
+export interface ImpactLegendRow {
+  kind: "selected" | "stage" | "tests" | "uncertain";
+  /** 1 to 3 for a stage, 0 otherwise. */
+  stage: number;
+  label: string;
+  count: number;
+}
+
+export function impactLegend(r: ImpactResult): ImpactLegendRow[] {
+  const rows: ImpactLegendRow[] = [{ kind: "selected", stage: 0, label: "selection", count: r.selection.length }];
+  for (let s = 1; s <= IMPACT_STAGES; s++) rows.push({ kind: "stage", stage: s, label: IMPACT_STAGE_WORDS[s]!, count: r.total.stages[s]! });
+  rows.push({ kind: "tests", stage: 0, label: "tests", count: r.total.tests });
+  if (r.total.uncertain > 0) rows.push({ kind: "uncertain", stage: 0, label: "only through uncertain relations", count: r.total.uncertain });
+  return rows;
+}
+
+export interface ImpactRow {
+  node: number;
+  distance: number;
+  bits: number;
+}
+
+/**
+ * Rows of the list: the dependents, nearest first, then by label; tests are in it with their bit. `which` keeps only
+ * types outside test projects (`types`) or only tests (`tests`); `limit` gives the first rows only, without sorting the
+ * rest (at L a wide impact has 90,000 rows).
+ */
+export function impactRows(city: CityPackage, r: ImpactResult, which: "all" | "types" | "tests" = "all", limit = Infinity): ImpactRow[] {
+  const keep = (i: number) => r.distance[i]! > 0 && (which === "all" || (which === "tests") === ((r.bits[i]! & ImpactBit.Test) !== 0));
+  // With a limit: only the rows up to the distance where the limit is reached are sorted.
+  let cutoff = Infinity;
+  if (Number.isFinite(limit)) {
+    if (limit <= 0) return [];
+    const perDistance = new Map<number, number>();
+    for (let i = 0; i < city.nodeCount; i++) if (keep(i)) perDistance.set(r.distance[i]!, (perDistance.get(r.distance[i]!) ?? 0) + 1);
+    let sum = 0;
+    for (const d of [...perDistance.keys()].sort((a, b) => a - b)) {
+      sum += perDistance.get(d)!;
+      if (sum >= limit) {
+        cutoff = d;
+        break;
+      }
+    }
+  }
+  const out: ImpactRow[] = [];
+  for (let i = 0; i < city.nodeCount; i++) if (keep(i) && r.distance[i]! <= cutoff) out.push({ node: i, distance: r.distance[i]!, bits: r.bits[i]! });
+  const label = (i: number) => city.strings[city.labelRef[i]!]!;
+  out.sort((a, b) => a.distance - b.distance || (label(a.node) < label(b.node) ? -1 : label(a.node) > label(b.node) ? 1 : a.node - b.node));
+  return Number.isFinite(limit) ? out.slice(0, limit) : out;
+}
+
+const fmt = (n: number) => n.toLocaleString("en-US");
+const plural = (n: number, one: string, many = `${one}s`) => `${fmt(n)} ${n === 1 ? one : many}`;
+
+/**
+ * "53 % of the 2,743 types outside tests": a share of the lenses Impact and Path with its base, the types outside test
+ * projects and outside the selection.
+ */
+export function shareText(share: number, base: number): string {
+  return `${Math.round(share * 100)} % of the ${plural(base, "type", "types")} outside tests`;
+}
+
+/**
+ * The sentence of the filter bar and of `show`: "41 types in 4 cities, 9 tests". Cities count those with a type
+ * outside the tests.
+ */
+export function impactSummaryText(r: ImpactResult): string {
+  if (!r.available) return "relations not known in this package";
+  if (r.selection.length === 0) return "nothing selected";
+  const t = r.total;
+  if (t.types === 0 && t.tests === 0) return "no other type depends on the selection";
+  const cities = r.cities.filter((c) => c.types > 0).length;
+  const parts = [`${plural(t.types, "type")}${t.types > 0 ? ` in ${plural(cities, "city", "cities")}` : ""}`, plural(t.tests, "test")];
+  return parts.join(", ");
+}
+
+/**
+ * The stages in words. Small: "12 direct, 20 at distance 2, 9 at distance 3 or more". Wide (a large share of the
+ * solution): "968 direct, 4,000 at distance 2 and 9,400 more at distance 3 or more, 62 % of the 23,000 types outside
+ * tests". The share names its base (`solution`): the tests are counted apart, so it is not the share of all types.
+ */
+export function impactStagesText(r: ImpactResult): string {
+  const s = r.total.stages;
+  const direct = `${fmt(s[1]!)} direct${ownNestedText(r)}`;
+  if (r.wide) return `${direct}, ${fmt(s[2]!)} at distance 2 and ${fmt(s[3]!)} more at distance 3 or more, ${shareText(r.share, r.solution)}`;
+  const parts = [direct];
+  if (s[2]! > 0 || s[3]! > 0) parts.push(`${fmt(s[2]!)} at distance 2`);
+  if (s[3]! > 0) parts.push(`${fmt(s[3]!)} at distance 3 or more (up to ${r.maxDistance})`);
+  return parts.join(", ");
+}
+
+/** Is the impact one of a single type (not of a district, a city or several types)? */
+export const impactOfOneType = (r: ImpactResult): boolean => r.groups.length === 0 && r.selection.length === 1;
+
+/**
+ * " including its own 51 nested types" after the direct count, or "" when no direct dependent outside tests is nested
+ * in the selection: the lens Relations and `counts.dependents` say the same number apart.
+ */
+function ownNestedText(r: ImpactResult): string {
+  const k = r.ownNested.types;
+  if (k === 0) return "";
+  if (impactOfOneType(r)) return ` including its own ${plural(k, "nested type")}`;
+  return ` including ${plural(k, "type")} nested in the selection`;
+}

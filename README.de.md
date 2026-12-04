@@ -1,9 +1,13 @@
-# CodeCivitas
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/logo/codecivitas-logo-square-on-dark.png">
+    <img src="docs/logo/codecivitas-logo-square-light.png" alt="CodeCivitas" width="320">
+  </picture>
+</p>
 
 **Erkunde deinen Code als Stadt, gemeinsam mit deinem KI-Agenten.**
 
-> **Bald verfügbar:** Die erste Vorschau, **Version 0.1**, erscheint am **Freitag, 4. Dezember 2026**.
-> Beobachte dieses Repository (Watch) oder gib ihm einen Stern, um davon zu erfahren.
+> **Version 0.1 ist da:** die erste Vorschau. Siehe [Loslegen](#loslegen).
 
 [English](README.md) · Deutsch
 
@@ -16,7 +20,7 @@
 Jeder Code hat eine Gestalt, aber man bekommt sie selten zu sehen. Man öffnet Dateien einzeln, springt zwischen Tabs
 und baut sich langsam eine Karte im Kopf. CodeCivitas zeichnet diese Karte für dich.
 
-CodeCivitas macht aus einer Codebasis eine Stadt, durch die du gehen kannst:
+CodeCivitas macht aus einer Codebasis ein Land voller Städte, durch das du gehen kannst:
 
 - **Projekte werden Städte, Namespaces werden Viertel, Typen werden Gebäude.** Wo etwas steht, zeigt, wohin es gehört.
   Großes sieht groß aus, Kleines klein.
@@ -66,14 +70,14 @@ spricht.
 
 **Tag und Nacht.** Nach Einbruch der Dunkelheit zeigen erleuchtete Fenster, auf welche Klassen anderer Code verweist.
 
-<sub>Bilder einer Entwicklungsversion mit einem erzeugten Beispielsystem. Die Veröffentlichung kann anders aussehen.</sub>
+<sub>Bilder mit einem erzeugten Beispielsystem.</sub>
 
 ## Außerdem in der ersten Vorschau
 
 - **Lernen durch Ausprobieren.** Eine kurze Führung in der Beispielstadt zeigt die Bedienung Schritt für Schritt:
   bewegen, einen Typ finden, eine Frage stellen, den Code lesen. Ein erster Flug über deine Stadt verschafft dir den
   Überblick, mit Untertiteln und auf Wunsch mit Stimme.
-- **Den Weg finden.** Ein Kompass, eine Minikarte und eine flache 2D-Karte für große Systeme. Parks, Plätze und
+- **Den Weg finden.** ein Kompass, eine Mini-Karte und eine flache 2D-Karte für große Systeme. Parks, Plätze und
   einige Wahrzeichen geben Vierteln ein Gesicht, das man sich merkt. Aus der Nähe bekommen Straßen Pflaster,
   Zebrastreifen, Laternen, Bänke und Bäume.
 - **Code lesen und ändern, wo er steht.** Der Quelltext öffnet sich neben der Stadt mit C#-Farben. Kleine Änderungen
@@ -92,8 +96,9 @@ spricht.
 Die erste Vorschau ist für Entwicklerinnen und Entwickler gemacht, die sich **in Code einarbeiten, den sie noch nicht
 kennen**: ein neuer Job, ein neues Team, ein geerbtes Projekt, ein Open-Source-Projekt, zu dem du beitragen willst.
 
-Spätere Versionen sollen auch der täglichen Arbeit an vertrautem Code dienen, Architektinnen und Tech Leads bei der
-Suche nach Schwachstellen helfen und allen, die lernen wollen, wie echte Software aufgebaut ist.
+Es hilft auch bei der täglichen Arbeit an vertrautem Code, und Architektinnen und Tech Leads können nach
+Schwachstellen suchen: Für die Architektur, die Brennpunkte und den Zustand des Codes gibt es je eine Linse. Spätere
+Versionen sollen für sie mehr tun und auch allen helfen, die lernen wollen, wie echte Software aufgebaut ist.
 
 ## Woher kommen die Fakten?
 
@@ -104,7 +109,17 @@ Heute gibt es ein solches Werkzeug: **AICB**, das **C# / .NET**-Solutions liest.
 C#-Code. Eine Beispielstadt, die sonst nichts braucht, ist dabei, sodass du dich sofort umsehen kannst.
 
 Der Stadt selbst ist egal, welche Sprache sie zeigt. **Du bist eingeladen, CodeCivitas zu forken** und ein
-Analysewerkzeug für Java, TypeScript, Python oder jede andere Sprache anzuschließen. Wir würden es gern sehen.
+Analysewerkzeug für Java, TypeScript, Python oder jede andere Sprache anzuschließen. Wir würden es gern sehen. Das
+Modell, das sie liest, ist ein offenes Format, ebenso Touren und Szenen: siehe
+[Formate und Schnittstellen](docs/formats.md) (auf Englisch).
+
+## Am Beispiel ausprobieren
+
+Neben der Beispielstadt liegt in diesem Repository eine kleine C#-Solution zum Ausprobieren:
+[`examples/ColorMixer.SelectionLab`](examples/ColorMixer.SelectionLab). Sie ist bereit zum Öffnen: AICB ist für Codex,
+Claude Code und OpenCode eingerichtet, die Stadt ist geplant (Schichten, Fachbereiche und die Gebäude jedes Viertels),
+und eine kurze Führung erklärt den Code. Ihre [README](examples/ColorMixer.SelectionLab/README.md) (auf Englisch) sagt,
+was du brauchst und wie du sie öffnest.
 
 ## Welche Agenten?
 
@@ -113,7 +128,7 @@ CodeCivitas arbeitet mit KI-Coding-Agenten, nicht nur mit denen eines Anbieters.
 **Claude Code** und **OpenCode**; andere Agenten, die MCP sprechen, sollten auch gehen. Zum Umsehen brauchst du
 keinen Agenten: Stadt, Linsen und Code funktionieren auch allein.
 
-## Was wird Version 0.1?
+## Was ist Version 0.1?
 
 Eine erste Vorschau. Sie ist zum Ausprobieren, Hinterfragen und Verbessern da. Rechne mit Ecken und Kanten und damit,
 dass sich noch vieles ändert. Deine Rückmeldung bestimmt, wie es weitergeht.
@@ -125,7 +140,30 @@ Was du brauchst:
 - Für deinen eigenen Code: eine C# / .NET-Solution und das Analysewerkzeug AICB. Für die Beispielstadt: nichts
   weiter.
 
-Wie man es installiert und startet, steht am Tag der Veröffentlichung hier.
+## Loslegen
+
+**Erst einmal umsehen.** Die Beispielstadt braucht sonst nichts:
+
+    npx codecivitas --sample
+
+**Die eigene C# / .NET-Solution öffnen.** Einmal das Analysewerkzeug AICB installieren, dann CodeCivitas im Ordner
+deiner Solution starten:
+
+    dotnet tool install -g aicb-roslyn-mcp
+    npx codecivitas
+
+**Den Agenten anbinden.** CodeCivitas spricht das Model Context Protocol (MCP):
+
+| Agent | Einrichten mit |
+|---|---|
+| Claude Code | `claude mcp add codecivitas -- npx -y codecivitas mcp` |
+| Codex | `codex mcp add codecivitas -- npx -y codecivitas mcp` |
+| OpenCode | in `opencode.json`: `"mcp": { "codecivitas": { "type": "local", "command": ["npx", "-y", "codecivitas", "mcp"] } }` |
+
+Unter Windows `cmd /c` vor `npx` setzen. `npx codecivitas --help` zeigt die Zeilen für dein System. Die
+[Paketseite](https://www.npmjs.com/package/codecivitas) (auf Englisch) erklärt die Optionen, die Rezepte für den
+Agenten und wie dein Agent AICB mitbenutzt. Wenn etwas nicht klappt: [Fehlerhilfe](docs/troubleshooting.md) (auf
+Englisch).
 
 ## Kostenlos, und das bleibt so
 
@@ -134,7 +172,8 @@ und es sind keine geplant.
 
 ## Rückmeldungen, Issues und Beiträge
 
-- **Beobachte** dieses Repository (Watch), um von der Veröffentlichung zu erfahren.
+- **Beobachte** dieses Repository (Watch), um von neuen Versionen zu erfahren.
+- **Etwas funktioniert nicht?** Sieh zuerst in der [Fehlerhilfe](docs/troubleshooting.md) nach (auf Englisch).
 - **Ein Problem gefunden oder eine Idee?** Öffne ein [Issue](../../issues/new/choose). Die Formulare fragen nach dem,
   was wir brauchen, um zu helfen. Bitte lies vorher, [wie wir mit Issues und Beiträgen umgehen](CONTRIBUTING.md)
   (auf Englisch). Du darfst gern auf Deutsch schreiben.

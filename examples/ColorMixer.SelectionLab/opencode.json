@@ -1,0 +1,13 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "mcp": {
+    "aicb": {
+      "type": "local",
+      "command": [
+        "aicb",
+        "mcp"
+      ],
+      "enabled": true
+    }
+  }
+}

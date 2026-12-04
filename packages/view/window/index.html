@@ -1,0 +1,4753 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>CodeCivitas</title>
+    <script>
+      // Light or dark, before anything is painted: the cookie of the setting, else what the system prefers.
+      // `src/app/appearance.ts` decides the same way once the page runs; a test keeps the two in step.
+      (function () {
+        var stored = /(?:^|;\s*)codecivitas_appearance=(light|dark)(?:;|$)/.exec(document.cookie);
+        var dark = stored ? stored[1] === "dark" : typeof matchMedia === "function" && matchMedia("(prefers-color-scheme: dark)").matches;
+        if (dark) document.documentElement.classList.add("dark");
+      })();
+    </script>
+    <script>
+      // Less motion or not, before anything is painted: the cookie of the setting (none means on), and with "auto" what
+      // the system asks for. `src/render/motion-pref.ts` decides the same way once the page runs; a test keeps the two
+      // in step.
+      (function () {
+        var stored = /(?:^|;\s*)codecivitas_motion=(auto|on|off)(?:;|$)/.exec(document.cookie);
+        var setting = stored ? stored[1] : "on";
+        var reduced = setting === "off" || (setting === "auto" && typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches);
+        if (reduced) document.documentElement.classList.add("reduced-motion");
+      })();
+    </script>
+    <script>
+      // The language of the page before anything is painted (`src/app/language.ts` decides the same way): `?lang=`,
+      // else the cookie of the setting, else the first language of the browser the window speaks.
+      (function () {
+        var asked = /[?&]lang=(de|en)(?:&|$)/.exec(location.search);
+        var stored = /(?:^|;\s*)codecivitas_language=(de|en)(?:;|$)/.exec(document.cookie);
+        var lang = asked ? asked[1] : stored ? stored[1] : "en";
+        if (!asked && !stored) {
+          var list = navigator.languages || [navigator.language || "en"];
+          for (var i = 0; i < list.length; i++) {
+            var primary = String(list[i]).toLowerCase().split(/[-_]/)[0];
+            if (primary === "de" || primary === "en") {
+              lang = primary;
+              break;
+            }
+          }
+        }
+        document.documentElement.lang = lang;
+      })();
+    </script>
+    <style>
+      /*
+       * Colours of the interface, each in one place. Four sets:
+       *   light        the day
+       *   dark         dark mode (the city at night), and the base of the lenses
+       *   dusk         a lens in light mode: the blue hour, as the sky over the city
+       *   deep         a lens in dark mode: nearly black and without blue, as the sky over the city
+       * Interface and city always change together (02 §3.7). Dusk and deep dusk differ in hue and depth, so light
+       * and dark mode read apart while a lens asks.
+       */
+      :root {
+        color-scheme: light;
+        --bg: #e8edf2;
+        --panel: rgb(255 255 255 / 0.92);
+        --panel-solid: #ffffff;
+        --line: #c5ccd3;
+        --fg: #1b2530;
+        --muted: #5d6b78;
+        --accent: #d9822b;
+        /* Text on the accent as a filled background (a badge, a primary button): white on it is too faint to read. */
+        --accent-on: #2b1600;
+        /* The accent as text: dark enough to read on a light panel. */
+        --accent-text: #9c5207;
+        --accent-soft: #fbeedd;
+        --hover: #eef2f6;
+        --button: #ffffff;
+        /* Over the city while another window leads; behind the search. */
+        --veil: rgb(232 237 242 / 0.7);
+        --scrim: rgb(0 0 0 / 0.12);
+        /* Everything that comes from the agent: a second colour with the sign ✦ (09 §2.7). */
+        --agent: #6b4fbb;
+        --agent-on: #ffffff;
+      }
+      :root.dark,
+      body.dusk {
+        color-scheme: dark;
+        --bg: #0d131c;
+        --panel: rgb(18 25 36 / 0.9);
+        --panel-solid: #121924;
+        --line: #2c3a4c;
+        --fg: #dfe6ee;
+        --muted: #93a1b0;
+        --accent-text: #e9963f;
+        --accent-soft: #3a2a14;
+        --hover: #1f2b3b;
+        --button: #1a2433;
+        --veil: rgb(13 19 28 / 0.74);
+        --scrim: rgb(0 0 0 / 0.4);
+        --agent: #b9a5ff;
+        --agent-on: #1b1430;
+      }
+      /* The night is lighter than the deep dusk: the page behind the city has the colour of its sky. */
+      :root.dark {
+        --bg: #141d2b;
+      }
+      body.dusk {
+        --bg: #101c33;
+        --panel: rgb(24 37 57 / 0.9);
+        --panel-solid: #18253a;
+        --line: #34496a;
+        --button: #1f304a;
+        --hover: #263a57;
+        --veil: rgb(16 28 51 / 0.74);
+      }
+      :root.dark body.dusk {
+        --bg: #06080b;
+        --panel: rgb(10 12 15 / 0.94);
+        --panel-solid: #0b0d11;
+        --line: #262a31;
+        --button: #14171c;
+        --hover: #1b1f26;
+        --veil: rgb(6 8 11 / 0.78);
+      }
+      /* A change of the appearance is as soft as the change of the city (260 ms); set for its duration only. */
+      :root.appearance-fade *,
+      :root.appearance-fade {
+        transition: background-color 260ms ease-out, color 260ms ease-out, border-color 260ms ease-out;
+      }
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        overflow: hidden;
+        /* Not even a script or a focus scrolls the page sideways: the window is one screen (lane 46). */
+        overflow: clip;
+        background: var(--bg);
+        color: var(--fg);
+        font: 13px/1.4 system-ui, "Segoe UI", sans-serif;
+      }
+      [hidden] {
+        display: none !important;
+      }
+      /* The city fills the free rectangle of the cockpit; the camera frames into it. */
+      #city {
+        position: absolute;
+        left: var(--city-l);
+        top: var(--city-t);
+        width: var(--city-w);
+        height: var(--city-h);
+        display: block;
+        touch-action: none;
+        outline: none;
+      }
+      .panel {
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 6px;
+      }
+      button {
+        font: inherit;
+        padding: 2px 8px;
+        border: 1px solid var(--line);
+        border-radius: 4px;
+        background: var(--button);
+        color: var(--fg);
+        cursor: pointer;
+      }
+      button:hover {
+        background: var(--hover);
+      }
+      button:disabled {
+        opacity: 0.4;
+        cursor: default;
+      }
+      button[aria-pressed="true"],
+      button[aria-checked="true"] {
+        border-color: var(--accent);
+        background: var(--accent-soft);
+      }
+      button.link {
+        border: none;
+        background: none;
+        padding: 0 2px;
+        text-align: left;
+      }
+      button.link:hover {
+        text-decoration: underline;
+        background: none;
+      }
+      kbd {
+        font: 11px ui-monospace, Consolas, monospace;
+        color: var(--muted);
+        border: 1px solid var(--line);
+        border-radius: 3px;
+        padding: 0 3px;
+      }
+      .muted {
+        color: var(--muted);
+      }
+      :focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 1px;
+      }
+      /*
+       * The city and the code hide the ring for a click; who moves with Tab sees it (`src/ui/tab-ring.ts`). The city's
+       * ring is a frame over the canvas: a ring of the canvas itself lies under its picture or under the panels around.
+       */
+      body.tab-nav #code .scroll:focus,
+      body.tab-nav .cm-editor.cm-focused {
+        outline: 2px solid var(--accent);
+        outline-offset: -2px;
+      }
+      body.tab-nav:has(#city:focus)::after {
+        content: "";
+        position: absolute;
+        left: var(--city-l);
+        top: var(--city-t);
+        width: var(--city-w);
+        height: var(--city-h);
+        box-sizing: border-box;
+        border: 2px solid var(--accent);
+        pointer-events: none;
+        z-index: 1;
+      }
+
+      /*
+       * --- cockpit (09 §2): location bar at the top, bar of areas at the left, one panel next to it, the legend at
+       * the bottom. `src/ui/cockpit.ts` lays the zones out and sets the free rectangle of the city as
+       * --city-l, --city-t, --city-w, --city-h (and --city-r, --city-b: its distance from the right and bottom edge).
+       * Docked surfaces lie flush with the window edge; only short notes float over the city.
+       */
+      :root {
+        --city-l: 46px;
+        --city-t: 44px;
+        --city-w: calc(100vw - 46px);
+        --city-h: calc(100vh - 74px);
+        --city-r: 0px;
+        --city-b: 30px;
+        /* The selection card: narrower when the city is, so the city keeps more than half. */
+        --card-w: min(340px, max(240px, calc(var(--city-w) * 0.45)));
+      }
+      .dock {
+        border: none;
+        border-radius: 0;
+      }
+      #top {
+        position: absolute;
+        z-index: 4;
+        left: 0;
+        top: 0;
+        right: 0;
+        height: 44px;
+        box-sizing: border-box;
+        padding: 0 10px;
+        display: flex;
+        gap: 8px;
+        align-items: center;
+        min-width: 0;
+        border-bottom: 1px solid var(--line);
+      }
+      #back,
+      #forward {
+        font-size: 16px;
+        line-height: 1;
+        padding: 1px 8px 3px;
+      }
+      .brand {
+        color: var(--accent-text);
+        font-weight: 700;
+        margin-right: 4px;
+        white-space: nowrap;
+      }
+      /*
+       * When the bar is short of width, the status line gives way first (its dot stays), then the lens question (dot
+       * and name of the lens stay), then the parts of the path before the current place, and only then the current
+       * name (it ends in an ellipsis). The window takes these steps one by one and measures after each
+       * (`ui/place-bar-fit.ts`, lane 128 of wave 23). Every part says it all in its title; the question also stands in
+       * the panel Lenses.
+       */
+      #path {
+        display: flex;
+        align-items: center;
+        min-width: 120px;
+        flex: 1 1 auto;
+        overflow: hidden;
+        white-space: nowrap;
+      }
+      #path .seg {
+        border: none;
+        background: none;
+        padding: 1px 4px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        max-width: 220px;
+        min-width: 3em;
+        flex: 0 0 auto;
+      }
+      #path .seg.current {
+        min-width: 5em;
+        font-weight: 600;
+      }
+      /*
+       * The steps of `ui/place-bar-fit.ts`: first the parts before the current place shrink, then its name as well.
+       * Then the parts shrink a thousand times as fast, so they are at their least before the name gives more than a
+       * fraction; the name shrinks by a factor of 1, as below 1 flex shares out only that part of the lack and the rest
+       * was cut off at the edge of the path without an ellipsis.
+       */
+      #path.squeeze-parts .seg {
+        flex-shrink: 1;
+      }
+      #path.squeeze-parts:not(.squeeze) .seg.current {
+        flex-shrink: 0;
+      }
+      #path.squeeze .seg:not(.current) {
+        flex-shrink: 1000;
+      }
+      #path.squeeze .seg.current {
+        flex-shrink: 1;
+      }
+      #path .sep {
+        flex-shrink: 0;
+        border: none;
+        background: none;
+        padding: 1px 3px;
+        color: var(--muted);
+      }
+      /* The active lens as its question; a click opens the panel Lenses. */
+      #lens-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        border-radius: 14px;
+        padding: 3px 10px;
+        max-width: 340px;
+        min-width: 0;
+        white-space: nowrap;
+        flex: 0 0 auto;
+      }
+      #lens-chip .dot {
+        width: 9px;
+        height: 9px;
+        border-radius: 50%;
+        background: var(--accent);
+        flex: none;
+      }
+      #lens-chip .name {
+        font-weight: 600;
+      }
+      #lens-chip .question {
+        color: var(--muted);
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      #lens-chip.no-question .question {
+        display: none;
+      }
+      #search-open {
+        color: var(--muted);
+        min-width: 150px;
+        text-align: left;
+        display: flex;
+        justify-content: space-between;
+        gap: 10px;
+        flex: none;
+      }
+      #data {
+        display: inline-flex;
+        gap: 6px;
+        align-items: center;
+        color: var(--muted);
+        white-space: nowrap;
+        /* Shrinks long before the path does (a share of its width would cut a name of the path), down to its dot. */
+        flex: 0 1000 auto;
+        min-width: 7px;
+        overflow: hidden;
+        /* A button that reads like the text it was: the details of the analysis open below it. */
+        border: 1px solid transparent;
+        background: none;
+        padding: 1px 4px;
+      }
+      #data:hover,
+      #data[aria-expanded="true"] {
+        border-color: var(--line);
+        background: var(--hover);
+      }
+      #data[data-tone="warn"] #data-text {
+        color: var(--fg);
+      }
+      #data-text {
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      #data .dot {
+        flex: none;
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: #5fae73;
+      }
+      #data[data-tone="busy"] .dot {
+        background: var(--accent);
+        animation: pulse 1.6s ease-in-out infinite;
+      }
+      #data[data-tone="warn"] .dot {
+        background: #d0a21c;
+      }
+      /* No connection: a ring with a stroke through it, so the break shows in every width without its colour. */
+      #data[data-link="lost"] {
+        min-width: 21px;
+      }
+      #data[data-link="lost"] .dot {
+        box-sizing: border-box;
+        width: 11px;
+        height: 11px;
+        border: 2px solid #d0a21c;
+        background: linear-gradient(135deg, transparent 38%, #d0a21c 38% 62%, transparent 62%);
+      }
+      @keyframes pulse {
+        50% {
+          opacity: 0.25;
+        }
+      }
+
+      /* The bar of areas: one stop for Tab, arrow keys inside (a toolbar, 09 §2.9). */
+      #rail {
+        position: absolute;
+        z-index: 4;
+        left: 0;
+        top: 44px;
+        bottom: 30px;
+        width: 46px;
+        box-sizing: border-box;
+        padding: 6px 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 4px;
+        border-right: 1px solid var(--line);
+      }
+      #rail button {
+        position: relative;
+        width: 36px;
+        height: 36px;
+        padding: 0;
+        border-color: transparent;
+        background: none;
+        display: grid;
+        place-items: center;
+        color: var(--muted);
+      }
+      #rail button:hover {
+        color: var(--fg);
+        background: var(--hover);
+      }
+      #rail button[aria-expanded="true"] {
+        color: var(--accent-text);
+        background: var(--accent-soft);
+        border-color: var(--accent);
+      }
+      #rail svg {
+        width: 20px;
+        height: 20px;
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 1.6;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+      }
+      #rail .name {
+        display: none;
+        font-size: 10px;
+        line-height: 1;
+        max-width: 64px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      #rail .badge {
+        position: absolute;
+        top: 1px;
+        right: 1px;
+        min-width: 15px;
+        height: 15px;
+        box-sizing: border-box;
+        border-radius: 8px;
+        padding: 0 3px;
+        background: var(--accent);
+        color: var(--accent-on);
+        font: 10px/15px system-ui, "Segoe UI", sans-serif;
+        font-variant-numeric: tabular-nums;
+        text-align: center;
+      }
+      #rail .badge.agent {
+        background: var(--agent);
+        color: var(--agent-on);
+      }
+      #rail .gap {
+        flex: 1;
+      }
+      #appearance {
+        font-size: 15px;
+      }
+
+      /* One panel at a time, next to the bar. */
+      #panel {
+        position: absolute;
+        z-index: 3;
+        display: flex;
+        flex-direction: column;
+        box-sizing: border-box;
+        border-right: 1px solid var(--line);
+      }
+      #panel > header {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        padding: 7px 8px 7px 12px;
+        border-bottom: 1px solid var(--line);
+        flex: none;
+      }
+      #panel h2 {
+        margin: 0;
+        font-size: 13px;
+        font-weight: 650;
+        flex: 1;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      #panel > header button {
+        min-width: 24px;
+        min-height: 24px;
+      }
+      #panel .body {
+        flex: 1;
+        min-height: 0;
+        overflow: auto;
+        padding: 2px 12px 14px;
+      }
+      #panel h3 {
+        margin: 14px 0 6px;
+        font-size: 10.5px;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: var(--muted);
+        font-weight: 650;
+      }
+      #panel p {
+        margin: 6px 0;
+      }
+      /* Headings inside a tab of a panel (Upkeep · Chronicle): smaller than the section, above its lines. */
+      #panel h4 {
+        margin: 12px 0 3px;
+        font-size: 12px;
+        font-weight: 600;
+      }
+      /* A line of a list that has no place to fly to (a type that went): the look of a line, no button. */
+      .item.static {
+        cursor: default;
+      }
+      .item.static:hover {
+        background: none;
+      }
+      /* Names of namespaces are long words: they break anywhere rather than widen the panel. */
+      .pbox.chronicle {
+        overflow-wrap: anywhere;
+      }
+      .pbox.chronicle b {
+        display: block;
+        margin-top: 2px;
+        font-weight: 600;
+      }
+      #panel .grip {
+        position: absolute;
+        right: -4px;
+        top: 0;
+        bottom: 0;
+        width: 8px;
+        cursor: ew-resize;
+      }
+      :where(:root:not(.reduced-motion)) #panel.opening {
+        animation: panel-in 120ms ease-out;
+      }
+      @keyframes panel-in {
+        from {
+          opacity: 0.4;
+          transform: translateX(-6px);
+        }
+      }
+      /*
+       * The panel Structure (lane 95 of wave 13): filter and switches at the top, the tree below scrolls on its own.
+       * Rows are drawn only where they are in view (`ui/structure-panel.ts`), absolutely placed in a tall spacer.
+       *
+       * Drawn as Visual Studio's Solution Explorer draws a solution (lane 99 of wave 15): a narrow bar of symbol buttons
+       * over the search field, rows with a grey chevron and a 16 px symbol, the selection a flat fill over the whole
+       * width with a narrow bar on the left (stronger while the tree has the focus, grey without), no frame around the
+       * tree or a row. The symbols of the rows are images the panel writes into the stylesheet once, for the day and
+       * the night (`iconStyleSheet` in `ui/structure-icons.ts`); a row carries their classes only.
+       */
+      .structure {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        height: 100%;
+        min-height: 0;
+        padding-top: 6px;
+        box-sizing: border-box;
+        --si-tool: #3f4b57;
+        /* The selection: a flat fill, stronger while the tree has the focus, grey without (as in Visual Studio). */
+        --si-sel: #f6d8b5;
+        --si-sel-idle: #dfe4ea;
+        --si-hit: #ffe089;
+      }
+      :root.dark .structure,
+      body.dusk .structure {
+        --si-tool: #c3ccd6;
+        --si-sel: #4e3517;
+        --si-sel-idle: #2b3646;
+        --si-hit: #6b5410;
+      }
+      .structure[hidden] {
+        display: none;
+      }
+      /* The bar of symbol buttons: order of the tree, collapse all, show the selection, the two switches. */
+      .structure-toolbar {
+        display: flex;
+        align-items: center;
+        gap: 2px;
+        min-height: 26px;
+      }
+      .structure-views {
+        display: flex;
+        gap: 2px;
+      }
+      .structure-toolbar .sep {
+        width: 1px;
+        height: 16px;
+        margin: 0 4px;
+        background: var(--line);
+      }
+      .structure-toolbar .tool {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 26px;
+        height: 24px;
+        padding: 0;
+        border: 1px solid transparent;
+        border-radius: 3px;
+        background: none;
+      }
+      .structure-toolbar .tool:hover:not(:disabled) {
+        background: var(--hover);
+      }
+      .structure-toolbar .tool[aria-pressed="true"] {
+        border-color: var(--accent);
+        background: var(--accent-soft);
+      }
+      .structure-toolbar .tool:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: -1px;
+      }
+      .structure .s-tool {
+        stroke: var(--si-tool);
+      }
+      .structure .f-tool {
+        fill: var(--si-tool);
+      }
+      .structure-filter {
+        font: inherit;
+        font-size: 12px;
+        padding: 3px 6px;
+        min-height: 24px;
+        box-sizing: border-box;
+        border: 1px solid var(--line);
+        border-radius: 3px;
+        background: var(--button);
+        color: var(--fg);
+      }
+      .structure-filter:focus-visible {
+        outline: none;
+        border-color: var(--accent);
+        box-shadow: 0 0 0 1px var(--accent);
+      }
+      .structure-status {
+        font-size: 11px;
+        padding: 0 2px;
+      }
+      .structure-status:empty {
+        display: none;
+      }
+      /* No frame around the tree: the keys' place is shown at its row (see `.row.active`). */
+      .structure-tree {
+        flex: 1;
+        min-height: 120px;
+        overflow: auto;
+        position: relative;
+        outline: none;
+      }
+      .structure-rows {
+        position: relative;
+        min-width: 100%;
+      }
+      .structure-tree .row {
+        position: absolute;
+        left: 0;
+        right: 0;
+        height: 24px;
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        padding-right: 6px;
+        box-sizing: border-box;
+        white-space: nowrap;
+        cursor: default;
+        font-size: 12.5px;
+      }
+      .structure-tree .row:hover {
+        background: var(--hover);
+      }
+      /* Selected: a flat fill over the whole width and a narrow bar on the left; no frame. */
+      .structure-tree .row.selected {
+        background: var(--si-sel-idle);
+        box-shadow: inset 2px 0 0 var(--accent);
+      }
+      .structure-tree:focus .row.selected {
+        background: var(--si-sel);
+      }
+      /*
+       * Where the keys are (WCAG 2.4.7): a thin dotted line at the active row while the tree has the focus, as the
+       * focus rectangle of a Windows list, unless the row is selected anyway (its stronger fill says it); with several
+       * rows selected the fill does not say which one, so the line shows there too.
+       */
+      .structure-tree:focus .row.active:not(.selected),
+      .structure-tree.multi:focus .row.active {
+        outline: 1px dotted var(--fg);
+        outline-offset: -2px;
+      }
+      /* The chevron (an image of the stylesheet on `.twisty.branch`), turned down while open. */
+      .structure-tree .twisty {
+        flex: none;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: 16px;
+        height: 16px;
+        margin-right: -2px;
+        background-repeat: no-repeat;
+        background-position: center;
+        background-size: 16px 16px;
+      }
+      .structure-tree .twisty.open {
+        transform: rotate(90deg);
+      }
+      :where(:root:not(.reduced-motion)) .structure-tree .twisty.branch {
+        transition: transform 90ms ease-out;
+      }
+      /* The symbol of a row, and the mark of access over it (`ac-…::after`). */
+      .structure-tree .icon {
+        flex: none;
+        position: relative;
+        width: 16px;
+        height: 16px;
+        background-repeat: no-repeat;
+        background-position: center;
+        background-size: 16px 16px;
+      }
+      .structure-tree .icon::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        background-repeat: no-repeat;
+        background-position: center;
+        background-size: 16px 16px;
+      }
+      .structure-tree .name {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        min-width: 0;
+        margin-left: 2px;
+      }
+      /* Only the solution's row stands out a little, as in the Solution Explorer. */
+      .structure-tree .k-land .name {
+        font-weight: 600;
+      }
+      /* The part of the name that matches the search. */
+      .structure-tree .name mark {
+        background: var(--si-hit);
+        color: inherit;
+        border-radius: 2px;
+      }
+      /* The colour of the lens: a small quiet mark at the end of the row (its word is in the name and the title). */
+      .structure-tree .dot {
+        flex: none;
+        width: 8px;
+        height: 8px;
+        border-radius: 2px;
+        background: var(--dot);
+        border: 1px solid rgb(0 0 0 / 0.25);
+        box-sizing: border-box;
+      }
+      /* Dimmed or hidden by the lens: a hollow mark, readable at night too (its colour says nothing then). */
+      .structure-tree .dot.faint {
+        background: none;
+        border: 1.5px solid var(--muted);
+      }
+      .structure-tree .row > .dot,
+      .structure-tree .row > .count {
+        margin-left: auto;
+      }
+      .structure-tree .row > .dot + .count,
+      .structure-tree .row > .count + .count {
+        margin-left: 6px;
+      }
+      .structure-tree .count {
+        flex: none;
+        font-size: 11px;
+        color: var(--muted);
+      }
+      /* A file's flags and the part of a partial type (lane 97): a short quiet word, no box. */
+      .structure-tree .tag {
+        flex: none;
+        font-size: 11px;
+        color: var(--muted);
+      }
+      /*
+       * The member being read in the code panel (its floor in the city is marked too): bold, and a short bar in the
+       * room of the chevron, so it stays apart from the selection's bar at the edge of the row.
+       */
+      .structure-tree .row.reading .twisty::before {
+        content: "";
+        width: 3px;
+        height: 14px;
+        border-radius: 2px;
+        background: var(--accent-text);
+      }
+      .structure-tree .row.reading .name {
+        font-weight: 600;
+      }
+      .structure-empty {
+        font-size: 12px;
+      }
+      /* A line in a panel: a lens, a bookmark, a recent view, a mark. */
+      .item {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        width: 100%;
+        box-sizing: border-box;
+        text-align: left;
+        border: 1px solid transparent;
+        background: none;
+        padding: 5px 6px;
+        border-radius: 6px;
+        min-height: 28px;
+      }
+      .item:hover {
+        background: var(--hover);
+      }
+      button.item[aria-pressed="true"] {
+        background: var(--accent-soft);
+        border-color: var(--accent);
+      }
+      .item .t {
+        flex: 1;
+        min-width: 0;
+      }
+      .item .t b {
+        display: block;
+        font-weight: 600;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .item .t span {
+        display: block;
+        color: var(--muted);
+        font-size: 12px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      /* The layer direction in Settings: each choice with its whole line of explanation (Lane 54 of wave 11). */
+      .layer-styles {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+      }
+      .layer-styles .item .t span {
+        white-space: normal;
+      }
+      .row-item {
+        display: flex;
+        align-items: center;
+        gap: 2px;
+      }
+      .row-item .remove {
+        border-color: transparent;
+        background: none;
+        color: var(--muted);
+        min-width: 24px;
+        min-height: 24px;
+        padding: 0 4px;
+        flex: none;
+      }
+      /* The line takes what the buttons beside it leave, and its long title ends in "…" (check III, M3: a long tour
+         title pushed ✎ out of the panel). */
+      .row-item > .item {
+        flex: 1 1 auto;
+        min-width: 0;
+      }
+      /* The tour's own file changed on disk: the choice at the top of the editor (check III, M2). */
+      .tour-conflict {
+        border: 1px solid #c0392b;
+        border-radius: 7px;
+        padding: 2px 10px;
+        margin: 8px 0;
+        scroll-margin-top: 8px;
+      }
+      /* "New tour" (lane 116 of wave 20): the form of a tour composed from views, with the fields of the editor. */
+      .tour-new {
+        border: 1px solid var(--line);
+        border-radius: 7px;
+        padding: 2px 10px;
+        margin: 8px 0;
+        background: var(--panel-solid);
+      }
+      .pbox {
+        border: 1px solid var(--line);
+        border-radius: 7px;
+        padding: 8px 10px;
+        margin: 8px 0;
+        background: var(--panel-solid);
+      }
+      .pbox.agent {
+        border-color: var(--agent);
+      }
+      .pbox .text {
+        white-space: pre-wrap;
+        word-break: break-word;
+      }
+      .acts {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        margin: 8px 0;
+      }
+      /* The tour editor in the panel Tours (M9): fields of the station open in it, the station list, the save. */
+      .tour-edit input[type="text"],
+      .tour-edit textarea {
+        display: block;
+        width: 100%;
+        box-sizing: border-box;
+        margin: 4px 0;
+        padding: 5px 7px;
+        font: inherit;
+        color: var(--fg);
+        background: var(--button);
+        border: 1px solid var(--line);
+        border-radius: 6px;
+      }
+      .tour-edit textarea {
+        resize: vertical;
+        min-height: 5.5em;
+      }
+      .tour-edit input[type="text"]:focus,
+      .tour-edit textarea:focus {
+        outline: 2px solid var(--accent);
+        outline-offset: 0;
+      }
+      .tour-edit label {
+        display: block;
+        margin-top: 6px;
+        color: var(--muted);
+        font-size: 12px;
+      }
+      .tour-edit label.check {
+        display: flex;
+        gap: 6px;
+        align-items: flex-start;
+        color: var(--fg);
+        font-size: 13px;
+      }
+      .tour-edit .row-item .item {
+        flex: 1;
+        min-width: 0;
+      }
+      .tour-edit .row-item .remove:disabled {
+        visibility: hidden;
+      }
+      /* The main button of the editor, the form "New tour" and the walk taken over (lane 125 of wave 21: "Take over
+         as your own tour" and "Show that tour first" sit beside the editor in the panel Tours, not inside it). */
+      .tour-edit .primary:not(:disabled),
+      .tour-walk .primary:not(:disabled) {
+        border-color: var(--accent);
+        background: var(--accent);
+        color: var(--accent-on);
+      }
+      .grid2 {
+        display: grid;
+        grid-template-columns: auto 1fr;
+        gap: 6px 10px;
+        align-items: center;
+      }
+      /* A long value (the solution file) breaks instead of widening the panel. */
+      .grid2 > span {
+        min-width: 0;
+        overflow-wrap: anywhere;
+      }
+      .opts {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px;
+      }
+      .keys {
+        border-collapse: collapse;
+        font-size: 12px;
+      }
+      .keys td {
+        padding: 2px 10px 2px 0;
+        vertical-align: top;
+      }
+      /* Keys stay together, a long list of them wraps between its keys (the panel never scrolls sideways). */
+      .keys td:first-child {
+        width: 38%;
+      }
+      .keys td:first-child kbd {
+        white-space: normal;
+        overflow-wrap: anywhere;
+      }
+      .swatch {
+        display: inline-block;
+        width: 14px;
+        height: 10px;
+        border-radius: 2px;
+        vertical-align: middle;
+        margin-right: 4px;
+        flex: none;
+      }
+      .swatch.line {
+        height: 3px;
+        border-radius: 2px;
+      }
+      .swatch.dashed {
+        height: 0;
+        border-top: 3px dashed currentColor;
+        background: none !important;
+      }
+      /* A dispatch step of the lens Path: dots, a pattern of their own beside the dashes of an uncertain step. */
+      .swatch.dotted {
+        height: 0;
+        border-top: 3px dotted currentColor;
+        background: none !important;
+      }
+      .swatch.outline {
+        border: 1px dashed var(--muted);
+        background: none;
+      }
+      /* A doubt: hatched over the colour (lens Unused: public). */
+      .swatch.hatch {
+        background-color: transparent !important;
+        background-image: repeating-linear-gradient(45deg, currentColor 0 2px, transparent 2px 5px) !important;
+        box-shadow: inset 0 0 0 1px currentColor;
+      }
+      /* A doubt over a colour (lens Layers: derived by the provider; Complexity: not known): stripes on the fill. */
+      .swatch.hatch-fill {
+        background-image: repeating-linear-gradient(45deg, rgb(0 0 0 / 0.45) 0 2px, transparent 2px 5px) !important;
+      }
+      /* A weaker doubt (lens Layers: derived from names): dots on a paler fill. */
+      .swatch.dots {
+        background-image: radial-gradient(circle, rgb(0 0 0 / 0.5) 0 1.1px, transparent 1.4px) !important;
+        background-size: 4px 4px !important;
+      }
+      .swatch.frame {
+        border: 2px solid currentColor;
+        background: none !important;
+        box-sizing: border-box;
+      }
+      /* The agent's trail (R3/R4): a dot in the agent's colour, hollow when its footprints are pale. */
+      .trail-dot {
+        display: inline-block;
+        width: 9px;
+        height: 9px;
+        border-radius: 50%;
+        border: 2px solid currentColor;
+        margin-right: 6px;
+        flex: none;
+        align-self: center;
+      }
+      /* What an agent read last is a list of names: shown in full, over as many lines as it needs. */
+      .item.trail-agent .t span {
+        white-space: normal;
+        overflow-wrap: anywhere;
+      }
+      .trail-card {
+        margin-top: 6px;
+      }
+      .trail-card.detail {
+        margin-top: 2px;
+        color: var(--muted);
+      }
+      .trail-key {
+        margin: 2px 0;
+        font-size: 12px;
+      }
+      .trail-setup summary {
+        cursor: pointer;
+        margin: 6px 0;
+      }
+      .trail-snippet {
+        margin: 8px 0;
+      }
+      .trail-snippet code {
+        display: block;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+        user-select: all;
+      }
+      .trail-folder {
+        overflow-wrap: anywhere;
+        font-size: 12px;
+      }
+      /* The agent's timeline: time, tool and agent over what the call was about; its duration or state at the right. */
+      .tl-list {
+        display: flex;
+        flex-direction: column;
+        gap: 1px;
+      }
+      .tl-row .t b {
+        font-weight: 500;
+      }
+      .tl-row .tl-time {
+        font-variant-numeric: tabular-nums;
+        color: var(--muted);
+        margin-right: 2px;
+      }
+      .tl-row .t b small {
+        color: var(--muted);
+        font-weight: 400;
+        font-size: 11px;
+      }
+      .tl-row .tl-meta {
+        flex: none;
+        font-style: normal;
+        font-size: 11px;
+        color: var(--muted);
+        font-variant-numeric: tabular-nums;
+        max-width: 40%;
+        text-align: right;
+      }
+      .tl-row.running .tl-meta {
+        color: var(--accent-text);
+      }
+      .tl-row.failed .tl-meta {
+        color: #c0392b;
+      }
+      .tl-row.noEnd .tl-meta,
+      .tl-row.refused .tl-meta {
+        font-style: italic;
+      }
+      .tl-list.running .tl-row {
+        background: var(--accent-soft);
+      }
+      .trail-dot.running {
+        animation: tl-pulse 1.6s ease-in-out infinite;
+      }
+      @keyframes tl-pulse {
+        50% {
+          opacity: 0.35;
+        }
+      }
+      :where(:root.reduced-motion) .trail-dot.running {
+        animation: none;
+      }
+      .tl-foot {
+        font-size: 12px;
+      }
+      .tl-note {
+        font-size: 12px;
+      }
+      /* Under construction: a small scaffold, standards and ledgers with a brace, in the steel of the city. */
+      .swatch.scaffold {
+        background: linear-gradient(to top right, transparent 46%, #8f99a5 46% 56%, transparent 56%), repeating-linear-gradient(90deg, #8f99a5 0 1.5px, transparent 1.5px 7px), repeating-linear-gradient(0deg, #8f99a5 0 1.5px, transparent 1.5px 5px);
+        box-shadow: inset 0 0 0 1px #8f99a5;
+      }
+      /* Name of the floor of an opened building under the pointer; name and kind of the place under it. */
+      #floor-tip,
+      #place-tip {
+        position: absolute;
+        z-index: 6;
+        max-width: 420px;
+        padding: 3px 8px;
+        pointer-events: none;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        font-size: 12px;
+      }
+      /* The card of a road, a bridge, a package or a border crossing: next to the click, until the next click. */
+      #land-card {
+        position: absolute;
+        z-index: 6;
+        max-width: min(380px, calc(var(--city-w) - 16px));
+        padding: 8px 11px 9px;
+        pointer-events: none;
+        font-size: 12px;
+        line-height: 1.45;
+        box-shadow: 0 2px 10px rgb(0 0 0 / 0.15);
+      }
+      #land-card .title {
+        font-size: 13px;
+        font-weight: 600;
+        overflow-wrap: anywhere;
+      }
+      #land-card .warning {
+        margin: 3px 0;
+        padding-left: 7px;
+        border-left: 3px solid var(--accent);
+        color: var(--accent-text);
+        font-weight: 600;
+      }
+      #land-card .line {
+        overflow-wrap: anywhere;
+      }
+      /* What the view shows and why: floats over the city, top left of the free rectangle. */
+      #filters {
+        position: absolute;
+        z-index: 2;
+        left: calc(var(--city-l) + 8px);
+        /* Below the bar of the build mode while it is open (`--build-h`, finding L-a of lane 48). */
+        top: calc(var(--city-t) + 8px + var(--build-h, 0px));
+        max-width: max(160px, calc(var(--city-w) - var(--card-w) - 32px));
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px;
+        padding: 4px 6px;
+        align-items: center;
+      }
+      #filters .chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 2px;
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        padding: 0 4px 0 8px;
+        background: var(--panel-solid);
+      }
+      #filters .chip.info {
+        padding-right: 8px;
+        border-style: dashed;
+        color: var(--muted);
+      }
+      #filters .chip button {
+        border: none;
+        background: none;
+        padding: 0 4px;
+        color: var(--muted);
+      }
+      /* A group of choices (lens Path: the question, the way in front): one radio per option, the chosen one marked. */
+      #filters .chip.choice {
+        padding: 1px 2px 1px 8px;
+        gap: 1px;
+        flex-wrap: wrap;
+      }
+      #filters .chip.choice .muted {
+        margin-right: 3px;
+      }
+      #filters .chip.choice button {
+        border: 1px solid transparent;
+        border-radius: 8px;
+        padding: 0 6px;
+        color: var(--fg);
+        white-space: nowrap;
+      }
+      #filters .chip.choice button[aria-checked="true"] {
+        border-color: var(--accent);
+        background: var(--accent-soft);
+      }
+      /* Phone (Lane 86 of wave 11): the bar takes the width of the city, and the choices of a group stand in one line
+         that is swiped sideways. Wrapped in half the width, eight effects covered a third of the screen. */
+      body[data-layout="narrow"] #filters {
+        box-sizing: border-box;
+        max-width: calc(var(--city-w) - 16px);
+      }
+      body[data-layout="narrow"] #filters .chip.choice {
+        flex: 0 1 100%;
+        min-width: 0;
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        scrollbar-width: none;
+      }
+      body[data-layout="narrow"] #filters .chip.choice > * {
+        flex: 0 0 auto;
+      }
+      /* A chip that does something (lens Path: walk this path). */
+      #filters button.chip.act {
+        padding: 0 8px;
+        border-color: var(--accent);
+        color: var(--accent-text);
+        cursor: pointer;
+      }
+      #bookmark-form {
+        position: absolute;
+        z-index: 7;
+        left: calc(var(--city-l) + var(--city-w) / 2);
+        top: calc(var(--city-t) + 8px);
+        transform: translateX(-50%);
+        max-width: calc(100% - 24px);
+        box-sizing: border-box;
+        padding: 8px 10px;
+        display: flex;
+        gap: 6px;
+        align-items: center;
+        box-shadow: 0 4px 16px rgb(0 0 0 / 0.18);
+      }
+      #bookmark-form input {
+        font: inherit;
+        width: 220px;
+        min-width: 0;
+        padding: 2px 6px;
+        border: 1px solid var(--line);
+        border-radius: 4px;
+        background: var(--panel-solid);
+        color: var(--fg);
+      }
+      /* The list in its panel. */
+      .list-head {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin: 8px 0 4px;
+      }
+      .list-head span {
+        flex: 1;
+        font-weight: 600;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .list-scroll {
+        overflow: auto;
+        margin: 0 -12px;
+      }
+      .list-table {
+        border-collapse: collapse;
+        width: 100%;
+        font-size: 12px;
+      }
+      .list-table th {
+        position: sticky;
+        top: 0;
+        background: var(--panel-solid);
+        text-align: left;
+        padding: 0;
+      }
+      .list-table th button {
+        border: none;
+        background: none;
+        width: 100%;
+        text-align: inherit;
+        padding: 3px 8px;
+        font-weight: 600;
+        white-space: nowrap;
+      }
+      .list-table td {
+        padding: 2px 8px;
+        border-top: 1px solid var(--line);
+        white-space: nowrap;
+        max-width: 200px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .list-table .num {
+        text-align: right;
+        font-variant-numeric: tabular-nums;
+      }
+      /* The name gives way first, so the numbers beside it stay in view in a narrow panel (the cell's title has it all). */
+      .list-table td:first-child {
+        max-width: 150px;
+      }
+      /* The strip while AICB only loads in the background: quieter than a call the user waits for. */
+      #live-run.quiet {
+        color: var(--muted);
+        font-size: 12px;
+      }
+      /* A table that does not fit the panel: two lines per row (`fitListTables`); the header becomes the sort row. */
+      .list-table.stacked,
+      .list-table.stacked thead,
+      .list-table.stacked tbody {
+        display: block;
+      }
+      .list-table.stacked thead tr {
+        display: flex;
+        flex-wrap: wrap;
+        padding: 0 4px;
+      }
+      .list-table.stacked th {
+        position: static;
+      }
+      .list-table.stacked th button,
+      .list-table.stacked th > span {
+        width: auto;
+        padding: 3px 8px;
+      }
+      .list-table.stacked tbody tr {
+        display: flex;
+        flex-wrap: wrap;
+        column-gap: 10px;
+        padding: 3px 12px 4px;
+        border-top: 1px solid var(--line);
+      }
+      .list-table.stacked td {
+        display: block;
+        border: none;
+        padding: 0;
+        max-width: 100%;
+        white-space: normal;
+        overflow-wrap: anywhere;
+        text-align: left;
+        color: var(--muted);
+      }
+      .list-table.stacked td:first-child {
+        flex-basis: 100%;
+        max-width: 100%;
+        color: var(--fg);
+        font-weight: 600;
+      }
+      .list-table.stacked td:not(:first-child)::before {
+        content: attr(data-label) ": ";
+      }
+      .list-table.stacked td:not(:first-child):empty {
+        display: none;
+      }
+      .list-table.stacked td[colspan]::before {
+        content: none;
+      }
+      .list-table tbody tr {
+        cursor: pointer;
+      }
+      .list-table tbody tr:hover,
+      .list-table tbody tr:focus {
+        background: var(--hover);
+      }
+      /* The key to the city: every kind of building and what windows, doors, ground, people and cars mean. */
+      .key h4 {
+        margin: 10px 0 2px;
+        font-size: 12px;
+        color: var(--muted);
+      }
+      .key table {
+        border-collapse: collapse;
+        width: 100%;
+        font-size: 12px;
+      }
+      .key td {
+        padding: 2px 8px 2px 0;
+        vertical-align: top;
+      }
+      .key td.word {
+        width: 42%;
+        font-weight: 600;
+      }
+      .key td.count {
+        width: 36px;
+        padding-right: 0;
+        text-align: right;
+        color: var(--muted);
+        white-space: nowrap;
+        font-variant-numeric: tabular-nums;
+      }
+      .legend-line {
+        display: flex;
+        align-items: center;
+        margin: 3px 0;
+        font-size: 12px;
+      }
+      /*
+       * The whole legend of a lens that counts (Complexity, Layers, Impact, Architecture): sample and word with its
+       * range under it, count, share. The word wraps in a narrow panel, so the count and the bar always stay in view.
+       */
+      .key table.lens-key {
+        width: 100%;
+      }
+      .key table.lens-key td {
+        vertical-align: middle;
+      }
+      .key table.lens-key td.word {
+        width: auto;
+        white-space: normal;
+        overflow-wrap: anywhere;
+      }
+      .key table.lens-key td.word .detail {
+        display: block;
+        font-weight: 400;
+        font-size: 11px;
+        line-height: 1.25;
+        margin-left: 18px;
+      }
+      .key table.lens-key td.count {
+        width: 52px;
+        padding-right: 8px;
+        white-space: nowrap;
+      }
+      /* Samples of tiers that recede are nearly the colour of the panel: an edge keeps them visible. */
+      .key table.lens-key .swatch.box,
+      #legend-items .swatch.box {
+        box-shadow: inset 0 0 0 1px rgb(127 127 127 / 0.45);
+      }
+      .key table.lens-key td.bar {
+        width: 26%;
+        min-width: 36px;
+        padding-right: 0;
+      }
+      .key table.lens-key tr.explain td.word {
+        font-weight: 400;
+      }
+      .lens-key .track {
+        display: flex;
+        height: 8px;
+        border-radius: 2px;
+        background: var(--hover);
+        overflow: hidden;
+      }
+      .lens-key .part {
+        display: block;
+        height: 100%;
+        min-width: 1px;
+      }
+      .lens-key .part.hatch-fill {
+        background-image: repeating-linear-gradient(45deg, rgb(0 0 0 / 0.45) 0 2px, transparent 2px 5px) !important;
+      }
+      .lens-key .part.dots {
+        background-image: radial-gradient(circle, rgb(0 0 0 / 0.5) 0 1.1px, transparent 1.4px) !important;
+        background-size: 4px 4px !important;
+      }
+      /*
+       * The matrix of the lens Hotspots: complexity tier per row (highest on top), change tier per column, each cell
+       * in the colour of the tier it gives. Small and square, so it reads as a picture first; the hotspots carry an edge.
+       */
+      .key table.lens-matrix {
+        width: auto;
+        margin: 8px 0 4px;
+        border-collapse: separate;
+        border-spacing: 2px;
+        font-size: 11px;
+        font-variant-numeric: tabular-nums;
+      }
+      .key table.lens-matrix caption {
+        caption-side: top;
+        text-align: left;
+        padding: 0 0 2px;
+        font-size: 11px;
+      }
+      .key table.lens-matrix td {
+        width: 34px;
+        height: 22px;
+        padding: 0;
+        text-align: center;
+        vertical-align: middle;
+        border-radius: 2px;
+        box-shadow: inset 0 0 0 1px rgb(127 127 127 / 0.35);
+      }
+      .key table.lens-matrix td.empty {
+        opacity: 0.55;
+      }
+      .key table.lens-matrix td.hot {
+        box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.55), 0 0 0 1px var(--fg);
+        font-weight: 700;
+      }
+      .key table.lens-matrix th.axis {
+        padding: 0 4px;
+        font-weight: 400;
+        color: var(--muted);
+        white-space: nowrap;
+        text-align: right;
+      }
+      .key table.lens-matrix tr:last-child th.axis {
+        text-align: center;
+        padding: 2px 0 0;
+      }
+      .key h4.sub {
+        margin-top: 12px;
+      }
+      /* Notes may name a file path (lens Hotspots: files most commits change): it wraps instead of widening the panel. */
+      .key p {
+        overflow-wrap: anywhere;
+      }
+      /* The choice of the metric: a metric the model does not carry is greyed out and says why. */
+      .opts.metrics button:disabled {
+        opacity: 0.55;
+        cursor: not-allowed;
+      }
+      .opts.metrics .why {
+        display: block;
+        font-size: 11px;
+        color: var(--muted);
+      }
+      .label {
+        margin: 4px 0 2px;
+        font-size: 12px;
+      }
+      /* Tabs and switches of a list, its totals and its further tables. */
+      .list-tabs,
+      .list-chips {
+        margin: 4px 0;
+      }
+      .list-foot {
+        margin: 6px 12px;
+        font-size: 12px;
+      }
+      .list-section {
+        margin: 12px 12px 4px;
+        font-size: 12px;
+        color: var(--muted);
+      }
+      .list-table th > span {
+        display: block;
+        padding: 3px 8px;
+        font-weight: 600;
+        white-space: nowrap;
+      }
+      #legend .legend-more {
+        min-width: 24px;
+        min-height: 20px;
+        padding: 0 4px;
+      }
+
+      /* --- right: selection card --------------------------------------------------------------------------- */
+      /* The selection floats over the city at the right of the free rectangle: a click never moves the city. */
+      #card {
+        position: absolute;
+        z-index: 2;
+        right: calc(var(--city-r) + 8px);
+        top: calc(var(--city-t) + 8px);
+        width: min(var(--card-w), calc(var(--city-w) - 16px));
+        max-height: calc(var(--city-h) * 0.62);
+        overflow: auto;
+        padding: 10px 12px;
+        box-sizing: border-box;
+      }
+      #card h2 {
+        margin: 0 0 2px;
+        font-size: 15px;
+        word-break: break-word;
+      }
+      #card .reason {
+        margin: 2px 0 6px;
+        font-weight: 600;
+        overflow-wrap: anywhere;
+      }
+      /* Lens Unused: the sentences under the verdict (reasons, doubts), and the way from a root. */
+      #card .reason.detail {
+        margin-top: -4px;
+        font-weight: 400;
+      }
+      /* Under construction since the last commit (M4): whatever the lens, a line with the small scaffold. */
+      #card .construction {
+        margin: 2px 0 6px;
+        overflow-wrap: anywhere;
+      }
+      #card .construction.detail {
+        margin-top: -4px;
+        color: var(--muted);
+      }
+      /* Lens Changes: a weak match is an estimate, not a fact (P5): italic, with a dashed mark at the side. */
+      #card .reason.estimate {
+        font-style: italic;
+        border-left: 2px dashed currentColor;
+        padding-left: 6px;
+      }
+      #card .alive {
+        margin: 2px 0 6px;
+        line-height: 1.7;
+      }
+      /* Facts of AICB wave 41 (Lane 57 of wave 11). The purpose in the author's words: at most three lines. */
+      #card .summary {
+        margin: -2px 0 6px;
+        font-style: italic;
+        display: -webkit-box;
+        -webkit-line-clamp: 3;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+        overflow-wrap: anywhere;
+      }
+      #card .why {
+        margin: 4px 0;
+        line-height: 1.5;
+        overflow-wrap: anywhere;
+      }
+      #card .why .lead {
+        color: var(--muted);
+      }
+      #card .why .arrow {
+        color: var(--muted);
+        cursor: help;
+      }
+      #card .why .self {
+        font-weight: 600;
+      }
+      #card .why .end {
+        font-style: italic;
+      }
+      #card .semantics,
+      #card .tests,
+      #card .generated,
+      #card .markup {
+        margin: 2px 0;
+        overflow-wrap: anywhere;
+      }
+      /* Stated semantics can be long sentences: three lines at most (the whole in the title). */
+      #card .semantics {
+        display: -webkit-box;
+        -webkit-line-clamp: 3;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+      }
+      #card details.signs {
+        margin: 4px 0;
+      }
+      #card details.signs summary {
+        cursor: pointer;
+        font-weight: 600;
+        color: var(--accent-text);
+      }
+      #card details.signs.s-error summary {
+        color: #d8473d;
+      }
+      #card details.signs .sign {
+        display: block;
+        padding: 1px 0 1px 12px;
+        text-align: left;
+        overflow-wrap: anywhere;
+        white-space: normal;
+      }
+      #card .where {
+        margin-bottom: 6px;
+      }
+      #card .path {
+        font: 11px ui-monospace, Consolas, monospace;
+        word-break: break-all;
+      }
+      #card .facts {
+        margin: 6px 0;
+      }
+      #card .actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px;
+        margin: 8px 0 4px;
+      }
+      /* The actions of a long card stay at its lower edge while it scrolls (M5): never out of reach. */
+      #card .card-actions {
+        position: sticky;
+        bottom: -10px;
+        z-index: 1;
+        margin: 4px -4px 0;
+        padding: 4px 4px 6px;
+        /* Opaque: the card's text must not show through between the buttons. */
+        background: var(--panel-solid);
+        border-top: 1px solid var(--line);
+      }
+      /* With the code below the city is short: the card takes its height and the actions do not cover what it says. */
+      body.code-below #card {
+        max-height: calc(var(--city-h) - 16px);
+      }
+      body.code-below #card .card-actions {
+        position: static;
+      }
+      /*
+       * With the code below a low city the card folds to its title and its buttons (lane 128 of wave 23; at 375 x 812
+       * the full card took 161 of the city's 321 px). The title is then a button that unfolds it; a form opened from
+       * the buttons stays in view. Closing the code makes the card whole again.
+       */
+      #card.folded > :not(h2):not(.card-actions):not(.noteform) {
+        display: none;
+      }
+      #card.folded .card-actions {
+        border-top: none;
+        margin-top: 2px;
+      }
+      #card .card-fold {
+        display: flex;
+        align-items: baseline;
+        gap: 8px;
+        width: 100%;
+        padding: 0;
+        border: none;
+        background: none;
+        color: inherit;
+        font-weight: inherit;
+        text-align: left;
+      }
+      #card .card-fold .words {
+        min-width: 0;
+      }
+      #card .card-fold .chev {
+        flex: none;
+        width: 6px;
+        height: 6px;
+        margin: 0 4px 0 auto;
+        border-right: 1.6px solid var(--muted);
+        border-bottom: 1.6px solid var(--muted);
+        /* Unfolded: points up (folds it); folded: points down (unfolds it). */
+        transform: translateY(0) rotate(225deg);
+      }
+      #card .card-fold[aria-expanded="false"] .chev {
+        transform: translateY(-3px) rotate(45deg);
+      }
+      /* In build mode the card is about building: its own section comes first and is not covered by the actions. */
+      body.building #card .card-actions {
+        position: static;
+      }
+      /* What the user marked as understood: a calm line and its buttons, never the look of a warning. */
+      #card .understood {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        margin: 2px 0 6px;
+      }
+      #card .understood.s-changed .understood-text {
+        font-weight: 600;
+      }
+      #card .understood-buttons {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 4px 10px;
+      }
+      /* The other files of a partial type, folded behind one line. */
+      #card details.files {
+        margin: 2px 0 4px;
+      }
+      #card details.files summary {
+        cursor: pointer;
+        color: var(--muted);
+        font-size: 12px;
+      }
+      #card details.files .path {
+        padding-left: 12px;
+      }
+      /* "Changed together": partners from the Git history, folded; the button shows their dotted arcs. */
+      #card details.together {
+        margin: 4px 0;
+        font-size: 12px;
+      }
+      #card details.together summary {
+        cursor: pointer;
+      }
+      #card details.together .together-show {
+        margin: 4px 0;
+      }
+      #card details.together .together-row {
+        display: block;
+        text-align: left;
+        overflow-wrap: anywhere;
+      }
+      #card details.together .together-detail {
+        margin: 0 0 3px 12px;
+        overflow-wrap: anywhere;
+      }
+      #card .together-host button {
+        text-align: left;
+        white-space: normal;
+      }
+      #card h3 {
+        margin: 8px 0 2px;
+        /* A floor heading is a whole signature: it wraps instead of widening the card. */
+        overflow-wrap: anywhere;
+        font-size: 12px;
+        color: var(--muted);
+        font-weight: 600;
+      }
+      /* Code notes and orders (09 §4): what is noted, kept locally or on its way; the form of a new note. */
+      #card .notes {
+        margin: 6px 0;
+        display: grid;
+        gap: 2px;
+      }
+      #card .noteline {
+        display: flex;
+        align-items: flex-start;
+        gap: 4px;
+        padding-left: 8px;
+        border-left: 3px solid var(--line);
+        word-break: break-word;
+      }
+      #card .noteline.code {
+        border-left-color: var(--accent);
+      }
+      #card .noteline.order {
+        border-left-color: var(--agent);
+      }
+      #card .noteline .remove {
+        margin-left: auto;
+        border-color: transparent;
+        background: none;
+        color: var(--muted);
+        min-width: 22px;
+        min-height: 22px;
+        padding: 0 4px;
+      }
+      #card .noteform {
+        border-top: 1px solid var(--line);
+        margin-top: 6px;
+        padding-top: 2px;
+      }
+      #card .noteform textarea {
+        display: block;
+        width: 100%;
+        box-sizing: border-box;
+        margin: 6px 0 4px;
+        padding: 5px 7px;
+        resize: vertical;
+        font: inherit;
+        color: var(--fg);
+        background: var(--button);
+        border: 1px solid var(--line);
+        border-radius: 6px;
+      }
+      #card .noteform textarea:focus {
+        outline: 2px solid var(--accent);
+        outline-offset: 0;
+      }
+      #card .noteform .preview {
+        display: block;
+        font: 11px ui-monospace, Consolas, monospace;
+        padding: 4px 6px;
+        border-radius: 5px;
+        background: var(--hover);
+        word-break: break-all;
+      }
+      #card .noteform .primary:not(:disabled) {
+        border-color: var(--agent);
+        background: var(--agent);
+        color: var(--agent-on);
+      }
+      /* To-do list (09 §5.5 no. 8): entries in the card, the form, the rows in Places, the pins over the buildings. */
+      #card .noteline.todo .link {
+        text-align: left;
+      }
+      #card .todoform input.todo-text {
+        display: block;
+        width: 100%;
+        box-sizing: border-box;
+        margin: 6px 0 4px;
+        padding: 5px 7px;
+        font: inherit;
+        color: var(--fg);
+        background: var(--button);
+        border: 1px solid var(--line);
+        border-radius: 6px;
+      }
+      #card .todoform input.todo-text:focus {
+        outline: 2px solid var(--accent);
+        outline-offset: 0;
+      }
+      #card .todoform [role="radio"][aria-checked="true"] {
+        box-shadow: inset 0 -3px 0 var(--todo);
+      }
+      #card .noteform.todoform .primary:not(:disabled) {
+        border-color: var(--accent);
+        background: var(--accent);
+        color: var(--accent-on);
+      }
+      .row-item.todo .tick {
+        font-size: 16px;
+      }
+      .row-item.todo.done .item b {
+        text-decoration: line-through;
+        color: var(--muted);
+      }
+      /*
+       * Proposals (AP16c, 09 §5.1): what the model says and what the preview estimates stand apart (P5); a proposal
+       * of the agent wears its colour, as its words do elsewhere.
+       */
+      .proposal,
+      .proposal-row {
+        overflow-wrap: anywhere;
+      }
+      .proposal .primary:not(:disabled),
+      .proposal-row .primary:not(:disabled) {
+        border-color: var(--agent);
+        background: var(--agent);
+        color: var(--agent-on);
+      }
+      .proposal {
+        margin: 6px 0;
+        padding: 4px 0 2px 8px;
+        border-left: 3px solid var(--accent);
+        display: grid;
+        gap: 3px;
+      }
+      .proposal.agent {
+        border-left-color: var(--agent);
+      }
+      .proposal .pwhy {
+        font-style: italic;
+      }
+      .proposal .pwhy.agent {
+        color: var(--agent);
+      }
+      .proom .room-names {
+        font-style: normal;
+      }
+      .proposal .pstep {
+        font-weight: 600;
+      }
+      .pfacts,
+      .pestimates,
+      .pacceptance {
+        display: grid;
+        gap: 1px;
+        padding: 3px 6px;
+        border-radius: 5px;
+      }
+      .pfacts {
+        background: var(--hover);
+      }
+      .pestimates {
+        border: 1px dashed var(--line);
+        font-style: italic;
+      }
+      .pacceptance {
+        border: 1px solid var(--line);
+      }
+      .pacceptance.asPlanned {
+        border-color: var(--accent);
+      }
+      .pacceptance.deviates {
+        border-color: #c0392b;
+      }
+      .plabel {
+        font-size: 11px;
+        font-style: normal;
+        color: var(--muted);
+        text-transform: uppercase;
+        letter-spacing: 0.03em;
+      }
+      .note.warn {
+        color: #c0392b;
+      }
+      #card .proposalform select {
+        display: block;
+        margin: 0 0 4px;
+        font: inherit;
+        color: var(--fg);
+        background: var(--button);
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        padding: 3px 6px;
+      }
+      #card .proposalform input.todo-text {
+        display: block;
+        width: 100%;
+        box-sizing: border-box;
+        margin: 6px 0 4px;
+        padding: 5px 7px;
+        font: inherit;
+        color: var(--fg);
+        background: var(--button);
+        border: 1px solid var(--line);
+        border-radius: 6px;
+      }
+      .proposal-row {
+        border-left: 3px solid var(--accent);
+        padding-left: 6px;
+        margin: 6px 0;
+      }
+      .proposal-row.agent {
+        border-left-color: var(--agent);
+      }
+      .proposal-row.done {
+        opacity: 0.75;
+      }
+      /* The proposal the city shows as ghosts. */
+      .proposal-row.shown {
+        border-left-width: 5px;
+        padding-left: 4px;
+      }
+      .proposal-row p {
+        margin: 2px 0;
+        font-size: 12px;
+      }
+      /* Before and after and the acceptance in the panel Agent: a label over a list, one item per sentence. */
+      .proposal-row .pestimates,
+      .proposal-row .pacceptance {
+        margin: 3px 0;
+        font-size: 12px;
+      }
+      .plist {
+        margin: 0;
+        padding-left: 16px;
+      }
+      .plist li + li {
+        margin-top: 1px;
+      }
+      .proposal-row .acts,
+      .proposal-row .actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        margin: 4px 0;
+      }
+      #todo-pins {
+        position: absolute;
+        left: var(--city-l);
+        top: var(--city-t);
+        width: var(--city-w);
+        height: var(--city-h);
+        overflow: hidden;
+        pointer-events: none;
+      }
+      #todo-pins .todo-pin {
+        position: absolute;
+        transform: translate(-50%, calc(-100% - 6px));
+        display: flex;
+        align-items: flex-start;
+        gap: 1px;
+        min-height: 0;
+        padding: 0 0 7px;
+        border: none;
+        background: none;
+        pointer-events: auto;
+        cursor: pointer;
+      }
+      /* The pole: a thin line from the flag down to the roof. */
+      #todo-pins .todo-pin::after {
+        content: "";
+        position: absolute;
+        left: 2px;
+        bottom: 0;
+        width: 2px;
+        height: 100%;
+        background: #334155;
+        border-radius: 1px;
+      }
+      #todo-pins .todo-pin span {
+        margin-left: 3px;
+        padding: 1px 5px;
+        border-radius: 0 4px 4px 0;
+        font: 700 11px/14px system-ui, sans-serif;
+        color: #fff;
+        box-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+      }
+      #todo-pins .todo-pin span + span {
+        margin-left: 0;
+      }
+      /* Pointing from the structure tree at a place outside the picture: an arrow at the edge with its name. The
+         colours are those of the mark in the city (render/pointer-mark.ts), the same by day and at night. */
+      #pointer-edge {
+        position: absolute;
+        left: var(--city-l);
+        top: var(--city-t);
+        width: var(--city-w);
+        height: var(--city-h);
+        overflow: hidden;
+        pointer-events: none;
+        z-index: 4;
+      }
+      #pointer-edge[hidden] {
+        display: none;
+      }
+      #pointer-edge .pointer-edge-arrow {
+        position: absolute;
+        width: 30px;
+        height: 26px;
+        transform-origin: 100% 50%;
+        /* On the wrapper: a clip path would cut the rim off. */
+        filter: drop-shadow(0 0 1px #04121c) drop-shadow(0 0 1px #04121c) drop-shadow(0 1px 3px rgba(0, 0, 0, 0.5));
+      }
+      #pointer-edge .pointer-edge-arrow span {
+        position: absolute;
+        inset: 0;
+        background: #1ad8ff;
+        clip-path: polygon(0 0, 100% 50%, 0 100%, 26% 50%);
+      }
+      #pointer-edge .pointer-edge-name {
+        position: absolute;
+        transform: translate(-50%, -50%);
+        max-width: 220px;
+        padding: 2px 8px;
+        border: 2px solid #1ad8ff;
+        border-radius: 10px;
+        background: #04121c;
+        color: #e6fbff;
+        font: 600 12px/16px system-ui, sans-serif;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      :where(:root:not(.reduced-motion)) #pointer-edge .pointer-edge-arrow {
+        animation: pointer-edge-beat 1.4s ease-in-out infinite;
+      }
+      @keyframes pointer-edge-beat {
+        50% {
+          opacity: 0.6;
+        }
+      }
+      #todo-pins .todo-pin sup {
+        font: 700 10px system-ui, sans-serif;
+        color: var(--fg);
+        margin-left: 2px;
+      }
+      #card ul {
+        margin: 0;
+        padding-left: 16px;
+      }
+      #card .note {
+        color: var(--muted);
+        font-size: 12px;
+      }
+
+      /* --- bottom: legend, caption, code panel ------------------------------------------------------------ */
+      #legend {
+        position: absolute;
+        z-index: 4;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        height: 30px;
+        box-sizing: border-box;
+        padding: 0 10px;
+        display: flex;
+        gap: 14px;
+        align-items: center;
+        white-space: nowrap;
+        overflow: hidden;
+        font-size: 12px;
+        border-top: 1px solid var(--line);
+      }
+      /* One line: an entry that does not fit wraps to a second line, which is cut off. The city key has them all. */
+      #legend .items {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px 14px;
+        height: 18px;
+        line-height: 18px;
+        overflow: hidden;
+        /* The legend of the lens comes first: it takes its room before the planning line does (L4). */
+        flex: 1 1 auto;
+        min-width: 0;
+      }
+      #legend button {
+        padding: 0 8px;
+      }
+      #legend .facts {
+        color: var(--muted);
+        font: 12px ui-monospace, Consolas, monospace;
+      }
+      /* A long planning line gives way at the end of the row (its title says it all) instead of leaving the window,
+         and never takes more than a third of it from the legend. */
+      #legend #planning {
+        /* A sentence, not a count: the font of the window (Lane 54 of wave 11), not that of the counts. */
+        font: inherit;
+        flex: 0 1 auto;
+        max-width: 33%;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      /* The legend still does not fit after the changes said it short and the counts went: less for the planning. */
+      #legend.tight #planning {
+        max-width: 16%;
+      }
+      /* Its short form ("City not planned yet") is said whole; the tooltip has the sentence (Lane 54 of wave 11). */
+      #legend #planning.short {
+        flex-shrink: 0;
+        max-width: none;
+      }
+      #legend #changes {
+        flex: none;
+      }
+      /* --- bottom left: map from above and mini map ------------------------------------------------------- */
+      #mapbox {
+        position: absolute;
+        z-index: 2;
+        left: calc(var(--city-l) + 8px);
+        bottom: calc(var(--city-b) + 8px);
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 4px;
+        pointer-events: none;
+      }
+      #mapbox > * {
+        pointer-events: auto;
+      }
+      #compass {
+        width: 48px;
+        height: 48px;
+        box-sizing: border-box;
+        display: grid;
+        place-items: center;
+        overflow: hidden;
+        border-radius: 50%;
+        box-shadow: 0 2px 10px rgb(0 0 0 / 0.12);
+        pointer-events: none;
+      }
+      #compass-dial {
+        position: relative;
+        width: 40px;
+        height: 40px;
+        transform-origin: 50% 50%;
+      }
+      #compass-dial .letter {
+        position: absolute;
+        z-index: 1;
+        top: -2px;
+        left: 0;
+        right: 0;
+        color: var(--accent-text);
+        font-size: 10px;
+        font-weight: 750;
+        line-height: 12px;
+        text-align: center;
+      }
+      #compass-dial svg {
+        position: absolute;
+        inset: 7px;
+        width: 26px;
+        height: 26px;
+      }
+      #compass-dial .north {
+        fill: var(--accent);
+        stroke: var(--accent-text);
+      }
+      #compass-dial .south {
+        fill: var(--panel-solid);
+        stroke: var(--muted);
+      }
+      #compass-dial circle {
+        fill: var(--fg);
+      }
+      #minimap {
+        display: block;
+        cursor: pointer;
+        touch-action: none;
+        box-shadow: 0 2px 10px rgb(0 0 0 / 0.12);
+      }
+      #minimap.dragging {
+        cursor: grabbing;
+      }
+      #mapbox .row {
+        display: flex;
+        gap: 4px;
+        padding: 3px;
+      }
+      #mapbox button {
+        font-size: 12px;
+        padding: 1px 7px;
+        white-space: nowrap;
+      }
+      #mapbox kbd {
+        margin-left: 5px;
+      }
+      /* The 2D map (M11) says so in place of the switch of the map: quiet, cut where the window is narrow; a solid
+       * border, since a dashed one is the legend's sign for "not analysed". */
+      #mapbox .view-2d {
+        max-width: calc(var(--city-w) - 120px);
+        overflow: hidden;
+        text-overflow: ellipsis;
+        color: var(--muted);
+      }
+      #caption {
+        position: absolute;
+        z-index: 2;
+        left: calc(var(--city-l) + var(--city-w) / 2);
+        bottom: calc(var(--city-b) + 14px);
+        transform: translateX(-50%);
+        max-width: min(760px, calc(var(--city-w) - 40px));
+        padding: 10px 18px 8px;
+        text-align: center;
+        pointer-events: none;
+        box-shadow: 0 2px 10px rgb(0 0 0 / 0.12);
+      }
+      #caption-text {
+        font-size: 17px;
+        font-weight: 600;
+      }
+      #caption-hint {
+        font-size: 12px;
+      }
+      /* The progress of the first analysis: a share where the provider counts, else a moving stripe. */
+      #caption-bar {
+        height: 3px;
+        margin: 6px 0 2px;
+        width: min(320px, 70vw);
+        margin-inline: auto;
+        background: var(--line);
+        border-radius: 2px;
+        overflow: hidden;
+      }
+      #caption-bar[hidden] {
+        display: none;
+      }
+      #caption-bar i {
+        display: block;
+        height: 100%;
+        background: var(--accent);
+        transition: width 0.3s ease;
+      }
+      #caption-bar.unknown i {
+        width: 35%;
+        margin-left: 32%;
+      }
+      :where(:root:not(.reduced-motion)) #caption-bar.unknown i {
+        margin-left: 0;
+        animation: caption-sweep 1.6s ease-in-out infinite;
+      }
+      @keyframes caption-sweep {
+        from {
+          transform: translateX(-100%);
+        }
+        to {
+          transform: translateX(290%);
+        }
+      }
+      /*
+       * The city chronicle when the window opens (M7): once per visit, calm, at the foot of the city where the hints of
+       * the first start stand; it waits while a tour, a hint or a suggestion of the agent is there.
+       */
+      #chronicle-notice {
+        position: absolute;
+        z-index: 3;
+        left: calc(var(--city-l) + var(--city-w) / 2);
+        bottom: calc(var(--city-b) + 14px + var(--tour-h, 0px));
+        transform: translateX(-50%);
+        width: max-content;
+        max-width: min(600px, calc(var(--city-w) - 32px));
+        box-sizing: border-box;
+        padding: 9px 12px 9px 14px;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px 14px;
+        border-left: 3px solid var(--accent);
+        box-shadow: 0 2px 10px rgb(0 0 0 / 0.12);
+        font-size: 13px;
+      }
+      #chronicle-notice[hidden] {
+        display: none;
+      }
+      /* The sentence takes the whole width, the buttons stand under it; a long sentence keeps three lines (the tab has all). */
+      #chronicle-notice .words {
+        flex: 1 1 100%;
+        min-width: 0;
+        overflow-wrap: anywhere;
+      }
+      #chronicle-notice-text {
+        display: -webkit-box;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 3;
+        line-clamp: 3;
+        overflow: hidden;
+      }
+      #chronicle-notice .actions {
+        display: flex;
+        gap: 6px;
+        margin-left: auto;
+      }
+      #chronicle-notice .actions button {
+        padding: 3px 10px;
+        white-space: nowrap;
+      }
+      #chronicle-show {
+        border-color: var(--accent);
+      }
+      /*
+       * The start check (lane 118 of wave 20): what is open for this solution, calm, at the foot of the city where the
+       * notice of the chronicle stands (which waits for it). Never over a tour, the first flight or a suggestion; the city
+       * stays usable around it. The note in the location bar opens it again after "Later".
+       */
+      /* The note about motion stands where the prompt of the start check does; the two never show together. */
+      #start-notice,
+      #motion-notice {
+        position: absolute;
+        z-index: 3;
+        left: calc(var(--city-l) + var(--city-w) / 2);
+        bottom: calc(var(--city-b) + 14px + var(--tour-h, 0px));
+        transform: translateX(-50%);
+        width: max-content;
+        max-width: min(620px, calc(var(--city-w) - 32px));
+        box-sizing: border-box;
+        padding: 9px 12px 9px 14px;
+        display: flex;
+        flex-direction: column;
+        gap: 7px;
+        border-left: 3px solid var(--accent);
+        box-shadow: 0 2px 10px rgb(0 0 0 / 0.12);
+        font-size: 13px;
+      }
+      #start-notice[hidden],
+      #motion-notice[hidden],
+      #start-hint[hidden] {
+        display: none;
+      }
+      #motion-notice .words {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        overflow-wrap: anywhere;
+      }
+      #motion-notice .actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        justify-content: flex-end;
+      }
+      #motion-notice .actions button {
+        padding: 3px 10px;
+      }
+      #motion-notice .actions button.primary {
+        border-color: var(--accent);
+      }
+      #start-notice.done {
+        border-left-color: #5fae73;
+      }
+      #start-notice-lines {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        overflow-wrap: anywhere;
+      }
+      #start-notice .start-line {
+        display: grid;
+        grid-template-columns: 10px 1fr;
+        column-gap: 7px;
+        align-items: baseline;
+      }
+      #start-notice .start-line::before {
+        content: "";
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: var(--accent);
+        transform: translateY(-1px);
+      }
+      #start-notice .start-line.wait::before {
+        background: var(--muted);
+      }
+      #start-notice .start-line.done::before {
+        background: #5fae73;
+      }
+      #start-notice .start-line.problem::before {
+        background: #d0a21c;
+      }
+      #start-notice .start-bar {
+        grid-column: 2;
+        height: 3px;
+        margin-top: 4px;
+        background: var(--line);
+        border-radius: 2px;
+        overflow: hidden;
+      }
+      #start-notice .start-bar i {
+        display: block;
+        height: 100%;
+        background: var(--accent);
+        border-radius: 2px;
+      }
+      #start-notice .start-bar.unknown i {
+        width: 35%;
+      }
+      :where(:root:not(.reduced-motion)) #start-notice .start-bar.unknown i {
+        animation: caption-sweep 1.6s ease-in-out infinite;
+      }
+      #start-notice-details {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        padding-left: 17px;
+      }
+      #start-notice-details[hidden] {
+        display: none;
+      }
+      #start-notice .start-code {
+        display: flex;
+        gap: 6px;
+        align-items: center;
+      }
+      #start-notice .start-code code {
+        flex: 1 1 auto;
+        min-width: 0;
+        padding: 2px 6px;
+        border: 1px solid var(--line);
+        border-radius: 3px;
+        overflow-wrap: anywhere;
+        user-select: all;
+      }
+      #start-notice-actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        justify-content: flex-end;
+      }
+      #start-notice-actions button {
+        padding: 3px 10px;
+        white-space: nowrap;
+      }
+      #start-notice-actions button.primary {
+        border-color: var(--accent);
+      }
+      /* The short note in the location bar while the prompt is closed: the open step in a few words. */
+      #start-hint {
+        display: inline-flex;
+        gap: 6px;
+        align-items: center;
+        flex: 0 3 auto;
+        min-width: 7px;
+        overflow: hidden;
+        white-space: nowrap;
+        color: var(--fg);
+        border: 1px solid var(--line);
+        background: none;
+        padding: 1px 6px;
+      }
+      #start-hint:hover {
+        background: var(--hover);
+      }
+      #start-hint .dot {
+        flex: none;
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: var(--accent);
+      }
+      #start-hint .text {
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      /* Card after the first flight: where to go from here. */
+      #welcome {
+        position: absolute;
+        z-index: 3;
+        left: calc(var(--city-l) + var(--city-w) / 2);
+        bottom: calc(var(--city-b) + 14px);
+        transform: translateX(-50%);
+        max-width: min(640px, calc(var(--city-w) - 40px));
+        padding: 12px 18px 10px;
+        text-align: center;
+        box-shadow: 0 2px 10px rgb(0 0 0 / 0.12);
+      }
+      #welcome .title {
+        font-size: 15px;
+        font-weight: 600;
+      }
+      #welcome .actions {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
+        gap: 8px;
+        margin: 10px 0 8px;
+      }
+      #welcome .actions button {
+        padding: 4px 12px;
+      }
+      #welcome kbd {
+        margin-left: 6px;
+      }
+      #welcome .keys {
+        font-size: 12px;
+      }
+      /* --- code panel (C): a column right of the city, or the lower half; placed by the cockpit ---------------- */
+      #code {
+        position: absolute;
+        z-index: 3;
+        display: flex;
+        flex-direction: column;
+        background: var(--panel-solid);
+        min-width: 0;
+        box-sizing: border-box;
+        border-left: 1px solid var(--line);
+      }
+      body.code-below #code {
+        border-left: none;
+        border-top: 1px solid var(--line);
+      }
+      body.code-below #code .grip {
+        display: none;
+      }
+      #code header {
+        padding: 6px 8px;
+        border-bottom: 1px solid var(--line);
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+      }
+      #code header .row {
+        display: flex;
+        gap: 6px;
+        align-items: center;
+        min-width: 0;
+      }
+      #code header .grow {
+        flex: 1;
+      }
+      #code .title {
+        font-size: 14px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      #code .detail {
+        font-size: 12px;
+        white-space: nowrap;
+      }
+      #code .path {
+        font: 11px ui-monospace, Consolas, monospace;
+        color: var(--muted);
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        min-width: 0;
+      }
+      /* The tools wrap onto a second line rather than squeeze the location or leave the window. */
+      #code header .row.tools {
+        flex-wrap: wrap;
+        row-gap: 4px;
+      }
+      /* The path takes the free room of the row up to its full length; only what is left goes to the gap beside it. */
+      #code header .row.tools .path {
+        flex: 100 1 0;
+        min-width: 8em;
+        max-width: max-content;
+        text-align: left;
+      }
+      /* The files of a partial type: a row of their own that scrolls sideways (a few tabs) or a list (many). */
+      #code .files {
+        display: flex;
+        gap: 3px;
+        align-items: center;
+        min-width: 0;
+        flex: 1;
+        overflow-x: auto;
+        overflow-y: hidden;
+        scrollbar-width: thin;
+      }
+      #code .files button {
+        flex: none;
+        font-size: 11px;
+        padding: 0 6px;
+        white-space: nowrap;
+      }
+      #code .files select {
+        min-width: 0;
+        max-width: 100%;
+        font: 12px system-ui, "Segoe UI", sans-serif;
+        padding: 1px 4px;
+        border: 1px solid var(--line);
+        border-radius: 4px;
+        background: var(--button);
+        color: var(--fg);
+      }
+      #code .files .count {
+        flex: none;
+        white-space: nowrap;
+      }
+      #code input[type="search"] {
+        width: 140px;
+        font: 12px system-ui, "Segoe UI", sans-serif;
+        padding: 2px 6px;
+        border: 1px solid var(--line);
+        border-radius: 4px;
+        background: var(--button);
+        color: var(--fg);
+      }
+      #code .count {
+        font-size: 11px;
+        min-width: 44px;
+      }
+      #code a.button {
+        font-size: 13px;
+        padding: 2px 8px;
+        border: 1px solid var(--line);
+        border-radius: 4px;
+        background: var(--button);
+        color: var(--fg);
+        text-decoration: none;
+        white-space: nowrap;
+      }
+      #code a.button:hover {
+        background: var(--hover);
+      }
+      #code .note {
+        padding: 12px;
+        color: var(--muted);
+      }
+      #code .main {
+        flex: 1;
+        display: flex;
+        min-height: 0;
+      }
+      #code .relations {
+        padding: 4px 8px;
+        border-bottom: 1px solid var(--line);
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        font-size: 12px;
+      }
+      /* Always two rows of one line: a bar that changed its height while scrolling would move the reading line. */
+      #code .relations .row {
+        display: flex;
+        flex-wrap: nowrap;
+        gap: 6px;
+        align-items: center;
+        min-width: 0;
+        height: 20px;
+        overflow: hidden;
+      }
+      #code .relations .label {
+        color: var(--muted);
+        /* "Aufgerufen von 12" on one line: the row is 20px high and a second line would be cut. */
+        min-width: 76px;
+        white-space: nowrap;
+        flex-shrink: 0;
+      }
+      #code .relations button {
+        display: inline-flex;
+        flex-shrink: 0;
+        gap: 4px;
+        align-items: baseline;
+        padding: 0 6px;
+        line-height: 16px;
+        max-width: 260px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      #code .relations button.uncertain {
+        border-style: dashed;
+      }
+      #code .relations .kind {
+        font: 10px ui-monospace, Consolas, monospace;
+        color: var(--muted);
+      }
+      /* The facts of the member being read (Lane 57 of wave 11): declaration, summary, complexity, tests, kin. Its
+         rows are fixed per type and one line each, like the relations bar: the text below never moves. */
+      #code .member-facts {
+        padding: 4px 8px;
+        border-bottom: 1px solid var(--line);
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        font-size: 12px;
+      }
+      #code .member-facts .row {
+        display: flex;
+        flex-wrap: nowrap;
+        gap: 6px;
+        align-items: center;
+        min-width: 0;
+        height: 20px;
+        overflow: hidden;
+        white-space: nowrap;
+      }
+      #code .member-facts .row.sig {
+        display: block;
+        font: 12px/20px ui-monospace, Consolas, monospace;
+        text-overflow: ellipsis;
+      }
+      #code .member-facts .row.summary {
+        display: block;
+        line-height: 20px;
+        color: var(--muted);
+        font-style: italic;
+        text-overflow: ellipsis;
+      }
+      #code .member-facts .fact {
+        flex-shrink: 0;
+        color: var(--muted);
+      }
+      #code .member-facts .fact + .fact::before {
+        content: "· ";
+      }
+      #code .member-facts .fact.t-none {
+        color: var(--accent-text);
+      }
+      #code .member-facts .fact.signs {
+        color: var(--accent-text);
+        font-weight: 600;
+      }
+      #code .member-facts .label {
+        color: var(--muted);
+        flex-shrink: 0;
+        margin-left: 6px;
+      }
+      #code .member-facts button {
+        display: inline-flex;
+        flex-shrink: 0;
+        gap: 4px;
+        align-items: baseline;
+        padding: 0 6px;
+        line-height: 16px;
+        max-width: 220px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      #code .member-facts .kind {
+        font: 10px ui-monospace, Consolas, monospace;
+        color: var(--muted);
+      }
+      /* A member with a summary: the summary as a small line under its name, in the rail and in the card. */
+      #code .rail button.has-summary,
+      #card .members button.has-summary {
+        flex-wrap: wrap;
+        row-gap: 0;
+      }
+      #code .rail button .summary,
+      #card .members button .summary {
+        flex-basis: 100%;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        font-size: 11px;
+        color: var(--muted);
+        padding-left: 2px;
+      }
+      #card .members button.obsolete {
+        text-decoration: line-through;
+        text-decoration-color: var(--muted);
+      }
+      #code .rail {
+        width: 168px;
+        flex-shrink: 0;
+        overflow: auto;
+        border-right: 1px solid var(--line);
+        padding: 4px 0;
+        font-size: 12px;
+      }
+      #code .rail button,
+      #card .members button {
+        display: flex;
+        gap: 6px;
+        align-items: baseline;
+        width: 100%;
+        border: none;
+        border-radius: 0;
+        background: none;
+        text-align: left;
+        padding: 1px 8px;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        border-left: 3px solid transparent;
+      }
+      #code .rail button:hover,
+      #card .members button:hover {
+        background: var(--hover);
+      }
+      #code .rail button.current,
+      #card .members button.current {
+        border-left-color: var(--accent);
+        background: var(--accent-soft);
+      }
+      /* Lens Unused: a member the analysis of use marks carries its colour at the right edge (the words are in
+         the tooltip and in the sentence of the card). The colours are those of `VERDICT_COLORS`. */
+      #card .members button.v-likely {
+        box-shadow: inset -4px 0 0 #ff6b5b;
+      }
+      #card .members button.v-possible {
+        box-shadow: inset -4px 0 0 #ffb3a7;
+      }
+      #card .members button.v-testsOnly {
+        box-shadow: inset -4px 0 0 #f2c14e;
+      }
+      #card .members button.v-kept {
+        box-shadow: inset -4px 0 0 #7fb6d9;
+      }
+      #code .rail .kind,
+      #card .members .kind {
+        font: 10px ui-monospace, Consolas, monospace;
+        color: var(--muted);
+        width: 40px;
+        flex-shrink: 0;
+      }
+      #code .rail button:not(.public) {
+        color: var(--muted);
+      }
+      #code .rail .muted {
+        padding: 2px 8px;
+      }
+      #code .scroll {
+        flex: 1;
+        overflow: auto;
+        outline: none;
+      }
+      #code .lines {
+        font: 12px/18px ui-monospace, Consolas, monospace;
+        padding: 4px 0 40vh;
+        min-width: max-content;
+      }
+      #code .ln {
+        display: flex;
+        white-space: pre;
+        height: 18px;
+      }
+      #code .ln.hl {
+        background: rgb(217 130 43 / 0.16);
+      }
+      /* Changed lines (idea 3): a sign beside the number, a stripe of its own shape, a tint. Never colour alone. */
+      #code .cm {
+        position: relative;
+        width: 6ch;
+        flex-shrink: 0;
+        padding-left: 6px;
+        margin-right: 4px;
+        font-weight: 700;
+        user-select: none;
+        overflow: hidden;
+      }
+      #code .ln.ch-added {
+        background-image: linear-gradient(rgb(46 160 67 / 0.16), rgb(46 160 67 / 0.16));
+      }
+      #code .ln.ch-changed {
+        background-image: linear-gradient(rgb(56 132 230 / 0.16), rgb(56 132 230 / 0.16));
+      }
+      #code .ln.ch-added .cm {
+        border-left: 3px solid #2e8540;
+        padding-left: 3px;
+      }
+      #code .ln.ch-changed .cm {
+        border-left: 3px double #2f6fc4;
+        padding-left: 3px;
+      }
+      /* Removed lines have no row of their own: a dashed line where they were. */
+      #code .ln.ch-above,
+      #code .ln.ch-below {
+        position: relative;
+      }
+      #code .ln.ch-above::before,
+      #code .ln.ch-below::after {
+        content: "";
+        position: absolute;
+        left: 0;
+        right: 0;
+        border-top: 2px dashed #c4392f;
+        pointer-events: none;
+      }
+      #code .ln.ch-above::before {
+        top: -1px;
+      }
+      #code .ln.ch-below::after {
+        bottom: -1px;
+      }
+      #code .sr {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+      }
+      #code .changes {
+        padding: 4px 10px;
+        border-bottom: 1px solid var(--line);
+        font-size: 12px;
+      }
+      #code .changes[hidden] {
+        display: none;
+      }
+      #code .changes .row {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 4px 8px;
+      }
+      #code .changes .text {
+        flex: 1 1 18ch;
+      }
+      #code .changes .muted {
+        color: var(--muted);
+      }
+      #code .changes button {
+        font-size: 12px;
+        white-space: nowrap;
+      }
+      #code .no {
+        width: calc(var(--digits, 4) * 1ch + 16px);
+        flex-shrink: 0;
+        text-align: right;
+        padding-right: 12px;
+        color: var(--muted);
+        opacity: 0.7;
+        user-select: none;
+      }
+      #code .tx > * {
+        color: var(--l, inherit);
+      }
+      :root.dark #code .tx > *,
+      body.dusk #code .tx > * {
+        color: var(--d, inherit);
+      }
+      #code mark {
+        background: rgb(255 210 60 / 0.45);
+        border-radius: 2px;
+      }
+      #code mark.current {
+        background: rgb(255 150 30 / 0.75);
+        outline: 1px solid var(--accent);
+      }
+      #code .extra-tools[hidden] { display: none; }
+      .source-editor-dialog {
+        width: min(900px, 94vw);
+        /* Padding and border come on top of the width: in a narrow window the frame keeps 7 px to either edge. */
+        max-width: calc(100vw - 48px);
+        padding: 16px;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        background: var(--panel);
+        color: var(--fg);
+      }
+      .source-editor-dialog::backdrop { background: #0008; }
+      .source-editor-dialog h2 { margin: 0 0 10px; font-size: 1em; overflow-wrap: anywhere; }
+      /* A narrow window leaves the editor more room: less padding, still 7 px to either edge. */
+      body[data-layout="narrow"] .source-editor-dialog {
+        padding: 12px;
+        max-width: calc(100vw - 40px);
+      }
+      /* Source editor (src/ui/source-surface.ts): CodeMirror in this box; its own look is in the module's theme. */
+      .source-editor-code {
+        height: 52vh;
+        border: 1px solid var(--line);
+        background: var(--bg);
+      }
+      .source-editor-code:focus-within {
+        outline: 2px solid var(--accent);
+        outline-offset: -2px;
+      }
+      #code .grip {
+        position: absolute;
+        left: -4px;
+        top: 0;
+        bottom: 0;
+        width: 8px;
+        cursor: ew-resize;
+      }
+      #anchor {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        pointer-events: none;
+        z-index: 0;
+      }
+      #anchor line {
+        stroke: var(--accent);
+        stroke-width: 1.5;
+        stroke-dasharray: 4 3;
+      }
+      #anchor circle {
+        fill: var(--accent);
+      }
+      #card .members {
+        max-height: 260px;
+        overflow: auto;
+        margin: 2px -12px 0;
+        font-size: 12px;
+      }
+      #card .members .loc {
+        margin-left: auto;
+        font: 10px ui-monospace, Consolas, monospace;
+        color: var(--muted);
+        padding-left: 6px;
+      }
+      #card .members .file {
+        padding: 4px 12px 0;
+        font: 11px ui-monospace, Consolas, monospace;
+      }
+
+      /* --- floating: suggestion, menus, search, overlay ---------------------------------------------------- */
+      #suggest {
+        position: absolute;
+        z-index: 3;
+        left: calc(var(--city-l) + var(--city-w) / 2);
+        top: calc(var(--city-t) + 48px);
+        transform: translateX(-50%);
+        max-width: calc(var(--city-w) - 40px);
+        box-shadow: 0 2px 10px rgb(0 0 0 / 0.15);
+        padding: 8px 12px;
+        border-color: var(--agent);
+        display: flex;
+        gap: 8px;
+        align-items: center;
+      }
+      .menu {
+        position: absolute;
+        z-index: 6;
+        background: var(--panel-solid);
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        box-shadow: 0 4px 14px rgb(0 0 0 / 0.18);
+        max-height: 50vh;
+        overflow: auto;
+        min-width: 180px;
+        padding: 4px 0;
+      }
+      .menu button {
+        display: block;
+        width: 100%;
+        border: none;
+        border-radius: 0;
+        background: none;
+        text-align: left;
+        padding: 2px 12px;
+        white-space: nowrap;
+      }
+      /* A menu is as wide as its longest entry, never wider than the window: a long name wraps there (375 px). */
+      .menu[role="menu"] {
+        box-sizing: border-box;
+        width: max-content;
+        max-width: calc(100vw - 8px);
+      }
+      .menu[role="menu"] button {
+        white-space: normal;
+        overflow-wrap: anywhere;
+      }
+      .menu button:hover,
+      .menu button:focus {
+        background: var(--hover);
+      }
+      .menu button.current {
+        font-weight: 600;
+      }
+      .menu.popup {
+        min-width: 260px;
+        max-height: 70vh;
+      }
+      .menu.popup button {
+        display: inline-block;
+        width: auto;
+        border: 1px solid var(--line);
+        border-radius: 4px;
+        background: var(--button);
+        padding: 2px 10px;
+      }
+      .menu.popup button.primary,
+      .analysis button.primary {
+        border-color: var(--accent);
+        background: var(--accent-soft);
+        font-weight: 600;
+      }
+      .menu.popup button:disabled {
+        background: var(--button);
+      }
+      .analysis-head {
+        font-weight: 600;
+        margin-bottom: 2px;
+      }
+      .analysis-line {
+        padding: 1px 0;
+      }
+      .analysis-files {
+        overflow-wrap: anywhere;
+        font-size: 12px;
+      }
+      .analysis-notes {
+        margin-top: 6px;
+      }
+      /* The limits of the usage analysis in the lens Unused: folded, the provider's sentences small (check III). */
+      details.limits {
+        margin: 6px 0;
+      }
+      details.limits summary {
+        cursor: pointer;
+        color: var(--muted);
+      }
+      details.limits p {
+        margin: 4px 0 4px 14px;
+        font-size: 12px;
+        overflow-wrap: anywhere;
+      }
+      .analysis-notes summary {
+        cursor: pointer;
+      }
+      .analysis-notes > div {
+        margin: 2px 0 2px 14px;
+        font-size: 12px;
+        overflow-wrap: anywhere;
+      }
+      .analysis {
+        margin-top: 8px;
+      }
+      #palette-back {
+        position: absolute;
+        inset: 0;
+        z-index: 7;
+        background: var(--scrim);
+      }
+      #palette {
+        position: absolute;
+        z-index: 8;
+        left: 50%;
+        top: 12%;
+        transform: translateX(-50%);
+        width: min(640px, calc(100% - 32px));
+        background: var(--panel-solid);
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        box-shadow: 0 8px 30px rgb(0 0 0 / 0.25);
+        overflow: hidden;
+      }
+      #palette input {
+        width: 100%;
+        box-sizing: border-box;
+        border: none;
+        border-bottom: 1px solid var(--line);
+        padding: 10px 14px;
+        font: 15px system-ui, "Segoe UI", sans-serif;
+        background: transparent;
+        color: var(--fg);
+        outline: none;
+      }
+      #palette ul {
+        list-style: none;
+        margin: 0;
+        padding: 4px 0;
+        max-height: 55vh;
+        overflow: auto;
+      }
+      #palette li {
+        display: flex;
+        gap: 10px;
+        align-items: baseline;
+        padding: 4px 14px;
+        cursor: pointer;
+      }
+      #palette li[aria-selected="true"] {
+        background: var(--accent-soft);
+      }
+      #palette li .name {
+        font-weight: 600;
+        white-space: nowrap;
+      }
+      #palette li .where {
+        color: var(--muted);
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        flex: 1;
+      }
+      #palette li .kind {
+        color: var(--muted);
+        font-size: 11px;
+        white-space: nowrap;
+      }
+      #palette li.group {
+        cursor: default;
+        color: var(--muted);
+        font-size: 11px;
+        padding-top: 6px;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+      }
+      /* "Nothing called …" quotes the query: as typed, not in capitals. */
+      #palette li.group.nothing {
+        text-transform: none;
+        letter-spacing: normal;
+      }
+      #palette .foot {
+        border-top: 1px solid var(--line);
+        padding: 4px 14px;
+        color: var(--muted);
+        font-size: 11px;
+      }
+      #overlay {
+        z-index: 9;
+        position: absolute;
+        inset: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 24px;
+        text-align: center;
+        background: var(--veil);
+        font-size: 15px;
+        cursor: pointer;
+      }
+      /* The sentence of the veil over a window another one leads: a button that reads like the text it was. */
+      #overlay button {
+        max-width: 40em;
+        padding: 8px 12px;
+        border: none;
+        background: none;
+        color: inherit;
+      }
+      #overlay button:hover {
+        background: none;
+        text-decoration: underline;
+      }
+      /* Build mode (AP23): the button in the location bar, the bar over the city, the section in the card. */
+      #build-toggle {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        white-space: nowrap;
+        flex-shrink: 0;
+      }
+      #build-bar {
+        position: absolute;
+        z-index: 5;
+        left: calc(var(--city-l) + var(--city-w) / 2);
+        top: calc(var(--city-t) + 10px);
+        transform: translateX(-50%);
+        /* Its own width, not what is left right of its left edge (it is moved back by half its width). */
+        width: max-content;
+        max-width: calc(var(--city-w) - 24px);
+        box-sizing: border-box;
+        padding: 6px 10px;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        align-items: center;
+        border-color: var(--accent);
+        box-shadow: 0 2px 10px rgb(0 0 0 / 0.15);
+      }
+      #build-bar[hidden] {
+        display: none;
+      }
+      /* Beside a window wide enough for the card: the bar stays in the part of the city the card leaves free, so a
+         longer language wraps the bar instead of running under the card. */
+      body:not([data-layout="narrow"]) #build-bar {
+        left: calc(var(--city-l) + (var(--city-w) - var(--card-w) - 16px) / 2);
+        max-width: calc(var(--city-w) - var(--card-w) - 40px);
+      }
+      /* The hint gives way first: it wraps in itself before a button (or "Done" alone) goes to a second row. */
+      #build-bar > .muted,
+      #build-bar > .survey-note {
+        flex: 1 1 18ch;
+        min-width: 0;
+      }
+      /* What the last resurvey did (finding M1 of check III): in the place of the hint, in the text colour. */
+      #build-bar > .survey-note {
+        max-width: 52ch;
+        font-weight: 600;
+      }
+      #build-bar .question {
+        max-width: 46ch;
+      }
+      #build-bar .question.survey {
+        max-width: 72ch;
+        white-space: normal;
+      }
+      #build-bar .question.survey > span {
+        display: block;
+      }
+      #build-bar .question.survey > span + span {
+        margin-top: 3px;
+        color: var(--muted);
+      }
+      #build-bar .suggested {
+        border-color: var(--accent);
+        box-shadow: 0 0 0 1px var(--accent) inset;
+      }
+      #build-bar .busy::before {
+        content: "";
+        display: inline-block;
+        width: 7px;
+        height: 7px;
+        margin-right: 6px;
+        border-radius: 50%;
+        background: var(--accent);
+        animation: pulse 1.6s ease-in-out infinite;
+      }
+      /* A fresh layout would be markedly more compact: a dot on the build switch (the server measured it). */
+      #build-toggle.suggest::after {
+        content: "";
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: var(--accent);
+      }
+      #build-bar .primary {
+        border-color: var(--accent);
+        background: var(--accent-soft);
+        font-weight: 600;
+      }
+      body.building #city {
+        cursor: crosshair;
+      }
+      #card .build {
+        margin: 4px 0 8px;
+        padding: 6px 8px;
+        border: 1px solid var(--accent);
+        border-radius: 6px;
+        background: var(--accent-soft);
+      }
+      #card .build h3 {
+        margin-top: 0;
+      }
+      #card .build .muted {
+        margin: 6px 0 3px;
+      }
+      #card .palette-forms {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+        gap: 3px;
+      }
+      #card .form-choice {
+        display: flex;
+        align-items: center;
+        gap: 5px;
+        text-align: left;
+        padding: 3px 6px;
+        background: var(--panel);
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      #card .form-choice.suggested {
+        border-left: 3px solid var(--agent);
+      }
+      #card .form-choice[aria-pressed="true"] {
+        border-color: var(--accent);
+        background: var(--accent-soft);
+        font-weight: 600;
+      }
+      #card .form-icon {
+        width: 18px;
+        height: 18px;
+        flex-shrink: 0;
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 1.5;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+      }
+      #card .segmented {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 3px;
+      }
+      #card .segmented button {
+        background: var(--panel);
+      }
+      #card .segmented button[aria-pressed="true"] {
+        border-color: var(--accent);
+        background: var(--accent-soft);
+        font-weight: 600;
+      }
+      #card .build .meaning {
+        margin-top: 4px;
+      }
+      /* The plan of layer rules (R1): one rule per line, long namespaces wrap. */
+      #card .layer-plan code.rule {
+        display: block;
+        margin: 2px 0;
+        overflow-wrap: anywhere;
+      }
+      /* A call for the agent: whole, wrapped, in a box of its own that scrolls when it is long. */
+      #card .build code.call {
+        display: block;
+        max-height: 140px;
+        overflow: auto;
+        overflow-wrap: anywhere;
+        white-space: pre-wrap;
+      }
+      #card .layer-plan code.rule {
+        max-height: none;
+      }
+      #card .domain-edit .domain-field {
+        display: block;
+        width: 100%;
+        box-sizing: border-box;
+      }
+      /* The server is gone: under the location bar, over the city, at every width. */
+      #lost-notice {
+        position: absolute;
+        z-index: 8;
+        left: calc(var(--city-l) + var(--city-w) / 2);
+        top: calc(var(--city-t) + 12px);
+        transform: translateX(-50%);
+        width: max-content;
+        max-width: min(560px, calc(var(--city-w) - 24px));
+        box-sizing: border-box;
+        padding: 10px 14px;
+        border-left: 3px solid #d0a21c;
+        box-shadow: 0 2px 10px rgb(0 0 0 / 0.15);
+        font-size: 13px;
+        overflow-wrap: anywhere;
+      }
+      #lost-notice[hidden] {
+        display: none;
+      }
+      #lost-notice b {
+        display: block;
+        margin-bottom: 4px;
+      }
+      #toast {
+        position: absolute;
+        z-index: 8;
+        left: calc(var(--city-l) + var(--city-w) / 2);
+        bottom: calc(var(--city-b) + 18px + var(--tour-h, 0px) + var(--notice-h, 0px) + var(--start-h, 0px));
+        transform: translateX(-50%);
+        padding: 6px 12px;
+        box-shadow: 0 2px 10px rgb(0 0 0 / 0.15);
+        max-width: min(720px, calc(var(--city-w) - 24px));
+      }
+      #toast .toast-action {
+        margin-left: 6px;
+        border-color: var(--accent);
+        background: var(--accent-soft);
+        font-weight: 600;
+      }
+      /* Centred over the city, so the code beside it stays readable; as wide as the window where the city is narrow. */
+      #question-draft {
+        inset: auto var(--city-r) max(28px, var(--city-b)) var(--city-l);
+        margin: 0 auto;
+        box-sizing: border-box;
+        width: min(660px, max(calc(var(--city-w) - 24px), min(420px, calc(100vw - 24px))));
+        padding: 14px;
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        background: var(--panel);
+        color: var(--fg);
+        box-shadow: 0 6px 24px #0004;
+      }
+      #question-draft::backdrop { background: #0002; }
+      #question-draft h2 { margin: 0 0 8px; font-size: 1em; }
+      #question-input {
+        box-sizing: border-box;
+        width: 100%;
+        min-height: 4.5em;
+        max-height: 45vh;
+        padding: 8px;
+        resize: vertical;
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        background: var(--bg);
+        color: inherit;
+        font: inherit;
+      }
+      #question-draft .question-footer {
+        display: flex;
+        align-items: center;
+        justify-content: flex-end;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin-top: 6px;
+      }
+      #question-status { flex: 1 1 14em; }
+      /* The runtime calls of the provider (Lane 82 of wave 11): an explanation, and the calls under way. */
+      #explain {
+        position: absolute;
+        z-index: 7;
+        left: calc(var(--city-l) + 12px);
+        top: calc(var(--city-t) + 12px);
+        width: min(620px, calc(var(--city-w) - 24px));
+        max-height: calc(var(--city-h) - 24px);
+        display: flex;
+        flex-direction: column;
+        background: var(--panel-solid);
+        box-shadow: 0 4px 18px rgb(0 0 0 / 0.22);
+      }
+      #explain[hidden],
+      #live-run[hidden] {
+        display: none;
+      }
+      #explain header {
+        display: flex;
+        align-items: flex-start;
+        gap: 8px;
+        padding: 8px 12px;
+        border-bottom: 1px solid var(--line);
+      }
+      #explain h2 {
+        flex: 1;
+        margin: 0;
+        font-size: 14px;
+        overflow-wrap: anywhere;
+      }
+      #explain .body {
+        overflow: auto;
+        padding: 4px 12px 12px;
+        line-height: 1.5;
+        overflow-wrap: anywhere;
+      }
+      #explain .small {
+        font-size: 12px;
+      }
+      #explain h3,
+      #explain h4,
+      #explain h5 {
+        margin: 12px 0 4px;
+        font-size: 13px;
+      }
+      #explain h3 {
+        font-size: 14px;
+      }
+      #explain p,
+      #explain ul {
+        margin: 4px 0;
+      }
+      #explain ul {
+        padding-left: 18px;
+      }
+      #explain pre {
+        margin: 4px 0;
+        padding: 6px 8px;
+        overflow: auto;
+        font: 11px/1.45 ui-monospace, Consolas, monospace;
+        border: 1px solid var(--line);
+        border-radius: 4px;
+        white-space: pre;
+        overflow-wrap: normal;
+      }
+      #explain code {
+        font: 12px ui-monospace, Consolas, monospace;
+      }
+      #explain .md-note {
+        font-size: 11px;
+      }
+      #explain .md-legend summary {
+        cursor: pointer;
+        color: var(--muted);
+        font-size: 12px;
+      }
+      #live-run {
+        position: absolute;
+        z-index: 6;
+        right: calc(var(--city-r) + 8px);
+        bottom: calc(var(--city-b) + 12px);
+        max-width: min(460px, calc(var(--city-w) - 16px));
+        padding: 4px 10px;
+        font-size: 12px;
+        box-shadow: 0 2px 10px rgb(0 0 0 / 0.15);
+      }
+      #live-run .run {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 2px 0;
+      }
+      #live-run .spin {
+        width: 9px;
+        height: 9px;
+        flex: none;
+        border: 2px solid var(--line);
+        border-top-color: var(--accent);
+        border-radius: 50%;
+      }
+      :where(:root:not(.reduced-motion)) #live-run .spin {
+        animation: live-spin 0.9s linear infinite;
+      }
+      @keyframes live-spin {
+        to {
+          transform: rotate(360deg);
+        }
+      }
+      /* Live lines on the card: the diagnostics after a save, the review, a check (Lane 82 of wave 11). */
+      #card .live {
+        margin: 2px 0;
+        overflow-wrap: anywhere;
+      }
+      #card .live.head {
+        margin-top: 6px;
+        border-left: 3px solid var(--accent);
+        padding-left: 6px;
+        font-weight: 600;
+      }
+      #card .live.diagnostics.head {
+        border-left-color: #e5484d;
+      }
+      .check-result {
+        margin: 6px 0;
+        font-size: 12px;
+        overflow-wrap: anywhere;
+      }
+      .check-result .verdict {
+        font-weight: 600;
+      }
+      .check-result.block .verdict {
+        color: #d8473d;
+      }
+      .check-result.warn .verdict {
+        color: var(--accent-text);
+      }
+      .check-result .error {
+        padding-left: 6px;
+        border-left: 2px solid #e5484d;
+        margin: 2px 0;
+      }
+      .review-row .facts {
+        font-size: 12px;
+      }
+      /* The facts wrap: they are what the row is for. */
+      .review-row .item .t > * {
+        white-space: normal;
+        overflow-wrap: anywhere;
+      }
+      .review-row.high .t b,
+      .review-row.critical .t b {
+        color: #d8473d;
+      }
+      .review-row.medium .t b {
+        color: var(--accent-text);
+      }
+      .sr-only {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip: rect(0 0 0 0);
+        white-space: nowrap;
+      }
+      /* --- bottom of the city: the tour bar (M1, 02 §7) ------------------------------------------------------- */
+      #tour-bar {
+        position: absolute;
+        z-index: 4;
+        left: calc(var(--city-l) + var(--city-w) / 2);
+        bottom: calc(var(--city-b) + 10px);
+        transform: translateX(-50%);
+        width: min(880px, calc(var(--city-w) - 20px));
+        max-height: calc(var(--city-h) * 0.62);
+        box-sizing: border-box;
+        padding: 6px 10px 8px;
+        display: flex;
+        flex-direction: column;
+        gap: 5px;
+        /* Solid: subtitles stay legible over signs and labels of the city. */
+        background: var(--panel-solid);
+        box-shadow: 0 4px 18px rgb(0 0 0 / 0.16);
+      }
+      #tour-bar svg {
+        display: block;
+        width: 16px;
+        height: 16px;
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 2;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+      }
+      #tour-bar svg .fill {
+        fill: currentColor;
+        stroke-width: 1.5;
+      }
+      #tour-bar button.icon {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-width: 30px;
+        min-height: 28px;
+        padding: 3px 5px;
+      }
+      #tour-bar .primary,
+      #tour-bar .tb-controls button[data-icon="pause"],
+      #tour-bar .tb-controls button[data-icon="play"],
+      #tour-bar .tb-controls button[data-icon="again"] {
+        border-color: var(--accent);
+        background: var(--accent-soft);
+        font-weight: 600;
+      }
+      .tb-head {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        min-width: 0;
+      }
+      .tb-controls,
+      .tb-tools {
+        display: flex;
+        align-items: center;
+        gap: 3px;
+        flex-shrink: 0;
+      }
+      .tb-stations,
+      .tb-choice {
+        display: inline-flex;
+        align-items: center;
+        gap: 2px;
+        min-height: 28px;
+        white-space: nowrap;
+        flex-shrink: 0;
+      }
+      .tb-stations {
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+      }
+      .tb-choice,
+      .tb-toggle {
+        font-size: 12px;
+        min-height: 28px;
+      }
+      .tb-titles {
+        flex: 1;
+        min-width: 0;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        gap: 0 8px;
+        max-height: 2.9em;
+        overflow: hidden;
+      }
+      .tb-station,
+      .tb-tour,
+      .tb-origin {
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        max-width: 100%;
+      }
+      .tb-tour,
+      .tb-origin {
+        font-size: 12px;
+      }
+      .tb-origin {
+        color: var(--muted);
+      }
+      .tb-origin.agent,
+      .agent-word {
+        color: var(--agent);
+      }
+      .tb-flags {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 4px 10px;
+        font-size: 12px;
+      }
+      .tb-flags .flag.state {
+        font-weight: 600;
+      }
+      .tb-flags .flag.agent {
+        color: var(--agent);
+      }
+      .tb-flags .flag.warn {
+        padding-left: 7px;
+        border-left: 3px solid var(--accent);
+        color: var(--accent-text);
+      }
+      .tb-flags .flag.muted {
+        color: var(--muted);
+      }
+      :where(:root:not(.reduced-motion)) .tb-flags .flag.state.waiting {
+        animation: tb-pulse 1.6s ease-in-out infinite;
+      }
+      @keyframes tb-pulse {
+        50% {
+          opacity: 0.5;
+        }
+      }
+      /* The station text: the sentence read now as a subtitle; paused, or with "Text" on, the whole text. */
+      .tb-text {
+        font-size: 14px;
+        line-height: 1.5;
+        max-height: calc(var(--city-h) * 0.3);
+        overflow: auto;
+        overflow-wrap: anywhere;
+      }
+      .tb-text .s.p::before {
+        content: "";
+        display: block;
+        height: 6px;
+      }
+      .tb-text .s.past {
+        color: var(--muted);
+      }
+      .tb-text .s.now {
+        background: var(--accent-soft);
+        border-radius: 3px;
+        box-decoration-break: clone;
+        -webkit-box-decoration-break: clone;
+      }
+      .tb-text.reading {
+        font-size: 16px;
+        font-weight: 500;
+        text-align: center;
+        min-height: 1.5em;
+        overflow: hidden;
+      }
+      .tb-text.reading .s {
+        display: none;
+      }
+      .tb-text.reading .s.now {
+        display: inline;
+        background: none;
+      }
+      .tb-text.reading .s.p::before {
+        display: none;
+      }
+      .tb-text code,
+      .tb-text .code-link {
+        font: 0.92em ui-monospace, Consolas, monospace;
+        padding: 0 3px;
+        border-radius: 3px;
+        background: var(--hover);
+      }
+      .tb-text .code-link {
+        border: none;
+        border-bottom: 1px dashed var(--accent);
+        color: inherit;
+        cursor: pointer;
+      }
+      .tb-text .code-link:hover {
+        background: var(--accent-soft);
+      }
+      .tb-progress {
+        height: 2px;
+        border-radius: 1px;
+        background: var(--line);
+        overflow: hidden;
+      }
+      .tb-progress .bar {
+        width: 0;
+        height: 100%;
+        background: var(--accent);
+      }
+      .tb-foot {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 6px 10px;
+      }
+      .tb-evidence {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 4px;
+        flex: 1 1 260px;
+        min-width: 0;
+        font-size: 12px;
+      }
+      .tb-evidence .chip {
+        max-width: 220px;
+        padding: 0 8px;
+        border-radius: 10px;
+        font-size: 12px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .tb-understood {
+        max-width: 100%;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .tb-ask {
+        display: flex;
+        gap: 4px;
+        flex: 1 1 240px;
+        min-width: 0;
+      }
+      .tb-ask input {
+        flex: 1;
+        min-width: 0;
+        padding: 3px 8px;
+        font: inherit;
+        color: var(--fg);
+        background: var(--button);
+        border: 1px solid var(--line);
+        border-radius: 4px;
+      }
+      .tb-ask input:focus {
+        outline: 2px solid var(--agent);
+        outline-offset: -1px;
+      }
+      .tb-question {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 4px 10px;
+        font-size: 12px;
+      }
+      /* What else floats at the bottom of the city makes room for the bar. */
+      body.touring #card {
+        max-height: max(120px, min(calc(var(--city-h) * 0.62), calc(var(--city-h) - var(--tour-h, 0px) - 24px)));
+      }
+      #mapbox {
+        bottom: calc(var(--city-b) + 8px + var(--tour-h, 0px));
+      }
+      #caption,
+      #welcome {
+        bottom: calc(var(--city-b) + 14px + var(--tour-h, 0px));
+      }
+      /* Presenting a tour (02 §7 "Vollbild"): only the city and the tour bar; the rest fades out after a moment. */
+      body.presenting :is(#top, #rail, #panel, #legend, #card, #filters, #mapbox, #code, #anchor, #caption, #welcome, #build-bar, #chronicle-notice, #start-notice, #motion-notice) {
+        visibility: hidden;
+        opacity: 0;
+        pointer-events: none;
+      }
+      :where(:root:not(.reduced-motion)) body.presenting :is(#top, #rail, #panel, #legend, #card, #filters, #mapbox, #code, #caption, #welcome, #build-bar) {
+        transition: opacity 500ms ease 700ms, visibility 0s linear 1200ms;
+      }
+      body.presenting #tour-bar {
+        width: min(980px, calc(100vw - 48px));
+        bottom: 24px;
+      }
+      body.presenting .tb-text.reading {
+        font-size: 20px;
+      }
+      /*
+       * Size stages of the cockpit (`body[data-layout]`, from `src/ui/cockpit.ts`): wide from 1200 px, medium,
+       * narrow below 640 px. In a narrow window the bar becomes a row of tabs at the bottom and panel, code and
+       * selection share a sheet from below.
+       */
+      body[data-layout="narrow"] #lens-chip .question,
+      body[data-layout="medium"] #data-text,
+      body[data-layout="narrow"] #data-text {
+        display: none;
+      }
+      /* A fleeting panel in a medium window: the card keeps title, place and actions. */
+      body[data-layout="medium"].panel-open #card .more {
+        display: none;
+      }
+      /*
+       * The bottom bar holds every area side by side down to 360 px, German names included (eight areas with Upkeep):
+       * no gap between the buttons, each at least 40 px wide and as wide as its name, the rest of the row shared out.
+       * Where even that does not fit, a long name ends in "…" and below about 330 px the bar scrolls in itself; the page
+       * never grows wider than the window (it did by 16 px at 375 px, which put every dialog off centre).
+       */
+      body[data-layout="narrow"] #rail {
+        top: auto;
+        bottom: 0;
+        left: 0;
+        right: 0;
+        width: auto;
+        height: 52px;
+        padding: 0 4px;
+        flex-direction: row;
+        justify-content: flex-start;
+        gap: 0;
+        overflow-x: auto;
+        overflow-y: hidden;
+        scrollbar-width: thin;
+        border-right: none;
+        border-top: 1px solid var(--line);
+      }
+      body[data-layout="narrow"] #rail button {
+        flex: 1 1 auto;
+        width: auto;
+        min-width: 40px;
+        height: 46px;
+        padding: 2px;
+        grid-template-columns: minmax(0, 1fr);
+        grid-auto-rows: min-content;
+        align-content: center;
+        gap: 2px;
+      }
+      /* The bar clips what leaves it (it may scroll), so the focus ring lies inside the button. */
+      body[data-layout="narrow"] #rail button:focus-visible {
+        outline-offset: -2px;
+      }
+      /* Every name at least as wide as the narrowest button, so the spare room goes to all buttons alike. */
+      body[data-layout="narrow"] #rail .name {
+        display: block;
+        min-width: 34px;
+        max-width: min(64px, 100%);
+        text-align: center;
+      }
+      body[data-layout="narrow"] #rail .gap,
+      body[data-layout="narrow"] #appearance,
+      body[data-layout="narrow"] .brand,
+      body[data-layout="narrow"] #search-open kbd,
+      body[data-layout="narrow"] #build-toggle kbd,
+      body[data-layout="narrow"] #facts,
+      body[data-layout="narrow"] #panel .grip,
+      body[data-layout="narrow"] #panel-pin {
+        display: none;
+      }
+      /*
+       * The location bar of a narrow window (down to 360 px, in both languages): keys are of no use on a touch screen
+       * and their titles name them, so search shows its word and the build switch its word alone. The path gives way
+       * first (down to nothing), then the lens chip (its name ends in an ellipsis); every part keeps its title.
+       */
+      body[data-layout="narrow"] #top {
+        gap: 6px;
+        padding: 0 8px;
+      }
+      body[data-layout="narrow"] #back,
+      body[data-layout="narrow"] #forward {
+        padding: 1px 6px 3px;
+      }
+      body[data-layout="narrow"] #path {
+        min-width: 0;
+        flex: 1 1 0;
+      }
+      body[data-layout="narrow"] #path .seg.current {
+        min-width: 0;
+        flex-shrink: 1;
+      }
+      body[data-layout="narrow"] #lens-chip {
+        flex: 0 1 auto;
+        padding: 3px 8px;
+        gap: 6px;
+      }
+      body[data-layout="narrow"] #lens-chip .name {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      body[data-layout="narrow"] #search-open {
+        min-width: 0;
+        padding-left: 8px;
+        padding-right: 8px;
+      }
+      body[data-layout="narrow"] #build-toggle {
+        padding-left: 8px;
+        padding-right: 8px;
+      }
+      /* The planning line takes at most a part of a narrow legend row, so a legend entry and its "…" stay. */
+      body[data-layout="narrow"] #planning {
+        max-width: 40%;
+      }
+      body[data-layout="narrow"] #legend {
+        gap: 10px;
+        padding: 0 8px;
+      }
+      body[data-layout="narrow"] #legend {
+        bottom: 52px;
+      }
+      body[data-layout="narrow"] #panel {
+        border-right: none;
+        border-top: 1px solid var(--line);
+        border-radius: 12px 12px 0 0;
+        box-shadow: 0 -8px 28px rgb(0 0 0 / 0.2);
+      }
+      body[data-layout="narrow"] #card {
+        top: auto;
+        left: 8px;
+        right: 8px;
+        bottom: calc(var(--city-b) + 8px);
+        width: auto;
+        max-height: calc(var(--city-h) * 0.5);
+      }
+      body[data-layout="narrow"] #path .seg:not(.current),
+      body[data-layout="narrow"] #path .sep {
+        display: none;
+      }
+      body[data-layout="narrow"] #card {
+        bottom: calc(var(--city-b) + 8px + var(--tour-h, 0px));
+      }
+      /* In a narrow window the notice of the chronicle spans the city: the map buttons stand above it. */
+      body[data-layout="narrow"] #mapbox {
+        bottom: calc(var(--city-b) + 8px + var(--tour-h, 0px) + var(--notice-h, 0px));
+      }
+      /* ... and above the selection card, which spans the city there as well: under it they would shine through it and
+         could not be reached. Where the city is too low for both, they stay inside it. */
+      body[data-layout="narrow"]:not(.presenting) #mapbox {
+        bottom: min(
+          calc(var(--city-b) + 8px + var(--tour-h, 0px) + var(--notice-h, 0px) + var(--card-h, 0px)),
+          max(calc(var(--city-b) + 8px), calc(var(--city-b) + var(--city-h) - 96px))
+        );
+      }
+      body[data-layout="narrow"] #tour-bar {
+        width: calc(var(--city-w) - 12px);
+        bottom: calc(var(--city-b) + 6px);
+        padding: 5px 8px 6px;
+      }
+      body[data-layout="narrow"] .tb-head {
+        flex-wrap: wrap;
+        gap: 4px 6px;
+      }
+      body[data-layout="narrow"] .tb-titles {
+        order: 3;
+        flex-basis: 100%;
+      }
+      body[data-layout="narrow"] .tb-tools {
+        margin-left: auto;
+      }
+      body[data-layout="narrow"] .tb-tour,
+      body[data-layout="narrow"] .tb-toggle {
+        display: none;
+      }
+      body[data-layout="narrow"] .tb-text.reading {
+        font-size: 15px;
+      }
+      body:not([data-layout="medium"]) #panel-pin {
+        display: none;
+      }
+      /*
+       * Key hints at the buttons (M, 1 to 5, Ctrl K; lane 128 of wave 23) only where a key can be pressed with the
+       * pointer at hand: a device whose every pointer is coarse (a phone, a tablet) leaves them out, whatever its
+       * width. A laptop with a touch screen and a mouse or touchpad has a fine pointer as well and keeps them; so does
+       * a device with no pointer at all. The keys stay listed in Help, numbers in the same frame (`kbd.count`) stay.
+       * A browser that does not know the query keeps the hints.
+       */
+      @media (any-pointer: coarse) and (not (any-pointer: fine)) {
+        button kbd:not(.count),
+        #guide .g-keys {
+          display: none;
+        }
+      }
+      /*
+       * Single-key shortcuts switched off (Settings, Keys): the key at a button would do nothing, so it goes. A
+       * combination (`kbd.combo`, Ctrl K) and numbers (`kbd.count`) stay; Help still lists every key.
+       */
+      body[data-single-keys="off"] button kbd:not(.count):not(.combo) {
+        display: none;
+      }
+      :where(:root.reduced-motion) #data .dot,
+      :where(:root.reduced-motion) #build-bar .busy::before {
+        animation: none !important;
+      }
+      :root.reduced-motion.appearance-fade *,
+      :root.reduced-motion.appearance-fade {
+        transition: none !important;
+      }
+      /* The postcard (ui/postcard-panel.ts): the card as preview at the left, the choices at the right; stacked when narrow. */
+      #postcard-back {
+        position: fixed;
+        inset: 0;
+        z-index: 9;
+        background: var(--scrim);
+      }
+      #postcard {
+        position: fixed;
+        z-index: 10;
+        left: 50%;
+        top: 50%;
+        transform: translate(-50%, -50%);
+        width: min(1080px, calc(100% - 32px));
+        max-height: calc(100% - 32px);
+        display: flex;
+        flex-direction: column;
+        background: var(--panel-solid);
+        box-shadow: 0 12px 40px rgb(0 0 0 / 0.3);
+        border-radius: 10px;
+        overflow: hidden;
+      }
+      #postcard > header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 8px 12px 8px 16px;
+        border-bottom: 1px solid var(--line);
+      }
+      #postcard h2 {
+        margin: 0;
+        font-size: 15px;
+      }
+      #postcard .pc-body {
+        display: flex;
+        gap: 16px;
+        padding: 14px 16px 16px;
+        min-height: 0;
+        overflow: auto;
+      }
+      #postcard .pc-stage {
+        flex: 1 1 auto;
+        min-width: 0;
+        height: min(56vh, 520px);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: var(--bg);
+        border-radius: 6px;
+      }
+      #postcard .pc-preview {
+        display: block;
+        box-shadow: 0 2px 10px rgb(0 0 0 / 0.25);
+      }
+      #postcard .pc-controls {
+        flex: 0 0 280px;
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        min-width: 0;
+      }
+      #postcard .label {
+        margin-top: 6px;
+        font-size: 11px;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+      }
+      #postcard .pc-check {
+        text-align: left;
+        border-color: transparent;
+        background: none;
+        padding-left: 2px;
+      }
+      #postcard .pc-check[aria-checked="true"] {
+        border-color: transparent;
+        background: none;
+      }
+      #postcard .pc-row {
+        display: flex;
+        gap: 6px;
+        align-items: center;
+        flex-wrap: wrap;
+      }
+      #postcard .pc-name {
+        flex: 1 1 140px;
+        min-width: 0;
+        font: inherit;
+        padding: 3px 6px;
+        border: 1px solid var(--line);
+        border-radius: 4px;
+        background: var(--panel-solid);
+        color: inherit;
+      }
+      #postcard .pc-name:disabled {
+        opacity: 0.5;
+      }
+      #postcard .pc-note {
+        margin: 6px 0 0;
+        font-size: 12px;
+        line-height: 1.4;
+      }
+      #postcard .pc-status {
+        min-height: 1.3em;
+        font-size: 12px;
+      }
+      #postcard .actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        margin-top: auto;
+        padding-top: 6px;
+      }
+      #postcard .actions .primary {
+        border-color: var(--accent);
+        background: var(--accent);
+        color: var(--accent-on);
+      }
+      @media (max-width: 760px) {
+        #postcard .pc-body {
+          flex-direction: column;
+        }
+        #postcard .pc-stage {
+          height: 34vh;
+          flex: 0 0 auto;
+        }
+        #postcard .pc-controls {
+          flex: 0 0 auto;
+        }
+      }
+      /* --- interface guide "Learn the interface" (08 §6b, src/ui/guide-card.ts): bottom centre of the city like the
+       * tour bar, above it and above the notes of the start check and the chronicle; inside the open draft while it is
+       * open (a modal dialog). The ring marks the control a step explains. ----------------------------------------- */
+      #guide {
+        position: absolute;
+        z-index: 9;
+        left: calc(var(--city-l) + var(--city-w) / 2);
+        bottom: calc(var(--city-b) + 14px + var(--tour-h, 0px) + var(--start-h, 0px) + var(--notice-h, 0px));
+        transform: translateX(-50%);
+        width: min(600px, calc(var(--city-w) - 24px));
+        box-sizing: border-box;
+        padding: 8px 10px 8px 14px;
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        background: var(--panel-solid);
+        border-left: 3px solid var(--accent);
+        box-shadow: 0 4px 18px rgb(0 0 0 / 0.16);
+        font-size: 13px;
+      }
+      #guide[hidden] {
+        display: none;
+      }
+      #guide.in-draft {
+        position: static;
+        transform: none;
+        width: auto;
+        margin: 0 0 12px;
+        box-shadow: none;
+      }
+      #guide .g-head {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        min-width: 0;
+      }
+      #guide .g-titles {
+        flex: 1;
+        min-width: 0;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        gap: 0 8px;
+      }
+      #guide .g-topic {
+        font-size: 12px;
+        color: var(--muted);
+        white-space: nowrap;
+      }
+      #guide .g-tools {
+        display: flex;
+        align-items: center;
+        gap: 3px;
+        flex-shrink: 0;
+      }
+      #guide button.icon,
+      #guide .g-topics {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 4px;
+        min-width: 30px;
+        min-height: 28px;
+        padding: 3px 6px;
+      }
+      #guide svg {
+        width: 16px;
+        height: 16px;
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 2;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+      }
+      #guide svg .fill {
+        fill: currentColor;
+        stroke-width: 1.5;
+      }
+      #guide .g-step {
+        font-size: 12px;
+      }
+      #guide .g-text {
+        margin: 0;
+        line-height: 1.45;
+      }
+      #guide.practicing .g-text {
+        font-weight: 600;
+      }
+      #guide .g-note {
+        font-size: 12px;
+        padding: 3px 8px;
+        border-radius: 4px;
+        background: var(--accent-soft);
+      }
+      #guide .g-note.absent {
+        background: var(--hover);
+      }
+      #guide .g-note[hidden] {
+        display: none;
+      }
+      #guide .g-acts {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 6px;
+        margin-top: 2px;
+      }
+      #guide .g-acts button {
+        min-height: 28px;
+        padding: 3px 12px;
+      }
+      #guide .g-acts button[hidden] {
+        display: none;
+      }
+      #guide .g-gap {
+        flex: 1;
+      }
+      #guide .g-next {
+        border-color: var(--accent);
+        background: var(--accent-soft);
+        font-weight: 600;
+      }
+      #guide .g-next.ready {
+        background: var(--accent);
+        color: var(--accent-on);
+      }
+      #guide .g-keys {
+        font-size: 11px;
+      }
+      body[data-layout="narrow"] #guide {
+        width: calc(var(--city-w) - 12px);
+        padding: 6px 8px 6px 10px;
+      }
+      body[data-layout="narrow"] #guide .g-keys,
+      body[data-layout="narrow"] #guide .g-topics span {
+        display: none;
+      }
+      #guide-ring {
+        position: fixed;
+        z-index: 9;
+        pointer-events: none;
+        box-sizing: border-box;
+        border: 2px solid var(--accent);
+        border-radius: 8px;
+        box-shadow: 0 0 0 4px var(--accent-soft);
+      }
+      #guide-ring.wide {
+        border-style: dashed;
+        border-radius: 6px;
+        box-shadow: none;
+      }
+      #guide-ring[hidden] {
+        display: none;
+      }
+      :where(:root:not(.reduced-motion)) #guide-ring:not(.wide) {
+        animation: guide-ring 1.6s ease-in-out infinite;
+      }
+      @keyframes guide-ring {
+        50% {
+          box-shadow: 0 0 0 8px var(--accent-soft);
+        }
+      }
+      body.presenting :is(#guide, #guide-ring) {
+        display: none;
+      }
+      /* The toast stands above the guide's card. */
+      #toast {
+        bottom: calc(var(--city-b) + 18px + var(--tour-h, 0px) + var(--notice-h, 0px) + var(--start-h, 0px) + var(--guide-h, 0px));
+      }
+      /* The practice tab (window/practice.ts): its chip in the location bar, the note when its city is missing. */
+      #practice-chip {
+        flex: none;
+        border-color: var(--accent);
+        color: var(--accent-text);
+        white-space: nowrap;
+        font-weight: 600;
+      }
+      body[data-layout="medium"] #practice-chip .long,
+      body[data-layout="narrow"] #practice-chip .long,
+      body[data-layout="wide"] #practice-chip .short {
+        display: none;
+      }
+      .practice-about p {
+        margin: 0 0 8px;
+        max-width: 34em;
+      }
+      .practice-failed {
+        position: fixed;
+        z-index: 50;
+        left: 16px;
+        right: 16px;
+        top: 60px;
+        padding: 12px;
+      }
+      /*
+       * Lists with one Tab stop (V9a, `src/ui/roving-list.ts`): the arrows move the focus from row to row. The ring lies
+       * inside the row, where the scrolling box around the list would cut it off at the sides.
+       */
+      [data-roving-list] [data-row-key]:focus-visible {
+        outline-offset: -2px;
+      }
+      /* A width grip with the focus (V9d, `src/ui/splitter.ts`): the whole grip in the accent, ← and → move it. */
+      #panel .grip:focus-visible,
+      #code .grip:focus-visible {
+        outline: none;
+        background: var(--accent);
+      }
+    </style>
+  </head>
+  <body data-layout="wide">
+    <canvas id="city" tabindex="0" data-i18n-aria-label="city"></canvas>
+    <svg id="anchor" aria-hidden="true" style="display: none"><line></line><circle r="3"></circle></svg>
+
+    <header id="top" class="panel dock" data-i18n-aria-label="location">
+      <span class="brand">CodeCivitas</span>
+      <button id="back" data-i18n-title="backTitle" data-i18n-aria-label="back">‹</button>
+      <button id="forward" data-i18n-title="forwardTitle" data-i18n-aria-label="forward">›</button>
+      <nav id="path" data-i18n-aria-label="location"></nav>
+      <button id="lens-chip" aria-controls="panel" aria-expanded="false" data-i18n-title="lensChip"><span class="dot" aria-hidden="true"></span><span class="name"></span><span class="question"></span></button>
+      <button id="build-toggle" aria-pressed="false" data-i18n-title="buildTitle"><span data-i18n="build"></span><kbd>Z</kbd></button>
+      <button id="search-open" data-i18n-title="searchTitle"><span data-i18n="search"></span><kbd class="combo" data-i18n="searchKey"></kbd></button>
+      <button id="start-hint" type="button" aria-controls="start-notice" aria-expanded="false" hidden><span class="dot" aria-hidden="true"></span><span class="text"></span></button>
+      <button id="data" type="button" aria-haspopup="dialog" aria-expanded="false"><span class="dot"></span><span id="data-text" role="status"></span></button>
+    </header>
+
+    <nav id="rail" class="panel dock" role="toolbar" aria-orientation="vertical" data-i18n-aria-label="areas"></nav>
+    <section id="panel" class="panel dock" role="region" aria-labelledby="panel-title" hidden>
+      <header>
+        <h2 id="panel-title"></h2>
+        <button id="panel-pin" aria-pressed="false" data-i18n-title="pinTitle" data-i18n-aria-label="pinLabel" data-i18n="pin"></button>
+        <button id="panel-close" data-i18n-title="closeTitle" data-i18n-aria-label="closeLabel">×</button>
+      </header>
+      <div class="body" id="panel-body"></div>
+      <div class="grip" id="panel-grip" data-i18n-title="grip" aria-hidden="true"></div>
+    </section>
+
+    <div id="filters" class="panel" role="status" data-i18n-aria-label="filters" hidden></div>
+    <div id="mapbox">
+      <div id="compass" class="panel" role="img" data-i18n-aria-label="compass">
+        <div id="compass-dial" aria-hidden="true">
+          <span class="letter">N</span>
+          <svg viewBox="0 0 24 24">
+            <path class="north" d="M12 1 16.5 12 12 9.5 7.5 12Z"></path>
+            <path class="south" d="M12 23 7.5 12 12 14.5 16.5 12Z"></path>
+            <circle cx="12" cy="12" r="1.4"></circle>
+          </svg>
+        </div>
+      </div>
+      <canvas id="minimap" class="panel" role="img" data-i18n-aria-label="minimap" hidden></canvas>
+      <div class="row panel" role="group" data-i18n-aria-label="map">
+        <button id="map-toggle" aria-pressed="false" data-i18n-title="mapTitle"><span data-i18n="map"></span><kbd>M</kbd></button>
+        <button id="view-2d" class="view-2d" hidden></button>
+        <button id="minimap-toggle" aria-pressed="true" data-i18n-title="minimapTitle" data-i18n="minimapButton"></button>
+      </div>
+    </div>
+    <div id="suggest" class="panel" role="status" aria-live="polite" hidden>
+      <span id="suggest-text"></span>
+      <button id="suggest-apply" data-i18n="show"></button>
+      <button id="suggest-dismiss" data-i18n="dismiss"></button>
+    </div>
+    <div id="build-bar" class="panel" role="toolbar" data-i18n-aria-label="buildMode" hidden></div>
+    <aside id="card" class="panel" data-i18n-aria-label="selection" hidden></aside>
+    <div id="caption" class="panel" role="status" aria-live="polite" hidden>
+      <div id="caption-text"></div>
+      <div id="caption-hint" class="muted" aria-live="off"></div>
+      <div id="caption-bar" aria-hidden="true" hidden><i></i></div>
+    </div>
+    <div id="welcome" class="panel" role="region" data-i18n-aria-label="welcome" hidden>
+      <div class="title" data-i18n="welcome"></div>
+      <div class="actions">
+        <button id="welcome-search" data-i18n-title="welcomeSearchTitle"><span data-i18n="welcomeSearch"></span><kbd class="combo" data-i18n="searchKey"></kbd></button>
+        <button id="welcome-relations" data-i18n-title="welcomeRelationsTitle"><span data-i18n="welcomeRelations"></span><kbd>2</kbd></button>
+        <button id="welcome-ask" data-i18n-title="welcomeAskTitle" data-i18n="welcomeAsk"></button>
+      </div>
+      <div class="keys muted" data-i18n="welcomeKeys"></div>
+    </div>
+    <section id="tour-bar" class="panel" role="region" data-i18n-aria-label="tour" hidden></section>
+    <div id="chronicle-notice" class="panel" role="status" aria-live="polite" hidden>
+      <div class="words"><b id="chronicle-notice-title"></b><span id="chronicle-notice-when" class="muted"></span><div id="chronicle-notice-text"></div></div>
+      <div class="actions"><button id="chronicle-show" data-i18n-title="chronicleShowTitle" data-i18n="chronicleShow"></button><button id="chronicle-dismiss" data-i18n-title="chronicleDismissTitle" data-i18n="dismiss"></button></div>
+    </div>
+    <section id="start-notice" class="panel" role="region" hidden>
+      <b id="start-notice-title"></b>
+      <div id="start-notice-lines" role="status" aria-live="polite"></div>
+      <div id="start-notice-details" hidden></div>
+      <div id="start-notice-actions"></div>
+    </section>
+    <section id="motion-notice" class="panel" role="region" hidden></section>
+    <section id="code" class="panel dock" data-i18n-aria-label="code" hidden></section>
+    <footer id="legend" class="panel dock" data-i18n-aria-label="legend"><div class="items" id="legend-items"></div><button id="key-open" aria-controls="panel" data-i18n-title="keyTitle" data-i18n="key"></button><span class="facts" id="facts"></span></footer>
+    <div id="floor-tip" class="panel" role="tooltip" hidden></div>
+    <div id="place-tip" class="panel" role="tooltip" hidden></div>
+    <div id="land-card" class="panel" role="status" aria-live="polite" hidden></div>
+    <div id="toast" class="panel" hidden></div>
+    <dialog id="question-draft" aria-labelledby="question-title">
+      <form id="question-form">
+        <h2 id="question-title"></h2>
+        <textarea id="question-input" rows="3" aria-labelledby="question-title" required autofocus></textarea>
+        <div class="question-footer">
+          <span id="question-status" role="status"></span>
+          <button type="button" id="question-cancel" data-i18n="cancel"></button>
+          <button type="submit" id="question-copy"></button>
+          <button type="button" id="question-send" hidden></button>
+        </div>
+      </form>
+    </dialog>
+    <div id="announce" class="sr-only" aria-live="polite"></div>
+    <div id="link-say" class="sr-only" role="status" aria-live="polite"></div>
+    <div id="toast-say" class="sr-only" role="status" aria-live="polite"></div>
+    <form id="bookmark-form" class="panel" data-i18n-aria-label="bookmarkForm" hidden>
+      <label for="bookmark-name" data-i18n="bookmark"></label>
+      <input id="bookmark-name" maxlength="80" autocomplete="off" spellcheck="false" />
+      <button type="submit" data-i18n="save"></button>
+      <button type="button" id="bookmark-cancel" data-i18n="cancel"></button>
+    </form>
+
+    <div id="palette-back" hidden></div>
+    <div id="palette" role="dialog" data-i18n-aria-label="searchDialog" hidden>
+      <input id="palette-input" type="text" role="combobox" aria-expanded="true" aria-controls="palette-list" aria-autocomplete="list" data-i18n-placeholder="paletteInput" autocomplete="off" spellcheck="false" />
+      <ul id="palette-list" role="listbox"></ul>
+      <div class="foot" data-i18n="paletteFoot"></div>
+    </div>
+    <div id="lost-notice" class="panel" role="alert" hidden><b id="lost-notice-title"></b><div id="lost-notice-text"></div></div>
+    <div id="overlay" hidden></div>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

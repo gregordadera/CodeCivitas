@@ -1,0 +1,778 @@
+{
+ "schema": "codecivitas.model/0.1",
+ "source": {
+  "provider": "aicb",
+  "providerVersion": "0.5.530.157",
+  "solution": "Notes.slnx",
+  "revision": "v2:7CBEA01D9568AFC9",
+  "analyzedAt": "2026-11-26T09:44:26Z"
+ },
+ "projects": [
+  {
+   "id": "p:App",
+   "name": "App",
+   "path": "App/App.csproj",
+   "folder": null,
+   "isTest": false,
+   "analyzed": true,
+   "targetFrameworks": [
+    "net10.0"
+   ]
+  },
+  {
+   "id": "p:Lib",
+   "name": "Lib",
+   "path": "Lib/Lib.csproj",
+   "folder": null,
+   "isTest": false,
+   "analyzed": true,
+   "targetFrameworks": [
+    "net10.0"
+   ]
+  },
+  {
+   "id": "p:Lib.Tests",
+   "name": "Lib.Tests",
+   "path": "Lib.Tests/Lib.Tests.csproj",
+   "folder": null,
+   "isTest": true,
+   "analyzed": true,
+   "targetFrameworks": [
+    "net10.0"
+   ]
+  }
+ ],
+ "types": [
+  {
+   "id": "t:App|Notes.App.Program",
+   "project": "p:App",
+   "ns": "Notes.App",
+   "name": "Program",
+   "qualifiedName": "Notes.App.Program",
+   "kind": "class",
+   "access": "public",
+   "modifiers": [
+    "static"
+   ],
+   "outer": null,
+   "generated": false,
+   "files": [
+    {
+     "path": "App/Program.cs",
+     "start": 5,
+     "end": 13
+    }
+   ],
+   "role": {
+    "value": "EntryPoint",
+    "source": "inferred"
+   },
+   "layer": {
+    "value": "Presentation",
+    "source": "inferred"
+   },
+   "metrics": {
+    "loc": 9,
+    "members": 1,
+    "methods": 1,
+    "complexity": 1,
+    "cognitive": 0
+   }
+  },
+  {
+   "id": "t:Lib.Tests|Notes.Lib.Tests.OnlyTestsCheck",
+   "project": "p:Lib.Tests",
+   "ns": "Notes.Lib.Tests",
+   "name": "OnlyTestsCheck",
+   "qualifiedName": "Notes.Lib.Tests.OnlyTestsCheck",
+   "kind": "class",
+   "access": "public",
+   "modifiers": [
+    "sealed"
+   ],
+   "outer": null,
+   "generated": false,
+   "files": [
+    {
+     "path": "Lib.Tests/OnlyTestsCheck.cs",
+     "start": 5,
+     "end": 8
+    }
+   ],
+   "role": {
+    "value": "Type",
+    "source": "inferred"
+   },
+   "metrics": {
+    "loc": 4,
+    "members": 1,
+    "methods": 1,
+    "complexity": 1,
+    "cognitive": 0
+   }
+  },
+  {
+   "id": "t:Lib|JetBrains.Annotations.UsedImplicitlyAttribute",
+   "project": "p:Lib",
+   "ns": "JetBrains.Annotations",
+   "name": "UsedImplicitlyAttribute",
+   "qualifiedName": "JetBrains.Annotations.UsedImplicitlyAttribute",
+   "kind": "class",
+   "access": "internal",
+   "modifiers": [
+    "sealed"
+   ],
+   "outer": null,
+   "generated": false,
+   "files": [
+    {
+     "path": "Lib/Annotations.cs",
+     "start": 3,
+     "end": 6
+    }
+   ],
+   "role": {
+    "value": "Attribute",
+    "source": "inferred"
+   },
+   "metrics": {
+    "loc": 4,
+    "members": 0,
+    "methods": 0,
+    "complexity": 0,
+    "cognitive": 0
+   }
+  },
+  {
+   "id": "t:Lib|Notes.Lib.Forgotten",
+   "project": "p:Lib",
+   "ns": "Notes.Lib",
+   "name": "Forgotten",
+   "qualifiedName": "Notes.Lib.Forgotten",
+   "kind": "class",
+   "access": "internal",
+   "modifiers": [
+    "sealed"
+   ],
+   "outer": null,
+   "generated": false,
+   "files": [
+    {
+     "path": "Lib/Code.cs",
+     "start": 22,
+     "end": 25
+    }
+   ],
+   "role": {
+    "value": "Type",
+    "source": "inferred"
+   },
+   "metrics": {
+    "loc": 4,
+    "members": 1,
+    "methods": 1,
+    "complexity": 1,
+    "cognitive": 0
+   }
+  },
+  {
+   "id": "t:Lib|Notes.Lib.IslandA",
+   "project": "p:Lib",
+   "ns": "Notes.Lib",
+   "name": "IslandA",
+   "qualifiedName": "Notes.Lib.IslandA",
+   "kind": "class",
+   "access": "internal",
+   "modifiers": [
+    "sealed"
+   ],
+   "outer": null,
+   "generated": false,
+   "files": [
+    {
+     "path": "Lib/Code.cs",
+     "start": 38,
+     "end": 41
+    }
+   ],
+   "role": {
+    "value": "Type",
+    "source": "inferred"
+   },
+   "metrics": {
+    "loc": 4,
+    "members": 1,
+    "methods": 1,
+    "complexity": 1,
+    "cognitive": 0
+   }
+  },
+  {
+   "id": "t:Lib|Notes.Lib.IslandB",
+   "project": "p:Lib",
+   "ns": "Notes.Lib",
+   "name": "IslandB",
+   "qualifiedName": "Notes.Lib.IslandB",
+   "kind": "class",
+   "access": "internal",
+   "modifiers": [
+    "sealed"
+   ],
+   "outer": null,
+   "generated": false,
+   "files": [
+    {
+     "path": "Lib/Code.cs",
+     "start": 43,
+     "end": 46
+    }
+   ],
+   "role": {
+    "value": "Type",
+    "source": "inferred"
+   },
+   "metrics": {
+    "loc": 4,
+    "members": 1,
+    "methods": 1,
+    "complexity": 1,
+    "cognitive": 0
+   }
+  },
+  {
+   "id": "t:Lib|Notes.Lib.OnlyTests",
+   "project": "p:Lib",
+   "ns": "Notes.Lib",
+   "name": "OnlyTests",
+   "qualifiedName": "Notes.Lib.OnlyTests",
+   "kind": "class",
+   "access": "internal",
+   "modifiers": [
+    "sealed"
+   ],
+   "outer": null,
+   "generated": false,
+   "files": [
+    {
+     "path": "Lib/Code.cs",
+     "start": 58,
+     "end": 61
+    }
+   ],
+   "role": {
+    "value": "Type",
+    "source": "inferred"
+   },
+   "metrics": {
+    "loc": 4,
+    "members": 1,
+    "methods": 1,
+    "complexity": 1,
+    "cognitive": 0
+   }
+  },
+  {
+   "id": "t:Lib|Notes.Lib.OrderService",
+   "project": "p:Lib",
+   "ns": "Notes.Lib",
+   "name": "OrderService",
+   "qualifiedName": "Notes.Lib.OrderService",
+   "kind": "class",
+   "access": "public",
+   "outer": null,
+   "generated": false,
+   "files": [
+    {
+     "path": "Lib/Code.cs",
+     "start": 7,
+     "end": 15
+    }
+   ],
+   "role": {
+    "value": "Service",
+    "source": "explicit"
+   },
+   "metrics": {
+    "loc": 9,
+    "members": 3,
+    "methods": 3,
+    "complexity": 3,
+    "cognitive": 0
+   }
+  },
+  {
+   "id": "t:Lib|Notes.Lib.PluginHelper",
+   "project": "p:Lib",
+   "ns": "Notes.Lib",
+   "name": "PluginHelper",
+   "qualifiedName": "Notes.Lib.PluginHelper",
+   "kind": "class",
+   "access": "internal",
+   "modifiers": [
+    "sealed"
+   ],
+   "outer": null,
+   "generated": false,
+   "files": [
+    {
+     "path": "Lib/Code.cs",
+     "start": 33,
+     "end": 36
+    }
+   ],
+   "role": {
+    "value": "Type",
+    "source": "inferred"
+   },
+   "metrics": {
+    "loc": 4,
+    "members": 1,
+    "methods": 1,
+    "complexity": 1,
+    "cognitive": 0
+   }
+  },
+  {
+   "id": "t:Lib|Notes.Lib.PluginLoader",
+   "project": "p:Lib",
+   "ns": "Notes.Lib",
+   "name": "PluginLoader",
+   "qualifiedName": "Notes.Lib.PluginLoader",
+   "kind": "class",
+   "access": "internal",
+   "modifiers": [
+    "sealed"
+   ],
+   "outer": null,
+   "generated": false,
+   "files": [
+    {
+     "path": "Lib/Code.cs",
+     "start": 28,
+     "end": 31
+    }
+   ],
+   "role": {
+    "value": "Type",
+    "source": "inferred"
+   },
+   "metrics": {
+    "loc": 4,
+    "members": 1,
+    "methods": 1,
+    "complexity": 1,
+    "cognitive": 0
+   }
+  },
+  {
+   "id": "t:Lib|Notes.Lib.PriceTable",
+   "project": "p:Lib",
+   "ns": "Notes.Lib",
+   "name": "PriceTable",
+   "qualifiedName": "Notes.Lib.PriceTable",
+   "kind": "class",
+   "access": "internal",
+   "modifiers": [
+    "sealed"
+   ],
+   "outer": null,
+   "generated": false,
+   "files": [
+    {
+     "path": "Lib/Code.cs",
+     "start": 17,
+     "end": 20
+    }
+   ],
+   "role": {
+    "value": "Model",
+    "source": "inferred"
+   },
+   "layer": {
+    "value": "Domain",
+    "source": "inferred"
+   },
+   "metrics": {
+    "loc": 4,
+    "members": 1,
+    "methods": 0,
+    "complexity": 1,
+    "cognitive": 0
+   }
+  },
+  {
+   "id": "t:Lib|Notes.Lib.Reflected",
+   "project": "p:Lib",
+   "ns": "Notes.Lib",
+   "name": "Reflected",
+   "qualifiedName": "Notes.Lib.Reflected",
+   "kind": "class",
+   "access": "internal",
+   "modifiers": [
+    "sealed"
+   ],
+   "outer": null,
+   "generated": false,
+   "files": [
+    {
+     "path": "Lib/Code.cs",
+     "start": 48,
+     "end": 51
+    }
+   ],
+   "role": {
+    "value": "Type",
+    "source": "inferred"
+   },
+   "metrics": {
+    "loc": 4,
+    "members": 0,
+    "methods": 0,
+    "complexity": 0,
+    "cognitive": 0
+   }
+  },
+  {
+   "id": "t:Lib|Notes.Lib.Suppressed",
+   "project": "p:Lib",
+   "ns": "Notes.Lib",
+   "name": "Suppressed",
+   "qualifiedName": "Notes.Lib.Suppressed",
+   "kind": "class",
+   "access": "internal",
+   "modifiers": [
+    "sealed"
+   ],
+   "outer": null,
+   "generated": false,
+   "files": [
+    {
+     "path": "Lib/Code.cs",
+     "start": 53,
+     "end": 56
+    }
+   ],
+   "role": {
+    "value": "Type",
+    "source": "inferred"
+   },
+   "metrics": {
+    "loc": 4,
+    "members": 0,
+    "methods": 0,
+    "complexity": 0,
+    "cognitive": 0
+   }
+  },
+  {
+   "id": "t:Lib|Notes.Lib.Text",
+   "project": "p:Lib",
+   "ns": "Notes.Lib",
+   "name": "Text",
+   "qualifiedName": "Notes.Lib.Text",
+   "kind": "class",
+   "access": "internal",
+   "modifiers": [
+    "sealed"
+   ],
+   "outer": null,
+   "generated": false,
+   "files": [
+    {
+     "path": "Lib/Code.cs",
+     "start": 63,
+     "end": 66
+    }
+   ],
+   "role": {
+    "value": "Type",
+    "source": "inferred"
+   },
+   "metrics": {
+    "loc": 4,
+    "members": 1,
+    "methods": 0,
+    "complexity": 0,
+    "cognitive": 0
+   }
+  }
+ ],
+ "members": [
+  {
+   "id": "m:App|Notes.App.Program.Main()",
+   "type": "t:App|Notes.App.Program",
+   "name": "Main",
+   "kind": "method",
+   "access": "public",
+   "modifiers": [
+    "static"
+   ],
+   "file": 0,
+   "start": 7,
+   "end": 12,
+   "loc": 6,
+   "complexity": 1
+  },
+  {
+   "id": "m:Lib.Tests|Notes.Lib.Tests.OnlyTestsCheck.Check()",
+   "type": "t:Lib.Tests|Notes.Lib.Tests.OnlyTestsCheck",
+   "name": "Check",
+   "kind": "method",
+   "access": "public",
+   "file": 0,
+   "start": 7,
+   "end": 7,
+   "loc": 1,
+   "complexity": 1
+  },
+  {
+   "id": "m:Lib|Notes.Lib.Forgotten.Run()",
+   "type": "t:Lib|Notes.Lib.Forgotten",
+   "name": "Run",
+   "kind": "method",
+   "access": "public",
+   "file": 0,
+   "start": 24,
+   "end": 24,
+   "loc": 1,
+   "complexity": 1
+  },
+  {
+   "id": "m:Lib|Notes.Lib.IslandA.Ping()",
+   "type": "t:Lib|Notes.Lib.IslandA",
+   "name": "Ping",
+   "kind": "method",
+   "access": "public",
+   "file": 0,
+   "start": 40,
+   "end": 40,
+   "loc": 1,
+   "complexity": 1
+  },
+  {
+   "id": "m:Lib|Notes.Lib.IslandB.Pong()",
+   "type": "t:Lib|Notes.Lib.IslandB",
+   "name": "Pong",
+   "kind": "method",
+   "access": "public",
+   "file": 0,
+   "start": 45,
+   "end": 45,
+   "loc": 1,
+   "complexity": 1
+  },
+  {
+   "id": "m:Lib|Notes.Lib.OnlyTests.Answer()",
+   "type": "t:Lib|Notes.Lib.OnlyTests",
+   "name": "Answer",
+   "kind": "method",
+   "access": "public",
+   "file": 0,
+   "start": 60,
+   "end": 60,
+   "loc": 1,
+   "complexity": 1
+  },
+  {
+   "id": "m:Lib|Notes.Lib.OrderService.Rounded(int)",
+   "type": "t:Lib|Notes.Lib.OrderService",
+   "name": "Rounded",
+   "kind": "method",
+   "access": "public",
+   "file": 0,
+   "start": 12,
+   "end": 12,
+   "loc": 1,
+   "complexity": 1
+  },
+  {
+   "id": "m:Lib|Notes.Lib.OrderService.Total(int)",
+   "type": "t:Lib|Notes.Lib.OrderService",
+   "name": "Total",
+   "kind": "method",
+   "access": "public",
+   "file": 0,
+   "start": 9,
+   "end": 9,
+   "loc": 1,
+   "complexity": 1
+  },
+  {
+   "id": "m:Lib|Notes.Lib.OrderService.Unused()",
+   "type": "t:Lib|Notes.Lib.OrderService",
+   "name": "Unused",
+   "kind": "method",
+   "access": "internal",
+   "file": 0,
+   "start": 14,
+   "end": 14,
+   "loc": 1,
+   "complexity": 1
+  },
+  {
+   "id": "m:Lib|Notes.Lib.PluginHelper.Help()",
+   "type": "t:Lib|Notes.Lib.PluginHelper",
+   "name": "Help",
+   "kind": "method",
+   "access": "public",
+   "file": 0,
+   "start": 35,
+   "end": 35,
+   "loc": 1,
+   "complexity": 1
+  },
+  {
+   "id": "m:Lib|Notes.Lib.PluginLoader.Load()",
+   "type": "t:Lib|Notes.Lib.PluginLoader",
+   "name": "Load",
+   "kind": "method",
+   "access": "public",
+   "file": 0,
+   "start": 30,
+   "end": 30,
+   "loc": 1,
+   "complexity": 1
+  },
+  {
+   "id": "m:Lib|Notes.Lib.PriceTable.Price",
+   "type": "t:Lib|Notes.Lib.PriceTable",
+   "name": "Price",
+   "kind": "property",
+   "access": "public",
+   "file": 0,
+   "start": 19,
+   "end": 19,
+   "loc": 1
+  },
+  {
+   "id": "m:Lib|Notes.Lib.Text.Note",
+   "type": "t:Lib|Notes.Lib.Text",
+   "name": "Note",
+   "kind": "field",
+   "access": "public",
+   "modifiers": [
+    "const",
+    "readonly"
+   ],
+   "file": 0,
+   "start": 65,
+   "end": 65,
+   "loc": 1
+  }
+ ],
+ "edges": [
+  {
+   "from": "t:App|Notes.App.Program",
+   "to": "t:Lib|Notes.Lib.OrderService",
+   "kind": "call",
+   "count": 2
+  },
+  {
+   "from": "t:App|Notes.App.Program",
+   "to": "t:Lib|Notes.Lib.OrderService",
+   "kind": "use",
+   "count": 1
+  },
+  {
+   "from": "t:Lib.Tests|Notes.Lib.Tests.OnlyTestsCheck",
+   "to": "t:Lib|Notes.Lib.OnlyTests",
+   "kind": "call",
+   "count": 2
+  },
+  {
+   "from": "t:Lib.Tests|Notes.Lib.Tests.OnlyTestsCheck",
+   "to": "t:Lib|Notes.Lib.OnlyTests",
+   "kind": "use",
+   "count": 1
+  },
+  {
+   "from": "t:Lib|Notes.Lib.IslandA",
+   "to": "t:Lib|Notes.Lib.IslandB",
+   "kind": "call",
+   "count": 2
+  },
+  {
+   "from": "t:Lib|Notes.Lib.IslandA",
+   "to": "t:Lib|Notes.Lib.IslandB",
+   "kind": "use",
+   "count": 1
+  },
+  {
+   "from": "t:Lib|Notes.Lib.IslandB",
+   "to": "t:Lib|Notes.Lib.IslandA",
+   "kind": "call",
+   "count": 1
+  },
+  {
+   "from": "t:Lib|Notes.Lib.IslandB",
+   "to": "t:Lib|Notes.Lib.IslandA",
+   "kind": "use",
+   "count": 1
+  },
+  {
+   "from": "t:Lib|Notes.Lib.OrderService",
+   "to": "t:Lib|Notes.Lib.PriceTable",
+   "kind": "call",
+   "count": 1
+  },
+  {
+   "from": "t:Lib|Notes.Lib.OrderService",
+   "to": "t:Lib|Notes.Lib.PriceTable",
+   "kind": "use",
+   "count": 2
+  },
+  {
+   "from": "t:Lib|Notes.Lib.PluginLoader",
+   "to": "t:Lib|Notes.Lib.PluginHelper",
+   "kind": "call",
+   "count": 2
+  },
+  {
+   "from": "t:Lib|Notes.Lib.PluginLoader",
+   "to": "t:Lib|Notes.Lib.PluginHelper",
+   "kind": "use",
+   "count": 1
+  },
+  {
+   "from": "t:Lib|Notes.Lib.Reflected",
+   "to": "t:Lib|JetBrains.Annotations.UsedImplicitlyAttribute",
+   "kind": "use",
+   "count": 1
+  }
+ ],
+ "memberEdges": [
+  {
+   "from": "m:App|Notes.App.Program.Main()",
+   "to": "m:Lib|Notes.Lib.OrderService.Total(int)",
+   "kind": "call",
+   "count": 1
+  },
+  {
+   "from": "m:Lib.Tests|Notes.Lib.Tests.OnlyTestsCheck.Check()",
+   "to": "m:Lib|Notes.Lib.OnlyTests.Answer()",
+   "kind": "call",
+   "count": 1
+  },
+  {
+   "from": "m:Lib|Notes.Lib.IslandA.Ping()",
+   "to": "m:Lib|Notes.Lib.IslandB.Pong()",
+   "kind": "call",
+   "count": 1
+  },
+  {
+   "from": "m:Lib|Notes.Lib.OrderService.Total(int)",
+   "to": "m:Lib|Notes.Lib.PriceTable.Price",
+   "kind": "use",
+   "count": 1
+  },
+  {
+   "from": "m:Lib|Notes.Lib.PluginLoader.Load()",
+   "to": "m:Lib|Notes.Lib.PluginHelper.Help()",
+   "kind": "call",
+   "count": 1
+  }
+ ],
+ "warnings": [
+  "6 member(s) a body reaches are not members (implicit constructors, enum members); those relations are on the type level only."
+ ]
+}

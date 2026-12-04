@@ -1,0 +1,32 @@
+{
+  "name": "@codecivitas/server",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "MCP server, model store, local HTTP/WebSocket endpoint for the window.",
+  "license": "Apache-2.0",
+  "author": "Gregor Dadera",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "dependencies": {
+    "@codecivitas/core": "workspace:*",
+    "@codecivitas/provider-aicb": "workspace:*",
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "ws": "^8.23.0",
+    "zod": "^4.6.7"
+  },
+  "bin": {
+    "codecivitas-server": "./dist/main.js"
+  },
+  "devDependencies": {
+    "@codecivitas/sample": "workspace:*",
+    "@types/ws": "^8.18.2"
+  }
+}

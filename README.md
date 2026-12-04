@@ -1,9 +1,13 @@
-# CodeCivitas
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/logo/codecivitas-logo-square-on-dark.png">
+    <img src="docs/logo/codecivitas-logo-square-light.png" alt="CodeCivitas" width="320">
+  </picture>
+</p>
 
 **Explore your codebase as a city, together with your AI agent.**
 
-> **Coming soon:** the first preview, **version 0.1**, will be released on **Friday, December 4, 2026**.
-> Watch this repository (or star it) to be notified when it is out.
+> **Version 0.1 is out:** the first preview. See [Get started](#get-started).
 
 English · [Deutsch](README.de.md)
 
@@ -16,9 +20,9 @@ English · [Deutsch](README.de.md)
 Every codebase has a shape, but you rarely get to see it. You open files one by one, jump between tabs and slowly
 build a map in your head. CodeCivitas draws that map for you.
 
-CodeCivitas turns a codebase into a city you can walk through:
+CodeCivitas turns a codebase into a land of cities you can walk through:
 
-- **Projects become towns, namespaces become districts, types become buildings.** Where something stands tells you
+- **Projects become cities, namespaces become districts, types become buildings.** Where something stands tells you
   where it belongs. Big things look big, small things look small.
 - **Lenses answer questions.** Instead of switching layers on and off, you ask a question, such as *"Where is it
   complicated?"*, *"What is no longer used?"* or *"What is affected if I change this?"*, and the city shows the answer.
@@ -36,6 +40,9 @@ CodeCivitas turns a codebase into a city you can walk through:
 An AI agent reads code all the time, and usually you cannot see where. In CodeCivitas it leaves a trail: what it has
 just read lights up, together with the code it is likely to read next. You see at a glance which part of the system
 your agent is working with, and which parts it has not touched.
+
+The timeline in the panel Agent tells the same story in order: what your agent is doing right now, and every call
+before it, with what it read or changed and how long it took. A click on a row flies to the building.
 
 ![An airport outside the city: a small plane labelled with the agent's name stands at the terminal](docs/images/agent-arrives-airport.jpg)
 
@@ -64,14 +71,14 @@ card tells you what the class is, who uses it and what it uses.
 
 **Day and night.** After dark, lit windows show which classes other code refers to.
 
-<sub>Screenshots of a work-in-progress build, showing a generated sample system. The release may look different.</sub>
+<sub>Screenshots showing a generated sample system.</sub>
 
 ## More in the first preview
 
 - **Learn it by doing.** A short guided practice in the sample city shows you the controls one at a time: moving
   around, finding a type, asking a question, reading the code. A first flight over your city gives you the lay of the
   land, with subtitles and an optional voice.
-- **Find your way.** A compass, a minimap and a flat 2D map for large systems. Parks, squares and a few landmarks
+- **Find your way.** A compass, a mini map and a flat 2D map for large systems. Parks, squares and a few landmarks
   give districts a face you can remember. From close by, streets get paving, crossings, lamps, benches and trees.
 - **Read and change code in place.** The source opens next to the city with C# colours. Small edits can be made
   right there, and your own editor (VS Code or Visual Studio) is one click away.
@@ -89,7 +96,8 @@ card tells you what the class is, who uses it and what it uses.
 The first preview is made for developers who **find their way into code they do not know yet**: a new job, a new
 team, an inherited project, an open-source project you want to contribute to.
 
-Later versions will also serve everyday work on familiar code, architects and tech leads who look for weak spots, and
+It helps with everyday work on familiar code too, and architects and tech leads can look for weak spots: the
+architecture, the hotspots and the state of the code each have a lens. Later versions will do more for them, and for
 people who are learning how real software is put together.
 
 ## Where do the facts come from?
@@ -101,7 +109,16 @@ Today there is one such analyzer: **AICB**, which reads **C# / .NET** solutions.
 code. A sample city that needs nothing else comes with it, so you can look around right away.
 
 The city itself does not care which language it shows. **You are welcome to fork CodeCivitas** and connect an
-analyzer for Java, TypeScript, Python or any other language. We would love to see it.
+analyzer for Java, TypeScript, Python or any other language. We would love to see it. The model it reads is an open
+format, and so are tours and scenes: see [Formats and interfaces](docs/formats.md).
+
+## Try it on the example
+
+Besides the sample city, this repository holds a small C# solution to try CodeCivitas on:
+[`examples/ColorMixer.SelectionLab`](examples/ColorMixer.SelectionLab). It is ready to open: AICB is set up for Codex,
+Claude Code and OpenCode, the city is planned (layers, business areas and the buildings of every district), and a
+short tour explains the code. Its [README](examples/ColorMixer.SelectionLab/README.md) says what you need and how to
+open it.
 
 ## Which agents?
 
@@ -110,18 +127,40 @@ CodeCivitas works with AI coding agents, not just one vendor's. Your agent conne
 **OpenCode**; other agents that speak MCP should work too. You do not need an agent to look around: the city, the
 lenses and the code work on their own.
 
-## What will version 0.1 be?
+## What is version 0.1?
 
 A first preview. It is meant to be tried, questioned and improved. Expect rough edges, and expect things to change.
 Your feedback will shape what comes next.
 
-What you will need:
+What you need:
 
 - [Node.js](https://nodejs.org) 24 or later.
 - A current browser. A graphics card helps; without one, CodeCivitas shows a flat map instead of the 3D city.
 - For your own code: a C# / .NET solution and the AICB analyzer. For the sample city: nothing else.
 
-How to install and start it will be described here on release day.
+## Get started
+
+**Look around first.** The sample city needs nothing else:
+
+    npx codecivitas --sample
+
+**Open your own C# / .NET solution.** Install the analyzer AICB once, then start CodeCivitas in the folder of your
+solution:
+
+    dotnet tool install -g aicb-roslyn-mcp
+    npx codecivitas
+
+**Connect your agent.** CodeCivitas speaks the Model Context Protocol (MCP):
+
+| Agent | Set up with |
+|---|---|
+| Claude Code | `claude mcp add codecivitas -- npx -y codecivitas mcp` |
+| Codex | `codex mcp add codecivitas -- npx -y codecivitas mcp` |
+| OpenCode | in `opencode.json`: `"mcp": { "codecivitas": { "type": "local", "command": ["npx", "-y", "codecivitas", "mcp"] } }` |
+
+On Windows, put `cmd /c` in front of `npx`. `npx codecivitas --help` prints the lines for your system. The
+[package page](https://www.npmjs.com/package/codecivitas) explains the options, the agent recipes and how to let
+your agent use AICB too. If something does not work, see [Troubleshooting](docs/troubleshooting.md).
 
 ## Free, and staying free
 
@@ -130,7 +169,8 @@ planned.
 
 ## Feedback, issues and contributions
 
-- **Watch** this repository to hear about the release.
+- **Watch** this repository to hear about new versions.
+- **Something does not work?** See [Troubleshooting](docs/troubleshooting.md) first.
 - **Found a problem or have an idea?** Open an [issue](../../issues/new/choose). The forms ask for what we need to
   help you. Please read [how we handle issues and contributions](CONTRIBUTING.md) first.
 - **Questions and showing what you built** belong in [Discussions](../../discussions).

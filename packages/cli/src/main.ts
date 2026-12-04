@@ -1,0 +1,784 @@
+/**
+ * `codecivitas`: the one command of the package.
+ *
+ *   codecivitas [solution|model|folder]   Standalone (way 2): opens the window and has AICB analyse the solution.
+ *   codecivitas --sample                  The sample city, without AICB.
+ *   codecivitas mcp                       MCP server over stdio for an agent (way 1).
+ *   codecivitas zoning export [solution]  The user's zoning into .codecivitas/zoning.json, for the repository.
+ *
+ * `bin/codecivitas.mjs` checks the Node version first and then loads this module (bundled as `dist/cli.js`).
+ * Standalone, what the user reads goes to stdout and errors to stderr; under MCP stdout belongs to the protocol and
+ * everything else goes to stderr. Local paths are printed only as the user typed them: the model files under the
+ * CodeCivitas home, the solution's absolute path and AICB's log stay out unless `--verbose` asks for them.
+ *
+ * One CodeCivitas per solution (`lock.ts`): a window start and the agent's server claim the lock of what they show; a
+ * second window start on it brings up that window and ends.
+ */
+
+import { existsSync, lstatSync, readFileSync, statSync } from "node:fs";
+import { homedir } from "node:os";
+import { basename, dirname, join, relative, resolve, sep } from "node:path";
+import { fileURLToPath } from "node:url";
+import { styleText } from "node:util";
+import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
+import { modelRefExists, TOUR_FILE_SUFFIX, TOURS_DIR, type Model, type ModelStatus } from "@codecivitas/core";
+import { AicbProvider, DEFAULT_AICB_LAUNCH, findExecutable, SHARED_VARIABLE } from "@codecivitas/provider-aicb";
+import {
+  checkTourFolder,
+  CodeCivitasServer,
+  createMcpServer,
+  DEFAULT_PORT,
+  findRecipe,
+  installCrashNet,
+  launchDetached,
+  MCP_CLOSE_MS,
+  stopOnce,
+  RECIPES,
+  recipeText,
+  modelOfBytes,
+  modelPathIn,
+  solutionDirOf,
+  TOUR_FILE_BYTES,
+  toursDirOf,
+  writeZoningFile,
+  zoningFileOf,
+  zoningFileText,
+  zoningSolutionName,
+  ZONING_FILE_BYTES,
+  ZoningStore,
+  type ServerOptions,
+} from "@codecivitas/server";
+import { tourFileLines, toursCheckAnnotations, toursCheckJson, toursCheckText } from "./tours-check.js";
+import { zoningExportNothingText, zoningExportText } from "./zoning-export.js";
+import { parseArgs, targetKind, type RunOptions } from "./args.js";
+import { findSolutions } from "./find.js";
+import { acquireLock, lockKey, type AskHandler, type HeldLock } from "./lock.js";
+import { installFailed, installSkills, installText, recipeListText, type InstallPlace } from "./recipe-files.js";
+import { ensureSample, sampleModelPath } from "./sample.js";
+import {
+  agentHint,
+  aicbMissingText,
+  aicbStartedText,
+  alreadyShownText,
+  cannotWriteText,
+  emptyCityText,
+  helpText,
+  filtersBesideText,
+  manySolutionsText,
+  noSolutionText,
+  notFoundText,
+  portTakenText,
+  quote,
+  REPOSITORY,
+  silentHolderText,
+  slowAnswerText,
+  stuckStartText,
+  unsupportedText,
+  waitingForStartText,
+  type Invocation,
+  type ShownKind,
+} from "./text.js";
+
+const startedAt = performance.now();
+
+const VERSION = readVersion();
+
+const invocation: Invocation = {
+  platform: process.platform,
+  viaNpx: process.env.npm_command === "exec" || (process.argv[1] ?? "").includes(`${sep}_npx${sep}`),
+};
+
+// --- output -------------------------------------------------------------------------------------
+
+const tty = process.stdout.isTTY === true;
+let progressShown = false;
+
+// A terminal that closed, or a pipe whose reader ended (`codecivitas … | head`): the next line written is an `error`
+// event of the stream, which without a listener ends the process in the middle of its shutdown (the plans and the
+// chronicle not flushed). Nobody reads the lines any more; the work goes on.
+process.stdout.on("error", () => {});
+process.stderr.on("error", () => {});
+
+/**
+ * The last net (`crash.ts`): an error that nothing caught is one sentence on stderr instead of
+ * a stack trace (the details with --verbose; under MCP always, in the host's log), then the process ends after a short
+ * tidy-up. Errors with a message of their own keep it. Never stdout: under MCP it carries the protocol.
+ */
+const net = installCrashNet({
+  write: (text) => {
+    const lines = text.split("\n");
+    if (net.mode.mcp) for (const line of lines) logTo("codecivitas")(line);
+    else {
+      clearProgress();
+      process.stderr.write(lines.map((l, i) => (i === 0 ? paint("red", l, process.stderr) : l)).join("\n") + "\n");
+    }
+  },
+  known: (e) => cannotWriteText(e as NodeJS.ErrnoException),
+  reportTo: `${REPOSITORY}/issues`,
+});
+net.onCrash(() => releaseLocks());
+
+function paint(format: Parameters<typeof styleText>[0], text: string, stream: NodeJS.WriteStream = process.stdout): string {
+  return styleText(format, text, { stream });
+}
+
+function clearProgress(): void {
+  if (progressShown) process.stdout.write("\r\x1b[2K");
+  progressShown = false;
+}
+
+/** A line for the user (stdout). */
+function say(line = ""): void {
+  clearProgress();
+  process.stdout.write(line + "\n");
+}
+
+/** A line that the next one replaces, in a terminal; elsewhere an ordinary line. */
+function progress(line: string): void {
+  if (!tty) return say(line);
+  process.stdout.write("\r\x1b[2K" + line.slice(0, Math.max(20, (process.stdout.columns ?? 80) - 1)));
+  progressShown = true;
+}
+
+function fail(message: string, code = 1): never {
+  // An unexpected error ends the process already (the net): what fails because its tidy-up closed the server says
+  // nothing more. The net drops this throw and ends the process once the tidy-up is done.
+  if (net.ending) throw net.hush;
+  clearProgress();
+  process.stderr.write(message.split("\n").map((l, i) => (i === 0 ? paint("red", l, process.stderr) : l)).join("\n") + "\n");
+  process.exit(code);
+}
+
+const logTo = (prefix: string) => (line: string) => {
+  clearProgress();
+  process.stderr.write(`${paint("dim", `[${prefix}]`, process.stderr)} ${line}\n`);
+};
+
+// --- main ---------------------------------------------------------------------------------------
+
+async function main(): Promise<void> {
+  const command = parseArgs(process.argv.slice(2), {
+    env: process.env,
+    interactive: process.stdin.isTTY === true || process.stdout.isTTY === true,
+  });
+  if (command.kind === "mcp") net.mode = { mcp: true, verbose: false };
+  else if (command.kind === "open" || command.kind === "sample") net.mode = { mcp: false, verbose: command.options.verbose };
+  switch (command.kind) {
+    case "help":
+      return say(helpText(VERSION, invocation));
+    case "version":
+      return say(VERSION);
+    case "error": {
+      // "codecivitas tours" with a folder of that name here: the command word took it.
+      const folder = command.folder !== undefined && isFolder(command.folder) ? `\n  To open the folder named ${command.folder}, write: codecivitas ./${command.folder}` : "";
+      return fail(`${command.message}${folder}\n  codecivitas --help shows what it takes.`, 2);
+    }
+    case "mcp":
+      return runMcp(command.options, command.implicit);
+    case "sample": {
+      const home = homeDir();
+      // Written after the claim: a second start that hands over leaves the folder of the running one alone.
+      const write = () => {
+        if (!existsSync(join(home, "sample"))) progress("Writing the sample city (once) …");
+        ensureSample(home, VERSION);
+      };
+      return runWindow({ kind: "model", file: sampleModelPath(home), shown: "the sample city", sample: true }, command.options, write);
+    }
+    case "open":
+      return runWindow(resolveTarget(command.target), command.options);
+    case "tours-check":
+      return runToursCheck(command.target, command.model, command.format);
+    case "zoning-export":
+      return runZoningExport(command.target);
+    case "recipes-list":
+      say(recipeListText());
+      if (isFolder("recipes")) say("\nTo open the folder named recipes, write: codecivitas ./recipes");
+      return;
+    case "recipes-show": {
+      const recipe = findRecipe(command.name);
+      if (!recipe) fail(`There is no recipe "${command.name}". There are: ${RECIPES.map((r) => r.name).join(", ")}.`, 2);
+      return say(recipeText(recipe, command.target).trimEnd());
+    }
+    case "recipes-install":
+      return runRecipesInstall(command);
+  }
+}
+
+function isFolder(path: string): boolean {
+  try {
+    return statSync(path).isDirectory();
+  } catch {
+    return false;
+  }
+}
+
+// --- recipes ----------------------------------------------------------------------------------------
+
+function runRecipesInstall(command: Extract<ReturnType<typeof parseArgs>, { kind: "recipes-install" }>): void {
+  const base = command.user ? homedir() : resolve(command.folder ?? ".");
+  if (!command.user && !isFolder(base)) fail(command.folder === null ? "This folder cannot be read." : `No such folder: ${command.folder}`, 2);
+  const place: InstallPlace = { base, user: command.user, claudeConfigDir: process.env.CLAUDE_CONFIG_DIR, ...(command.host ? { host: command.host } : {}) };
+  const results = installSkills(place, command.force);
+  say(installText(results, place));
+  process.exitCode = installFailed(results) ? 1 : 0;
+}
+
+// --- zoning export ---------------------------------------------------------------------------------
+
+/**
+ * `codecivitas zoning export [solution|folder]`: writes the user's zoning of a solution, as the window and the agent
+ * left it in the CodeCivitas home, into `.codecivitas/zoning.json` beside the solution (for a solution filter, beside the
+ * solution it filters), without paths. A clone of the repository then opens with the city planned; the server reads
+ * the file while a home has no zoning of that solution. Exit code 1 when there is nothing to export or the file cannot
+ * be written, 2 when the command cannot run (no such folder, no solution).
+ */
+function runZoningExport(typed: string | null): void {
+  const where = locateSolution(typed);
+  if (!where.solution) fail(`No .sln, .slnx or .slnf was found ${typed === null ? "here" : `in ${quote(typed)}`} (or one level down): the zoning belongs to a solution.\n  Name it: codecivitas zoning export path/to/App.sln`, 2);
+  const solution = where.solution;
+  // Only the home: the file of the repository is what is written here, never a source of it.
+  const zoning = zoningFileText(ZoningStore.open(homeDir(), solution).list(), zoningSolutionName(solution));
+  if (zoning.districts + zoning.types === 0) fail(zoningExportNothingText(basename(solution), where.shown, existsSync(zoningFileOf(where.dir))), 1);
+  if (zoning.tooLarge) fail(`The zoning is larger than ${ZONING_FILE_BYTES / 1024 / 1024} MB, more than a clone would read; it is not written.`, 1);
+  let changed: boolean;
+  try {
+    changed = writeZoningFile(where.dir, zoning.text).changed;
+  } catch (e) {
+    const code = (e as NodeJS.ErrnoException).code;
+    fail(code ? `The zoning cannot be written (${code}).` : (e as Error).message, 1);
+  }
+  for (const line of zoningExportText({ shown: where.shown, districts: zoning.districts, types: zoning.types, lost: zoning.lost, pathsLeftOut: zoning.pathsLeftOut, unreadable: zoning.unreadable, changed })) say(line);
+}
+
+// --- tours check ------------------------------------------------------------------------------------
+
+/**
+ * `codecivitas tours check [solution|folder] [--model <file>]`: reads the curated tours of a solution with the reader
+ * of the window and checks them against the last analysis in the home (or the model named). Exit code 1 on any
+ * problem, 2 when the command cannot run (no such folder, the model named cannot be read). `format`: `json` prints one
+ * JSON object (`toursCheckJson`), `github` the lines and then annotations for GitHub Actions.
+ */
+function runToursCheck(typed: string | null, modelTyped: string | undefined, format: "json" | "github" | undefined): void {
+  const where = locateSolution(typed);
+  let model: Model | null = null;
+  let modelInfo: { shown: string; analyzedAt?: string | undefined; types: number; file?: string } | null = null;
+  let noModel: string | undefined;
+  const modelFile = modelTyped !== undefined ? resolve(modelTyped) : where.solution ? modelPathIn(homeDir(), where.solution) : null;
+  if (modelTyped !== undefined && !existsSync(modelFile!)) fail(notFoundText(modelTyped), 2);
+  if (modelFile && existsSync(modelFile)) {
+    try {
+      model = modelOfBytes(readFileSync(modelFile));
+      modelInfo = { shown: modelTyped !== undefined ? quote(modelTyped) : "the last analysis in the CodeCivitas home", analyzedAt: model.source?.analyzedAt, types: Array.isArray(model.types) ? model.types.length : 0, ...(modelTyped !== undefined ? { file: modelTyped } : {}) };
+    } catch (e) {
+      if (modelTyped !== undefined) fail(`${quote(modelTyped)} cannot be read as a model: ${(e as Error).message}`, 2);
+      noModel = `The last analysis of this solution cannot be read (${(e as Error).message}).`;
+      model = null;
+    }
+  } else if (!where.solution) noModel = "No .sln, .slnx or .slnf was found here, so there is no model to check against.";
+  else noModel = "This solution was not analysed yet.";
+  const check = checkTourFolder(where.dir, model ? modelRefExists(model) : null);
+  const input = { shown: where.shown, link: check.link, files: check.files, unlisted: check.unlisted, model: modelInfo, noModel };
+  const out = toursCheckText(input);
+  if (format === "json") {
+    process.stdout.write(`${JSON.stringify(toursCheckJson(input), null, 2)}\n`);
+    process.exitCode = out.failed ? 1 : 0;
+    return;
+  }
+  for (const line of out.lines) {
+    const word = /^(OK|OUTDATED|FORMAT|BROKEN|IGNORED)\b/.exec(line)?.[1];
+    // Annotations go plain: GitHub reads them from the start of the line.
+    say(format === "github" ? line : word === "OK" ? paint("green", line) : word ? paint("red", line) : line);
+  }
+  if (format === "github") {
+    // Paths relative to the working folder of the workflow (the root of the repository), with "/".
+    const folder = relative(process.cwd(), toursDirOf(where.dir)).split(sep).join("/") || TOURS_DIR;
+    const lines = new Map<string, ReturnType<typeof tourFileLines>>();
+    for (const f of check.files) {
+      try {
+        // A tour that cannot play too: its reason gets a line where the file tells. Never through a link.
+        const file = join(toursDirOf(where.dir), `${f.name}${TOUR_FILE_SUFFIX}`);
+        const stat = lstatSync(file);
+        if (stat.isFile() && stat.size <= TOUR_FILE_BYTES) lines.set(f.name, tourFileLines(readFileSync(file, "utf8")));
+      } catch {
+        // Gone meanwhile: the annotation names the file without a line.
+      }
+    }
+    for (const a of toursCheckAnnotations(input, folder, lines)) say(a);
+  }
+  process.exitCode = out.failed ? 1 : 0;
+}
+
+/**
+ * The folder whose `.codecivitas/tours` is checked, and the solution in it (for the model). A .sln/.slnx/.slnf names both; a
+ * folder that holds the tours folder is taken as it is; else the solution found there (or one level down).
+ */
+function locateSolution(typed: string | null): { dir: string; shown: string; solution: string | null } {
+  const folder = typed ?? ".";
+  const full = resolve(folder);
+  if (!existsSync(full)) fail(notFoundText(folder), 2);
+  if (!statSync(full).isDirectory()) {
+    if (targetKind(folder) !== "solution") fail(`${quote(folder)} is no solution: name a .sln, .slnx, .slnf or the folder of the solution.`, 2);
+    // A solution filter keeps its tours where the solution it filters lies.
+    const dir = solutionDirOf(full);
+    return { dir, shown: dir === dirname(full) ? dirname(folder) : dir, solution: full };
+  }
+  const found = findSolutions(full);
+  const prefix = folder === "." ? "" : folder.replace(/[\\/]+$/, "") + "/";
+  const solution = found.kind === "one" ? resolve(full, found.path) : null;
+  if (existsSync(join(full, ".codecivitas"))) {
+    // The tours lie here; the solution counts when it lies here too.
+    const own = solution && resolve(dirname(solution)) === full ? solution : null;
+    return { dir: full, shown: folder, solution: own };
+  }
+  if (solution && found.kind === "one") return { dir: dirname(solution), shown: dirname(prefix + found.path), solution };
+  return { dir: full, shown: folder, solution: null };
+}
+
+interface Target {
+  kind: "solution" | "model";
+  /** The file to open. */
+  file: string;
+  /** How it is named to the user: as typed, or as found. */
+  shown: string;
+  /** The sample city (`--sample`). */
+  sample?: boolean;
+}
+
+/** The file to open from what the user typed (a file, a folder, or nothing: the current folder). */
+function resolveTarget(typed: string | null): Target {
+  let folder = ".";
+  if (typed !== null) {
+    const full = resolve(typed);
+    if (!existsSync(full)) fail(notFoundText(typed));
+    if (!statSync(full).isDirectory()) {
+      const kind = targetKind(typed);
+      if (kind === "solution" || kind === "model") return { kind, file: full, shown: typed };
+      fail(unsupportedText(typed, kind));
+    }
+    folder = typed;
+  }
+  const found = findSolutions(resolve(folder));
+  const prefix = typed === null || folder === "." ? "" : folder.replace(/[\\/]+$/, "") + "/";
+  if (found.kind === "none") {
+    fail(prefix === "" ? noSolutionText(found.models) : `No .sln, .slnx or .slnf in ${typed} (or one level down).\n  codecivitas --help shows what it takes.`);
+  }
+  if (found.kind === "many") fail(manySolutionsText(found.paths.map((p) => prefix + p)));
+  const shown = prefix + found.path;
+  if (found.twin) say(paint("dim", `${quote(prefix + found.twin)} and ${quote(shown)} are the same solution; opening the .slnx.`));
+  if (found.filters) say(paint("dim", filtersBesideText(shown, found.filters.map((p) => prefix + p))));
+  return { kind: "solution", file: resolve(shown), shown };
+}
+
+// --- the window, standalone (way 2) ---------------------------------------------------------------
+
+async function runWindow(target: Target, options: RunOptions, prepare?: () => void): Promise<void> {
+  say(`${paint("bold", "CodeCivitas")} ${VERSION} · ${target.shown}`);
+  // One CodeCivitas per solution: a second start brings up the window that runs, before it starts anything itself.
+  const lock = await claimWindow(target, options);
+  prepare?.();
+
+  const serverOptions = baseOptions(options, options.verbose ? logTo("server") : quietLog);
+  // `/health` names the instance of the lock, so a start finds at once whether the port is this one.
+  if (lock) serverOptions.instance = lock.instance;
+  // The browser opens only once the file opened: a file that is no model ends here, without an empty window.
+  let browserUrl: string | null = null;
+  serverOptions.launchBrowser = (url) => {
+    browserUrl = url;
+  };
+
+  const command = options.aicbCommand ?? DEFAULT_AICB_LAUNCH.command;
+  const aicbMissing = target.kind === "solution" && options.aicb && !findExecutable(command);
+  const aicb = target.kind === "solution" && options.aicb && !aicbMissing;
+  // AICB starts once the port is bound, beside the opening of the file, and its version and tools are checked before
+  // the browser opens (below). The server takes this start for its first export, starts AICB again after a crash, and
+  // ends it on close.
+  // `--aicb-shared`: AICB's shared mode by its variable; the user's own AICB_SHARED is inherited.
+  const shared: Record<string, string> = options.aicbShared ? { [SHARED_VARIABLE]: "1" } : {};
+  const startAicb = (env: Record<string, string>) =>
+    AicbProvider.start({ ...DEFAULT_AICB_LAUNCH, command, env: { ...DEFAULT_AICB_LAUNCH.env, ...shared, ...env } }, { log: options.verbose ? logTo("aicb") : () => {} }).then((p) => {
+      say(paint("dim", aicbStartedText(p.version, p.processInfo)));
+      return p;
+    });
+  let aicbStart: Promise<AicbProvider> | null = null;
+  let aicbTaken = false;
+  if (aicb) {
+    serverOptions.modelProvider = (context) => {
+      if (aicbTaken || !aicbStart) return startAicb(context?.env ?? {});
+      aicbTaken = true;
+      return aicbStart;
+    };
+  }
+  /** Ends the AICB started here when the server never took it (the file did not open). */
+  const dropAicb = async () => {
+    if (aicbStart && !aicbTaken) await (await aicbStart.catch(() => null))?.close().catch(() => {});
+  };
+
+  // Why no AICB analyses here, for the window's start check: not found, or left out on purpose.
+  if (target.kind === "solution" && !aicb) serverOptions.aicbAbsent = aicbMissing ? "missing" : "off";
+  const app = new CodeCivitasServer(serverOptions);
+  if (aicbMissing) {
+    // Without AICB an earlier analysis can still be shown; it only does not follow the sources.
+    if (!existsSync(app.modelPathFor(target.file))) fail(aicbMissingText(command, options.aicbCommand === undefined));
+    say(paint("yellow", "AICB was not found: showing the last analysis of this solution; it will not be updated."));
+  }
+
+  installShutdown(app);
+  net.onCrash(() => Promise.all([app.close(), dropAicb()]));
+  let result;
+  try {
+    // The port first, so that the lock names it while the file opens; a port that is taken starts no AICB.
+    await app.endpoint.start();
+    lock?.update({ port: portOf(app.url) });
+    if (aicb) {
+      // With the footprint folder of this solution, as the server would start it.
+      aicbStart = startAicb(app.trailEnvFor(target.file));
+      aicbStart.catch(() => {}); // said below, or by the server's export
+    }
+    result = await app.open(target.file);
+  } catch (e) {
+    await Promise.all([app.close().catch(() => {}), dropAicb()]);
+    const err = e as Error & { code?: string; syscall?: string; path?: string };
+    if (err.code === "EADDRINUSE") fail(portTakenText(options.port ?? DEFAULT_PORT));
+    // EACCES is the port only when listening refused it; a file CodeCivitas may not write says the same code.
+    if (err.code === "EACCES" && err.syscall === "listen") fail(`Not allowed to use port ${options.port ?? DEFAULT_PORT}. Choose another with --port <n> (above 1024).`);
+    fail(cannotWriteText(err) ?? err.message);
+  }
+  if (result.status.state === "error") {
+    await Promise.all([app.close().catch(() => {}), dropAicb()]);
+    fail(`${target.shown} cannot be opened: ${result.status.message ?? "unknown error"}`);
+  }
+  cityOnScreen = result.status.state === "ready";
+  if (aicbStart && !cityOnScreen) {
+    // Nothing to show until AICB analysed: an AICB that cannot (too old, no export tool) ends the command here, before
+    // a browser opens on a window that would close again. With a city on screen it stays, and the failure is said.
+    progress(paint("dim", "Starting AICB …"));
+    try {
+      await aicbStart;
+    } catch (e) {
+      await app.close().catch(() => {});
+      fail((e as Error).message);
+    }
+  }
+  clearProgress();
+  if (browserUrl) openInBrowser(browserUrl);
+  say(`Window: ${result.url}${browserUrl ? paint("dim", "  (opened in your browser)") : ""}`);
+  if (target.kind === "solution" && !aicb && !options.aicb) {
+    if (result.status.state === "waiting") say("Waiting for the model file: an agent writes it with export_model; the window shows it when it appears.");
+    else say(paint("dim", "Without AICB: the window shows the last analysis and loads the model file again when an agent writes it."));
+    if (options.verbose && result.nextStep) logTo("server")(`next step: ${result.nextStep}`);
+  }
+  lock?.serve(portOf(app.url), windowAsks(app, (line) => say(paint("dim", line)), "the one printed here"));
+  followStatus(app, target);
+}
+
+/**
+ * Claims the lock of the target (`lock.ts`), or brings up the window of the CodeCivitas that holds it and ends this
+ * start. Null: runs without a lock (the home cannot be written, or --new-window beside a running one).
+ */
+async function claimWindow(target: Target, options: RunOptions): Promise<HeldLock | null> {
+  const kind: ShownKind = target.sample ? "sample" : target.kind;
+  const again = target.sample ? "codecivitas --sample --new-window" : `codecivitas ${quote(target.shown)} --new-window`;
+  const startWaitMs = 60_000;
+  const acquired = await acquireLock({
+    dir: join(homeDir(), "running"),
+    key: lockKey(target.file),
+    role: "window",
+    version: VERSION,
+    handOff: !options.newWindow,
+    browser: options.browser,
+    startWaitMs,
+    onWait: () => progress(paint("dim", waitingForStartText(kind))),
+    onSlowAnswer: (holder) => progress(paint("dim", slowAnswerText(kind, holder.pid))),
+  });
+  clearProgress();
+  switch (acquired.kind) {
+    case "shown": {
+      const { holder, answer } = acquired;
+      say(alreadyShownText(kind, { role: holder.role, port: answer.port, pid: holder.pid }, answer, again));
+      process.exit(0);
+    }
+    case "stuck":
+      return fail(stuckStartText(kind, acquired.holder.pid, Math.round(startWaitMs / 1000), again));
+    case "busy":
+      // It answers on its port as itself, only not the ask: slow, so it is not replaced.
+      return fail(
+        [
+          `The CodeCivitas that shows this ${kind} (process ${acquired.holder.pid}, port ${acquired.holder.port}) runs but did not hand its window over.`,
+          `  Use its window (http://localhost:${acquired.holder.port}), wait a moment and start again, or start a window of its own:`,
+          `  ${again}`,
+        ].join("\n"),
+      );
+    case "held": {
+      const lock = acquired.lock;
+      heldLocks.add(lock);
+      const replaced = acquired.replaced;
+      // A holder that runs and does not answer may come back (a machine that wakes): two would then run, so it is said.
+      // One that no longer runs is simply gone.
+      if (replaced && replaced.why !== "gone") say(paint("yellow", silentHolderText(kind, replaced.holder.pid)));
+      if (replaced && options.verbose) {
+        const why = replaced.why === "gone" ? "which no longer runs" : replaced.why === "unreachable" ? "whose port does not answer as CodeCivitas" : "which did not answer the ask";
+        logTo("codecivitas")(`took over the lock of process ${replaced.holder.pid}, ${why}`);
+      }
+      return lock;
+    }
+    case "unlocked":
+      if (acquired.holder) say(paint("dim", `Another CodeCivitas (process ${acquired.holder.pid}) shows this file too; this window runs beside it.`));
+      else if (options.verbose) logTo("codecivitas")(`no lock (${acquired.error ?? acquired.why}): a second start on this file will not find this one`);
+      return null;
+  }
+}
+
+/** What a running window does when a second start asks for it: opens it in the browser, or hands out an address. */
+function windowAsks(app: CodeCivitasServer, note: (line: string) => void, addressAt: string): AskHandler {
+  return (ask, mayGiveAddress) => {
+    if (!ask.browser) {
+      if (!mayGiveAddress) {
+        note(`Another start asked for the address of this window: it is ${addressAt}.`);
+        return { opened: false };
+      }
+      note("Another start asked for this window: it got a one-time address.");
+      // A one-time code, as for the first browser: the token stays in this process.
+      return { opened: false, launchUrl: app.endpoint.launchUrl() };
+    }
+    // Starts at the same moment (one waited for this one) would each open a tab: one is enough.
+    if (Date.now() - lastBrowserAt < BROWSER_AGAIN_MS) {
+      note("Another start asked for this window: it opened in your browser a moment ago.");
+      return { opened: true };
+    }
+    openInBrowser(app.endpoint.launchUrl(), note);
+    note("Another start asked for this window: opened it in your browser again.");
+    return { opened: true };
+  };
+}
+
+/** Locks this process holds; released first on the way out, so that a start right after finds none. */
+const heldLocks = new Set<HeldLock>();
+process.on("exit", () => releaseLocks());
+
+function releaseLocks(): void {
+  for (const lock of heldLocks) lock.release();
+  heldLocks.clear();
+}
+
+/** When this process last opened a browser on its window, and how soon an ask does not open another. */
+let lastBrowserAt = -Infinity;
+const BROWSER_AGAIN_MS = 5_000;
+
+function portOf(url: string): number {
+  return Number(new URL(url).port);
+}
+
+/**
+ * The server's log without --verbose: only what the status does not show. A new analysis that fails while an earlier
+ * city is on screen leaves the status as it is (the city stays), so it is said here.
+ */
+let cityShown = false;
+/** A city was on screen when the window opened (an earlier analysis); a failing AICB is then said, not fatal. */
+let cityOnScreen = false;
+
+function quietLog(line: string): void {
+  const failed = /^export failed: (.*)$/s.exec(line);
+  if (failed && (cityShown || cityOnScreen)) say(paint("yellow", `The new analysis failed; the window keeps the last one. ${failed[1]}`));
+}
+
+/** Prints the state of the model as it changes: the analysis, the city, an error. */
+function followStatus(app: CodeCivitasServer, target: Target): void {
+  let last = "";
+  let emptySaid = false;
+  let lastPrinted = 0;
+  const timer = setInterval(() => {
+    const status: ModelStatus = app.hub.status;
+    const key = `${status.state}|${status.revision ?? ""}|${status.message ?? ""}|${status.progress ?? ""}`;
+    if (key === last) return;
+    last = key;
+    if (status.state === "waiting" || status.state === "loading") {
+      if (!tty && Date.now() - lastPrinted < 2000) return;
+      lastPrinted = Date.now();
+      const share = status.progress !== undefined ? ` · ${Math.round(status.progress * 100)} %` : "";
+      const what = status.state === "loading" ? "loading the model" : (status.message ?? "waiting");
+      if (target.kind === "solution" || status.state === "loading") progress(paint("dim", `Analysis: ${what}${share}`));
+    } else if (status.state === "ready") {
+      const counts = status.counts ? `${status.counts.projects} projects, ${status.counts.types} types` : "the city";
+      // An empty city is said once, and again only after it had buildings in between.
+      const empty = status.counts && !target.sample ? emptyCityText(target.kind, status.counts, status.warnings) : null;
+      const sayEmpty = empty !== null && !emptySaid;
+      emptySaid = empty !== null;
+      if (!cityShown) {
+        cityShown = true;
+        say(`${paint("green", "City ready:")} ${counts} ${paint("dim", `(${seconds(performance.now() - startedAt)} after start)`)}`);
+        if (sayEmpty) say(paint("yellow", empty));
+        say(paint("dim", agentHint()));
+        say(paint("dim", "Press Ctrl+C to stop."));
+      } else {
+        say(`${paint("green", "City updated:")} ${counts}`);
+        if (sayEmpty) say(paint("yellow", empty));
+      }
+    } else if (status.state === "error") {
+      const message = status.message ?? "unknown error";
+      if (!cityShown) {
+        // Nothing to show and nothing that would change it by itself: say so and end.
+        clearInterval(timer);
+        const what = target.kind === "solution" ? "The analysis failed" : `${target.shown} cannot be opened`;
+        releaseLocks();
+        void app.close().finally(() => fail(`${what}: ${message}`));
+        return;
+      }
+      say(paint("red", `Error: ${message}`));
+      if (target.kind === "model") say(paint("dim", "Fix the file; the window loads it again when it changes."));
+    }
+  }, 150);
+  timer.unref();
+}
+
+// --- MCP (way 1) ----------------------------------------------------------------------------------
+
+async function runMcp(options: RunOptions, implicit: boolean): Promise<void> {
+  const log = logTo("codecivitas");
+  const app = new CodeCivitasServer(baseOptions(options, log));
+  lockAgentOpens(app, log);
+  net.onCrash(() => app.close());
+  const server = createMcpServer(app);
+  await server.connect(new StdioServerTransport());
+  log(`MCP server ${VERSION} ready on stdio${implicit ? " (no terminal, so serving MCP; \"codecivitas mcp\" says so explicitly)" : ""}`);
+  // The host closes stdin, sends a signal, or both: one close, and the end after at most MCP_CLOSE_MS.
+  const stop = stopOnce({
+    close: () => app.close(),
+    exit: (code) => process.exit(code),
+    graceMs: MCP_CLOSE_MS,
+    late: (ms) => log(`the server did not close within ${ms / 1000} s; ending now`),
+  });
+  const shutdown = () => {
+    // The net ends the process already (an unexpected error): its exit code 1 stands, a stop meanwhile adds nothing.
+    if (net.ending) return;
+    // The lock first: a start right after this one starts anew instead of asking a server that is closing.
+    releaseLocks();
+    stop();
+  };
+  process.stdin.on("close", shutdown);
+  for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) process.on(signal, shutdown);
+}
+
+/**
+ * The agent's server holds the lock of what the agent opened (`lock.ts`, role `agent`), so that a window started from
+ * the terminal on the same solution brings up the agent's window instead of a second server and a second AICB. It never
+ * gives its own way: the agent steers this window and no other. When a window from the terminal holds the lock already,
+ * both run, and the log says so.
+ */
+function lockAgentOpens(app: CodeCivitasServer, log: (line: string) => void): void {
+  let held: HeldLock | null = null;
+  const drop = () => {
+    if (!held) return;
+    held.release();
+    heldLocks.delete(held);
+    held = null;
+  };
+  /** Claims the lock of `key` (no hand-off: no network, a few file operations), unless this server holds it still. */
+  const claim = async (key: string, port: number) => {
+    if (held?.key === key && held.ours) return;
+    drop();
+    const acquired = await acquireLock({ dir: join(homeDir(), "running"), key, role: "agent", version: VERSION, handOff: false, browser: false, port, state: "ready", instance: app.instance });
+    if (acquired.kind === "held") {
+      held = acquired.lock;
+      heldLocks.add(held);
+      held.serve(port, windowAsks(app, log, "the one codecivitas_open returned"));
+    } else if (acquired.kind === "unlocked" && acquired.holder) {
+      log(`another CodeCivitas (process ${acquired.holder.pid}) shows this file too; both keep plans, notes and the chronicle in the same home`);
+    }
+  };
+  // One open at a time through the lock, in the order the agent sent them.
+  let turn: Promise<unknown> = Promise.resolve();
+  const open = app.open.bind(app);
+  app.open = (path: string) => {
+    const run = turn.then(async () => {
+      const key = lockKey(path);
+      // What was shown before is no longer: a start on it from the terminal starts its own window.
+      if (held && held.key !== key) drop();
+      // The port before the file loads (seconds for a large model), so that a start meanwhile finds this window.
+      await app.endpoint.start();
+      await claim(key, portOf(app.url)).catch(() => {});
+      try {
+        return await open(path);
+      } catch (e) {
+        if (held?.key === key) drop();
+        throw e;
+      }
+    });
+    turn = run.catch(() => {});
+    return run;
+  };
+}
+
+// --- shared -----------------------------------------------------------------------------------------
+
+function baseOptions(options: RunOptions, log: (line: string) => void): ServerOptions {
+  const viewDir = options.viewDir ?? builtWindow();
+  const serverOptions: ServerOptions = { log, viewDir, openBrowser: options.browser };
+  if (options.port !== undefined) serverOptions.port = options.port;
+  else serverOptions.preferredPort = DEFAULT_PORT;
+  if (process.env.CODECIVITAS_HOME) serverOptions.home = process.env.CODECIVITAS_HOME;
+  return serverOptions;
+}
+
+function homeDir(): string {
+  return process.env.CODECIVITAS_HOME || join(homedir(), ".codecivitas");
+}
+
+/** The built window: beside the bundle in the package, or the view package's build in the repository. */
+function builtWindow(): string | null {
+  for (const at of ["./window/", "../../view/dist/window/"]) {
+    const dir = fileURLToPath(new URL(at, import.meta.url));
+    if (existsSync(join(dir, "index.html"))) return dir;
+  }
+  return null;
+}
+
+/**
+ * Ctrl+C (and a closed terminal) ends the server and the AICB process it started. A second Ctrl+C, or a close that
+ * hangs, ends at once.
+ */
+function installShutdown(app: CodeCivitasServer): void {
+  let stopping = false;
+  const stop = () => {
+    // The net ends the process already (an unexpected error): its exit code 1 stands.
+    if (net.ending) return;
+    if (stopping) process.exit(130);
+    stopping = true;
+    // The lock first: a start right after this one starts anew instead of asking a window that is closing.
+    releaseLocks();
+    say(paint("dim", "Stopping …"));
+    setTimeout(() => process.exit(0), 5000).unref();
+    void app.close().finally(() => process.exit(0));
+  };
+  for (const signal of ["SIGINT", "SIGTERM", "SIGHUP", ...(process.platform === "win32" ? (["SIGBREAK"] as const) : [])] as const) {
+    process.on(signal, stop);
+  }
+}
+
+/**
+ * Opens the window in the default browser, as the server would. The URL is ours (localhost, port, a one-time code that
+ * the page exchanges for the token), so the command line of the browser holds nothing another process could reuse.
+ */
+function openInBrowser(url: string, note: (line: string) => void = (line) => say(paint("dim", line))): void {
+  const [cmd, args] =
+    process.platform === "win32" ? ["rundll32", ["url.dll,FileProtocolHandler", url]] : process.platform === "darwin" ? ["open", [url]] : ["xdg-open", [url]];
+  lastBrowserAt = Date.now();
+  // Not fatal: the address is printed. Said, because the line before claims the browser opened.
+  // `note`: under MCP the log, never stdout (it carries the protocol).
+  launchDetached(cmd, args, () => note("No browser could be started here: open the address above yourself."));
+}
+
+function seconds(ms: number): string {
+  return `${(ms / 1000).toFixed(1)} s`;
+}
+
+function readVersion(): string {
+  try {
+    const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as { version?: string };
+    return pkg.version ?? "0.0.0";
+  } catch {
+    return "0.0.0";
+  }
+}
+
+// What main itself did not catch goes to the same net: a message of its own when it has one, else the one sentence.
+main().catch((e) => net.crash(e));

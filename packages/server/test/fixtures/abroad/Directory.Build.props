@@ -1,0 +1,16 @@
+<Project>
+  <!-- Shared settings for every project of the fixture. -->
+  <PropertyGroup>
+    <PollyVersion>8.4.0</PollyVersion>
+    <LangVersion>latest</LangVersion>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)' == 'Release'">
+    <PollyVersion>0.0.0-never</PollyVersion>
+  </PropertyGroup>
+  <Import Project="build\common.props" />
+  <Import Project="..\outside.props" />
+  <Import Project="$(MSBuildExtensionsPath)\Some\Sdk.props" />
+  <ItemGroup>
+    <PackageReference Include="Microsoft.SourceLink.GitHub" PrivateAssets="all" />
+  </ItemGroup>
+</Project>

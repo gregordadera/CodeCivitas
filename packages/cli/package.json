@@ -1,0 +1,26 @@
+{
+  "name": "codecivitas",
+  "version": "0.1.0",
+  "description": "Your .NET solution as a 3D city, explored together with your AI assistant.",
+  "keywords": ["dotnet", "csharp", "visualization", "code-city", "mcp", "architecture"],
+  "license": "Apache-2.0",
+  "author": "Gregor Dadera",
+  "homepage": "https://github.com/gregordadera/CodeCivitas#readme",
+  "repository": { "type": "git", "url": "git+https://github.com/gregordadera/CodeCivitas.git", "directory": "packages/cli" },
+  "bugs": { "url": "https://github.com/gregordadera/CodeCivitas/issues" },
+  "type": "module",
+  "bin": { "codecivitas": "bin/codecivitas.mjs" },
+  "files": ["bin", "dist", "NOTICE"],
+  "engines": { "node": ">=24" },
+  "scripts": {
+    "bundle": "node scripts/bundle.mjs"
+  },
+  "devDependencies": {
+    "@codecivitas/core": "workspace:*",
+    "@codecivitas/provider-aicb": "workspace:*",
+    "@codecivitas/sample": "workspace:*",
+    "@codecivitas/server": "workspace:*",
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "rolldown": "1.2.19"
+  }
+}

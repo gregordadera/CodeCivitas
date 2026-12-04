@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+<title>CodeCivitas</title>
+<defs>
+  <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0" stop-color="#1d2a47"/><stop offset="1" stop-color="#111a2e"/>
+  </linearGradient>
+  <filter id="glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="6"/></filter>
+</defs>
+<rect width="512" height="512" rx="112" fill="url(#bg)"/>
+<g transform="translate(256 256) scale(1.12) translate(-256 -256)"><polygon points="82.8,344 256,444 256,456 82.8,356" fill="#243250"/><polygon points="429.2,344 256,444 256,456 429.2,356" fill="#1a2540"/><polygon points="256,244 429.2,344 256,444 82.8,344" fill="#2e4068"/><polygon points="204,294 256,324 256,140 204,110" fill="#5a72c0"/><polygon points="308,294 256,324 256,140 308,110" fill="#3c5197"/><polygon points="256,80 308,110 256,140 204,110" fill="#8fa6e6"/><polygon points="283.7,340 332.2,368 332.2,244 283.7,216" fill="#c04fc8"/><polygon points="380.7,340 332.2,368 332.2,244 380.7,216" fill="#8f3196"/><polygon points="332.2,188 380.7,216 332.2,244 283.7,216" fill="#ef8cf2"/><polygon points="131.3,340 179.8,368 179.8,280 131.3,252" fill="#36b07f"/><polygon points="228.3,340 179.8,368 179.8,280 228.3,252" fill="#227f5b"/><polygon points="179.8,224 228.3,252 179.8,280 131.3,252" fill="#86e3b8"/><polygon points="214.4,386 256,410 256,366 214.4,342" fill="#93a1b8"/><polygon points="297.6,386 256,410 256,366 297.6,342" fill="#6c7a91"/><polygon points="256,318 297.6,342 256,366 214.4,342" fill="#c9d3e3"/><path d="M179.8,252 Q256,41 332.2,216" fill="none" stroke="#ff8a1f" stroke-width="22" stroke-linecap="round" opacity="0.35" filter="url(#glow)"/><path d="M179.8,252 Q256,41 332.2,216" fill="none" stroke="#ff8a1f" stroke-width="11" stroke-linecap="round"/><path d="M179.8,252 Q256,41 332.2,216" fill="none" stroke="#ffd2a3" stroke-width="3.5" stroke-linecap="round" opacity="0.9"/><circle cx="179.8" cy="252" r="15" fill="#ff8a1f" opacity="0.35" filter="url(#glow)"/><circle cx="179.8" cy="252" r="10" fill="#ff8a1f"/><circle cx="179.8" cy="252" r="4" fill="#fff1dc"/><circle cx="332.2" cy="216" r="15" fill="#ff8a1f" opacity="0.35" filter="url(#glow)"/><circle cx="332.2" cy="216" r="10" fill="#ff8a1f"/><circle cx="332.2" cy="216" r="4" fill="#fff1dc"/></g>
+</svg>

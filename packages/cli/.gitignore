@@ -1,0 +1,5 @@
+# tsc output; the bundle in dist/ is what the package ships
+build/
+# copied from the repository root by scripts/bundle.mjs
+LICENSE
+*.tgz

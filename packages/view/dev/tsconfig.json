@@ -1,0 +1,18 @@
+{
+  "extends": "../../../tsconfig.base.json",
+  "compilerOptions": {
+    "composite": false,
+    "declaration": false,
+    "declarationMap": false,
+    "noEmit": true,
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "types": [],
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "paths": {
+      "@codecivitas/core": ["../../core/src/index.ts"],
+      "@codecivitas/sample": ["../../sample/src/index.ts"]
+    }
+  },
+  "include": ["main.ts", "../demo/main.ts", "../window/main.ts", "../window/practice.ts"]
+}

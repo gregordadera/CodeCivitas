@@ -1,0 +1,261 @@
+{
+  "schema": "codecivitas.zoning/0.1",
+  "solutionName": "ColorMixer.SelectionLab",
+  "entries": [
+    {
+      "target": "~n:p:ColorMixer.SelectionLab.Application|ColorMixer.SelectionLab.Application.Services",
+      "name": "Services",
+      "kind": "district",
+      "agent": {
+        "ring": "middle",
+        "reason": "Services the use cases call: mixing, validating and formatting a color.",
+        "agent": "Claude",
+        "at": "2026-12-03T16:46:33.828Z"
+      }
+    },
+    {
+      "target": "~n:p:ColorMixer.SelectionLab.Application|ColorMixer.SelectionLab.Application.UseCases",
+      "name": "UseCases",
+      "kind": "district",
+      "agent": {
+        "ring": "core",
+        "reason": "The use cases are what the application does: mix a color, load and save a preset.",
+        "agent": "Claude",
+        "at": "2026-12-03T16:46:33.827Z"
+      }
+    },
+    {
+      "target": "~n:p:ColorMixer.SelectionLab.ConsoleApp|",
+      "name": "(global)",
+      "kind": "district",
+      "agent": {
+        "ring": "edge",
+        "reason": "Only the entry point: Program starts the demo runner.",
+        "agent": "Claude",
+        "at": "2026-12-03T16:46:33.828Z"
+      }
+    },
+    {
+      "target": "~n:p:ColorMixer.SelectionLab.ConsoleApp|ColorMixer.SelectionLab.ConsoleApp",
+      "name": "ColorMixer.SelectionLab.ConsoleApp",
+      "kind": "district",
+      "agent": {
+        "ring": "core",
+        "reason": "The demo itself: wires every service by hand and runs the four scenarios.",
+        "agent": "Claude",
+        "at": "2026-12-03T16:46:33.828Z"
+      }
+    },
+    {
+      "target": "~n:p:ColorMixer.SelectionLab.Core|ColorMixer.SelectionLab.Core.Helpers",
+      "name": "Helpers",
+      "kind": "district",
+      "agent": {
+        "ring": "edge",
+        "reason": "Small tools: clamping channels to 0..255 and building colors from a request.",
+        "agent": "Claude",
+        "at": "2026-12-03T16:46:33.828Z"
+      }
+    },
+    {
+      "target": "~n:p:ColorMixer.SelectionLab.Core|ColorMixer.SelectionLab.Core.Models",
+      "name": "Models",
+      "kind": "district",
+      "agent": {
+        "ring": "core",
+        "reason": "RgbColor, the value all of the color math works on.",
+        "agent": "Claude",
+        "at": "2026-12-03T16:46:33.828Z"
+      }
+    },
+    {
+      "target": "~n:p:ColorMixer.SelectionLab.Core|ColorMixer.SelectionLab.Core.Services",
+      "name": "Services",
+      "kind": "district",
+      "agent": {
+        "ring": "middle",
+        "reason": "The color math: blending two colors and judging how bright the result is.",
+        "agent": "Claude",
+        "at": "2026-12-03T16:46:33.828Z"
+      }
+    },
+    {
+      "target": "t:ColorMixer.SelectionLab.Application|ColorMixer.SelectionLab.Application.Services.ColorMixerService",
+      "name": "ColorMixer.SelectionLab.Application.Services.ColorMixerService",
+      "kind": "class",
+      "agent": {
+        "keep": true,
+        "reason": "Does the mixing: builds both colors, blends them and asks for the brightness.",
+        "agent": "Claude",
+        "at": "2026-12-03T16:47:11.441Z"
+      }
+    },
+    {
+      "target": "t:ColorMixer.SelectionLab.Application|ColorMixer.SelectionLab.Application.Services.ColorResultFormatter",
+      "name": "ColorMixer.SelectionLab.Application.Services.ColorResultFormatter",
+      "kind": "class",
+      "agent": {
+        "keep": true,
+        "reason": "Plain logic: turns a mix result into the line the console prints.",
+        "agent": "Claude",
+        "at": "2026-12-03T16:47:11.441Z"
+      }
+    },
+    {
+      "target": "t:ColorMixer.SelectionLab.Application|ColorMixer.SelectionLab.Application.Services.ColorValidationService",
+      "name": "ColorMixer.SelectionLab.Application.Services.ColorValidationService",
+      "kind": "class",
+      "agent": {
+        "keep": true,
+        "reason": "Plain logic: checks the channels and the preset name of a request.",
+        "agent": "Claude",
+        "at": "2026-12-03T16:47:11.442Z"
+      }
+    },
+    {
+      "target": "t:ColorMixer.SelectionLab.Application|ColorMixer.SelectionLab.Application.UseCases.LoadPresetUseCase",
+      "name": "ColorMixer.SelectionLab.Application.UseCases.LoadPresetUseCase",
+      "kind": "class",
+      "agent": {
+        "form": "hall",
+        "reason": "Takes a request for a preset by name and turns it into a mix request.",
+        "agent": "Claude",
+        "at": "2026-12-03T16:47:11.442Z"
+      }
+    },
+    {
+      "target": "t:ColorMixer.SelectionLab.Application|ColorMixer.SelectionLab.Application.UseCases.MixColorUseCase",
+      "name": "ColorMixer.SelectionLab.Application.UseCases.MixColorUseCase",
+      "kind": "class",
+      "agent": {
+        "form": "hall",
+        "place": "square",
+        "reason": "Takes a mix request and runs it: validate, mix, record, format. The main use case.",
+        "agent": "Claude",
+        "at": "2026-12-03T16:47:11.442Z"
+      }
+    },
+    {
+      "target": "t:ColorMixer.SelectionLab.Application|ColorMixer.SelectionLab.Application.UseCases.SavePresetUseCase",
+      "name": "ColorMixer.SelectionLab.Application.UseCases.SavePresetUseCase",
+      "kind": "class",
+      "agent": {
+        "form": "hall",
+        "reason": "Takes a preset and hands it to the repository.",
+        "agent": "Claude",
+        "at": "2026-12-03T16:47:11.442Z"
+      }
+    },
+    {
+      "target": "t:ColorMixer.SelectionLab.Contracts|ColorMixer.SelectionLab.Contracts.ColorMixRequest",
+      "name": "ColorMixer.SelectionLab.Contracts.ColorMixRequest",
+      "kind": "class",
+      "agent": {
+        "keep": true,
+        "reason": "Holds the two colors and the mode of a request.",
+        "agent": "Claude",
+        "at": "2026-12-03T16:47:11.442Z"
+      }
+    },
+    {
+      "target": "t:ColorMixer.SelectionLab.Contracts|ColorMixer.SelectionLab.Contracts.ColorMixResult",
+      "name": "ColorMixer.SelectionLab.Contracts.ColorMixResult",
+      "kind": "class",
+      "agent": {
+        "keep": true,
+        "reason": "Holds the mixed color, its hex code and summary.",
+        "agent": "Claude",
+        "at": "2026-12-03T16:47:11.442Z"
+      }
+    },
+    {
+      "target": "t:ColorMixer.SelectionLab.Contracts|ColorMixer.SelectionLab.Contracts.ColorPreset",
+      "name": "ColorMixer.SelectionLab.Contracts.ColorPreset",
+      "kind": "class",
+      "agent": {
+        "keep": true,
+        "reason": "Holds a named pair of colors and a mode.",
+        "agent": "Claude",
+        "at": "2026-12-03T16:47:11.442Z"
+      }
+    },
+    {
+      "target": "t:ColorMixer.SelectionLab.Contracts|ColorMixer.SelectionLab.Contracts.ValidationIssue",
+      "name": "ColorMixer.SelectionLab.Contracts.ValidationIssue",
+      "kind": "class",
+      "agent": {
+        "keep": true,
+        "reason": "Holds one problem the validation found.",
+        "agent": "Claude",
+        "at": "2026-12-03T16:47:11.442Z"
+      }
+    },
+    {
+      "target": "t:ColorMixer.SelectionLab.Core|ColorMixer.SelectionLab.Core.Helpers.ColorNormalizationHelper",
+      "name": "ColorMixer.SelectionLab.Core.Helpers.ColorNormalizationHelper",
+      "kind": "class",
+      "agent": {
+        "keep": true,
+        "reason": "A small tool: clamps each channel to 0..255.",
+        "agent": "Claude",
+        "at": "2026-12-03T16:47:11.442Z"
+      }
+    },
+    {
+      "target": "t:ColorMixer.SelectionLab.Core|ColorMixer.SelectionLab.Core.Helpers.ColorRecipeBuilder",
+      "name": "ColorMixer.SelectionLab.Core.Helpers.ColorRecipeBuilder",
+      "kind": "class",
+      "agent": {
+        "keep": true,
+        "reason": "Builds the colors of a request or a preset.",
+        "agent": "Claude",
+        "at": "2026-12-03T16:47:11.442Z"
+      }
+    },
+    {
+      "target": "t:ColorMixer.SelectionLab.Core|ColorMixer.SelectionLab.Core.Models.RgbColor",
+      "name": "ColorMixer.SelectionLab.Core.Models.RgbColor",
+      "kind": "class",
+      "agent": {
+        "form": "house",
+        "reason": "A value: red, green and blue, nothing else.",
+        "agent": "Claude",
+        "at": "2026-12-03T16:47:11.442Z"
+      }
+    },
+    {
+      "target": "t:ColorMixer.SelectionLab.Core|ColorMixer.SelectionLab.Core.Services.ColorBlendCalculator",
+      "name": "ColorMixer.SelectionLab.Core.Services.ColorBlendCalculator",
+      "kind": "class",
+      "agent": {
+        "place": "square",
+        "keep": true,
+        "reason": "The heart of the color math: average, additive and multiply blending.",
+        "agent": "Claude",
+        "at": "2026-12-03T16:47:11.442Z"
+      }
+    },
+    {
+      "target": "t:ColorMixer.SelectionLab.Core|ColorMixer.SelectionLab.Core.Services.ColorContrastAnalyzer",
+      "name": "ColorMixer.SelectionLab.Core.Services.ColorContrastAnalyzer",
+      "kind": "class",
+      "agent": {
+        "keep": true,
+        "reason": "Plain logic: says whether a color is dark or light.",
+        "agent": "Claude",
+        "at": "2026-12-03T16:47:11.442Z"
+      }
+    },
+    {
+      "target": "t:ColorMixer.SelectionLab.Infrastructure|ColorMixer.SelectionLab.Infrastructure.MemoryColorHistoryService",
+      "name": "ColorMixer.SelectionLab.Infrastructure.MemoryColorHistoryService",
+      "kind": "class",
+      "agent": {
+        "form": "warehouse",
+        "reason": "Stores every mix result in memory; the history scenario reads it back.",
+        "agent": "Claude",
+        "at": "2026-12-03T16:47:11.442Z"
+      }
+    }
+  ]
+}

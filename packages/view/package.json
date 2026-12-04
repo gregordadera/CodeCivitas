@@ -1,0 +1,42 @@
+{
+  "name": "@codecivitas/view",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Renderer, user interface and bridges to the server. Runs in the window and in the inline widget.",
+  "license": "Apache-2.0",
+  "author": "Gregor Dadera",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "dev": "vite",
+    "bundle": "vite build -c vite.window.config.ts && node scripts/practice.mjs",
+    "build:dev": "vite build",
+    "typecheck:dev": "tsc -p dev/tsconfig.json"
+  },
+  "dependencies": {
+    "@codecivitas/core": "workspace:*",
+    "@codemirror/commands": "6.11.2",
+    "@codemirror/search": "6.7.3",
+    "@codemirror/state": "6.7.6",
+    "@codemirror/view": "6.44.2",
+    "@shikijs/core": "4.6.0",
+    "@shikijs/engine-javascript": "4.6.0",
+    "@shikijs/langs": "4.6.0",
+    "@shikijs/themes": "4.6.0",
+    "camera-controls": "3.1.2",
+    "three": "0.187.0"
+  },
+  "devDependencies": {
+    "@codecivitas/sample": "workspace:*",
+    "@types/three": "0.187.0",
+    "vite": "8.3.8"
+  }
+}

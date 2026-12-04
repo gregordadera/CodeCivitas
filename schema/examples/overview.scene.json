@@ -1,0 +1,8 @@
+{
+  "schema": "codecivitas.scene/0.1",
+  "select": [],
+  "lens": "overview",
+  "focus": null,
+  "camera": { "frame": [], "distance": "land", "transition": "fly" },
+  "marks": []
+}

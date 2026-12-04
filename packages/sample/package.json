@@ -1,0 +1,13 @@
+{
+  "name": "@codecivitas/sample",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Sample city, test models and a deterministic model generator.",
+  "license": "Apache-2.0",
+  "author": "Gregor Dadera",
+  "exports": { ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" } },
+  "files": ["dist"],
+  "bin": { "codecivitas-sample": "./dist/cli.js" },
+  "dependencies": { "@codecivitas/core": "workspace:*" }
+}

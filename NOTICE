@@ -3,6 +3,6 @@ Copyright (c) 2026 Gregor Dadera
 
 This product is licensed under the Apache License, Version 2.0 (see LICENSE).
 
-The window bundle includes third-party software under the MIT license (three.js, camera-controls, Shiki with
-grammars from Visual Studio Code and themes from Primer, and their dependencies). The build writes their names,
+The window bundle includes third-party software under the MIT license (three.js, camera-controls, CodeMirror, Shiki
+with grammars from Visual Studio Code and themes from Primer, and their dependencies). The build writes their names,
 versions and license texts to THIRD_PARTY_LICENSES.txt next to the bundle.

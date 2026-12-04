@@ -3,9 +3,6 @@
 Thank you for taking the time. CodeCivitas is a young project, maintained by a single person. This page says what
 helps most and what you can expect in return.
 
-> **Before the release:** the source code is published with version 0.1 on Friday, December 4, 2026. Until then,
-> issues are open for questions and ideas about what you see here. Pull requests are possible from the release on.
-
 ## Ways to help
 
 - **Try it and tell us what happened.** Especially on code you did not write yourself: where did the city help you,
@@ -47,17 +44,20 @@ There are no promised dates. Bugs that lose work or show wrong facts come first.
 **Do not post code, names or screenshots you are not allowed to share.** If a problem only shows with private code,
 describe its shape (how many projects and types, what is special about it) or reproduce it with the sample city.
 
+Your AI agent can write the report for you with the skill [`codecivitas-issue`](skills/codecivitas-issue/SKILL.md): it
+gathers all of the above, leaves out your code, names and paths, and creates the issue only after you said yes. How to
+install it: [Troubleshooting](docs/troubleshooting.md#let-your-agent-write-the-report).
+
 ### Security problems
 
 Never in a public issue. See [SECURITY.md](SECURITY.md).
 
 ## Pull requests
 
-From the release on:
-
 - **Small fixes** (typos, clear bugs with an obvious fix): open a pull request directly.
 - **Anything larger** (new lenses, new behaviour, changes to the model format or to what the agent sees): open an
-  issue first, so we can agree on the direction before you spend time on it.
+  issue first, so we can agree on the direction before you spend time on it. What is an open format and what is
+  internal: [Formats and interfaces](docs/formats.md).
 - Keep a pull request to one topic. Run `pnpm typecheck` and `pnpm test` before you open it, and add tests for what
   you change.
 - Code, comments, the schema and documentation are in English.

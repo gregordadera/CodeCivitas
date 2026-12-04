@@ -1,0 +1,72 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:codecivitas:schema:tour:0.1",
+  "title": "CodeCivitas tour 0.1",
+  "$comment": "Open format: anyone may implement this schema in any software, open or closed, without permission or attribution. The schema file itself is licensed under Apache-2.0. See docs/contracts.md, section Implementing the formats. The scene of a station is codecivitas.scene/0.1 (urn:codecivitas:schema:scene:0.1).",
+  "description": "A guided tour through the city: a list of stations, each a scene, an explanation and the symbols it rests on. Curated tours lie in .codecivitas/tours/<name>.tour.json in the repository of the solution. A station is complete: what its scene leaves out is reset when it plays. On loading every symbol is resolved against the current model; a station with a symbol that is gone is outdated. Texts are plain text with three marks: `code`, **emphasis** and an empty line between paragraphs. Nothing in a tour is executed or used as HTML, and no path is taken from it.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "title", "lang", "level", "origin", "stations"],
+  "properties": {
+    "schema": { "const": "codecivitas.tour/0.1" },
+    "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+    "titles": {
+      "type": "array",
+      "maxItems": 6,
+      "description": "The title in other languages. Optional; a reader that does not know it leaves it out.",
+      "items": { "type": "object", "additionalProperties": false, "required": ["lang", "title"], "properties": { "lang": { "$ref": "#/$defs/lang" }, "title": { "type": "string", "minLength": 1, "maxLength": 120 } } }
+    },
+    "lang": { "$ref": "#/$defs/lang", "description": "Language of the text of every station; the view picks the voice by it." },
+    "level": { "$ref": "#/$defs/level", "description": "The level the texts are written for: beginner (terms explained, short sentences), developer (new to this code base), architect (decisions, coupling, risks)." },
+    "origin": { "enum": ["agent", "reviewed", "generated"], "description": "agent: an AI planned it, the wording is unchecked. reviewed: a human checked the file (set only by a person in the window, never by an agent). generated: made from key figures without AI." },
+    "author": { "type": "string", "minLength": 1, "maxLength": 80, "description": "Who wrote it: the agent's name or a person. Plain text. With origin reviewed: the person who reviewed it." },
+    "draftedBy": { "type": "string", "minLength": 1, "maxLength": 80, "description": "Who wrote the draft a person reviewed (an agent's name or another person), when the review replaced that author. Set only by a person's review, never by an agent. Optional; a reader that does not know it leaves it out. Plain text." },
+    "createdAt": { "type": "string", "format": "date-time" },
+    "updatedAt": { "type": "string", "format": "date-time", "description": "When a person last saved it from the window (edited or reviewed). Optional; a reader that does not know it leaves it out." },
+    "stations": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 30,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["scene", "text"],
+        "properties": {
+          "title": { "type": "string", "minLength": 1, "maxLength": 80, "description": "Short name for the station list; absent: the view names the station by its subject." },
+          "scene": { "$ref": "urn:codecivitas:schema:scene:0.1" },
+          "text": { "$ref": "#/$defs/text" },
+          "texts": {
+            "type": "array",
+            "maxItems": 6,
+            "description": "The same explanation in other languages or levels.",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["lang", "text"],
+              "properties": {
+                "lang": { "$ref": "#/$defs/lang" },
+                "level": { "$ref": "#/$defs/level" },
+                "text": { "$ref": "#/$defs/text" },
+                "title": { "type": "string", "minLength": 1, "maxLength": 80, "description": "The station's title in this language; absent: the station's own title is shown." },
+                "stale": { "const": true, "description": "Possibly outdated: a person changed the station's own text after this one was written. Set and cleared by the window when a person edits; the text still plays. Optional; a reader that does not know it leaves it out." }
+              }
+            }
+          },
+          "symbols": {
+            "type": "array",
+            "maxItems": 20,
+            "uniqueItems": true,
+            "description": "The symbols the station rests on, as in a scene: ID, qualified name or an unambiguous name. Clickable in the view and checked on loading.",
+            "items": { "type": "string", "minLength": 1, "maxLength": 500 }
+          },
+          "seconds": { "type": "number", "minimum": 3, "maximum": 120, "description": "How long the station stays without speech; absent: estimated from the text." }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "lang": { "type": "string", "pattern": "^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8}){0,3}$", "description": "BCP 47 language tag, e.g. en, de, en-GB." },
+    "level": { "enum": ["beginner", "developer", "architect"] },
+    "text": { "type": "string", "minLength": 1, "maxLength": 1000, "description": "Plain text; `code`, **emphasis** and an empty line between paragraphs are the only marks." }
+  }
+}

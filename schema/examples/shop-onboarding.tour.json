@@ -1,0 +1,55 @@
+{
+  "schema": "codecivitas.tour/0.1",
+  "title": "Shop in five stops",
+  "lang": "en",
+  "level": "developer",
+  "origin": "reviewed",
+  "author": "Shop team",
+  "createdAt": "2026-11-27T09:00:00Z",
+  "stations": [
+    {
+      "title": "The land",
+      "scene": { "camera": { "frame": [], "distance": "land" } },
+      "text": "Four projects make up the shop. **Shop.Core** holds the business rules, **Shop.Web** the HTTP side, and the tests and reports sit beside them.",
+      "symbols": ["Shop.Core", "Shop.Web"]
+    },
+    {
+      "title": "Billing",
+      "scene": { "select": ["Shop.Billing"], "camera": { "frame": ["Shop.Billing"], "distance": "district" } },
+      "text": "Billing is the heart of the core. `InvoiceService` issues invoices; `IInvoiceStore` keeps them.",
+      "symbols": ["Shop.Billing.InvoiceService", "Shop.Billing.IInvoiceStore"]
+    },
+    {
+      "title": "Who uses the service",
+      "scene": {
+        "select": ["Shop.Billing.InvoiceService"],
+        "lens": "relations",
+        "focus": { "direction": "in", "depth": 1, "rest": "dim" },
+        "camera": { "frame": ["Shop.Billing.InvoiceService"], "distance": "building" }
+      },
+      "text": "The controller in the web project calls the service directly.\n\nThe tests call it too, which is why they light up.",
+      "texts": [
+        { "lang": "de", "text": "Der Controller im Webprojekt ruft den Dienst direkt auf.\n\nAuch die Tests rufen ihn auf, darum leuchten sie." },
+        { "lang": "en", "level": "beginner", "text": "A controller answers web requests. Here it asks `InvoiceService` to do the real work, like a front desk passing a form to the back office." }
+      ],
+      "symbols": ["Shop.Web.Controllers.InvoiceController", "Shop.Core.Tests.InvoiceServiceTests"]
+    },
+    {
+      "title": "Issuing an invoice",
+      "scene": { "select": ["Shop.Billing.InvoiceService"], "open": { "symbol": "InvoiceService.Issue" } },
+      "text": "`Issue` takes an `Invoice` and asks the tax rate provider for the rate. This is where a new invoice begins.",
+      "symbols": ["InvoiceService.Issue", "Shop.Tax.RateProvider<TRegion>"],
+      "seconds": 12
+    },
+    {
+      "title": "Where the request starts",
+      "scene": {
+        "select": ["Shop.Web.Program"],
+        "camera": { "frame": ["Shop.Web"], "distance": "city" },
+        "marks": [{ "at": "Shop.Web.Program", "text": "start of the web application" }]
+      },
+      "text": "Every request begins in `Program`. From here the route table leads to the controller you saw.",
+      "symbols": ["Shop.Web.Program", "Shop.Web.Generated.RouteTable"]
+    }
+  ]
+}

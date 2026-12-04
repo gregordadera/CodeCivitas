@@ -1,0 +1,17 @@
+# Build output
+bin/
+obj/
+.vs/
+*.user
+
+# AICB session databases
+*.acb
+*.acb-wal
+*.acb-shm
+
+# Your own agent settings
+.claude/settings.local.json
+
+# The Codex symbol guard: `aicb init` wires it with the absolute path of this folder, so it stays on your machine
+.codex/hooks.json
+.codex/hooks/

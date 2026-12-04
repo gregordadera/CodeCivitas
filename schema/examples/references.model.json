@@ -1,0 +1,73 @@
+{
+  "schema": "codecivitas.model/0.1",
+  "source": { "provider": "example", "solution": "Shop.sln", "analyzedAt": "2026-11-26T10:00:00Z" },
+  "projects": [
+    {
+      "id": "p:Shop.Core",
+      "name": "Shop.Core",
+      "path": "src/Shop.Core/Shop.Core.csproj",
+      "folder": "src",
+      "isTest": false,
+      "analyzed": true,
+      "packages": [
+        { "name": "Serilog", "version": "3.1.1", "resolved": "3.1.1", "central": true },
+        { "name": "Microsoft.SourceLink.GitHub", "version": "8.0.0", "central": true, "via": "Directory.Build.props" },
+        { "name": "System.ValueTuple", "version": "4.5.0", "conditional": true }
+      ],
+      "outsideProjects": [
+        { "name": "Shared.Contracts", "path": "../Shared/Shared.Contracts/Shared.Contracts.csproj", "found": true }
+      ]
+    },
+    {
+      "id": "p:Shop.Web",
+      "name": "Shop.Web",
+      "path": "src/Shop.Web/Shop.Web.csproj",
+      "folder": "src",
+      "isTest": false,
+      "analyzed": true,
+      "packages": [{ "name": "Serilog", "version": "3.1.1", "resolved": "3.1.1", "central": true }],
+      "outsideProjects": [{ "name": "Legacy.Core", "path": "src/Legacy.Core/Legacy.Core.csproj", "found": false }],
+      "unresolved": [
+        { "kind": "assembly", "name": "Legacy.Interop", "path": "lib/Legacy.Interop.dll", "reason": "fileMissing" },
+        { "kind": "package", "name": "Internal.Feed.Client", "reason": "notFound", "message": "Unable to find package Internal.Feed.Client." }
+      ]
+    }
+  ],
+  "types": [
+    {
+      "id": "t:Shop.Core|Shop.Billing.InvoiceService",
+      "project": "p:Shop.Core",
+      "ns": "Shop.Billing",
+      "name": "InvoiceService",
+      "qualifiedName": "Shop.Billing.InvoiceService",
+      "kind": "class",
+      "access": "public",
+      "outer": null,
+      "generated": false,
+      "files": [{ "path": "src/Shop.Core/Billing/InvoiceService.cs", "start": 1, "end": 120 }],
+      "metrics": { "loc": 110, "members": 8 }
+    },
+    {
+      "id": "t:Shop.Web|Shop.Web.InvoiceController",
+      "project": "p:Shop.Web",
+      "ns": "Shop.Web",
+      "name": "InvoiceController",
+      "qualifiedName": "Shop.Web.InvoiceController",
+      "kind": "class",
+      "access": "public",
+      "outer": null,
+      "generated": false,
+      "files": [{ "path": "src/Shop.Web/InvoiceController.cs", "start": 1, "end": 60 }],
+      "metrics": { "loc": 55, "members": 4 }
+    }
+  ],
+  "edges": [{ "from": "t:Shop.Web|Shop.Web.InvoiceController", "to": "t:Shop.Core|Shop.Billing.InvoiceService", "kind": "call", "count": 3 }],
+  "analyses": {
+    "references": {
+      "version": 1,
+      "source": "fact",
+      "by": "example",
+      "limits": ["Only direct references are listed, no transitive packages."]
+    }
+  }
+}

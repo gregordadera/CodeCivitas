@@ -1,0 +1,8 @@
+{"v":1,"t":"2026-11-28T18:00:01.000Z","session":"a1b2c3d4e5f60718","client":"claude-code","solution":"C:/Work/Paint/Paint.sln","revision":"v2:00000000000000AA","tool":"review_context","symbols":["t:Paint.App|Paint.App.Mixer","m:Paint.App|Paint.App.Mixer.Mix(Paint.Contracts.Request)"],"asked":["Mixer","Mixer.Mix"],"ok":true}
+{"v":1,"t":"2026-11-28T18:00:02.000Z","session":"a1b2c3d4e5f60718","client":"claude-code","solution":"c:\\work\\paint\\PAINT.sln","revision":"v2:00000000000000AA","tool":"find_usages","symbols":["t:Paint.App|Paint.App.Billing.Validator"],"asked":["Billing.Validator"],"ok":true,"later":{"note":"a field of a later writer"}}
+{"v":1,"t":"2026-11-28T18:00:03.000Z","session":"a1b2c3d4e5f60718","client":"claude-code","solution":"C:/Work/Other/Other.sln","revision":"v2:00000000000000BB","tool":"review_context","symbols":["t:Other|Other.Mixer"],"asked":["Mixer"],"ok":true}
+{"v":2,"t":"2026-11-28T18:00:04.000Z","session":"a1b2c3d4e5f60718","what":"a later version"}
+{"v":1,"t":"2026-11-28T18:00:05.000Z","session":"a1b2c3d4e5f60718","client":null,"tool":"x","symbols":[],"asked":[],"ok":true}
+not json at all
+{"v":1,"t":"2026-11-28T18:00:06.000Z","session":"a1b2c3d4e5f60718","client":"claude-code","solution":"C:/Work/Paint/Paint.sln","revision":"v2:0000000000000099","tool":"explain_symbol","symbols":["t:Paint.App|Paint.App.Mixer","m:Paint.App|Paint.App.Mixer.Gone()"],"asked":["Mixer"],"ok":true}
+{"v":1,"t":"2026-11-28T18:00:07.000Z","session":"a1b2c3d4e5f60718","client":"claude-code","tool":"find_usages","symbols":["m:Paint.App|Paint.App.Mixer.Mix(Paint.Contracts.Request)","m:Paint.App|Paint.App.Blender.Mix()"],"asked":["Mix"],"ok":true}

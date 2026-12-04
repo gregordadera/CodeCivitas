@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFrameworks>net10.0;net48</TargetFrameworks>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Serilog" />
+    <PackageReference Include="Newtonsoft.Json" VersionOverride="12.0.1" />
+    <!-- In the solution, written with backslashes and another case. -->
+    <ProjectReference Include="..\lib\LIB.csproj" />
+    <!-- Not in the solution, but inside the solution folder. -->
+    <ProjectReference Include="..\..\shared\Shared.Contracts\Shared.Contracts.csproj" />
+    <!-- Not in the solution, and the file is gone. -->
+    <ProjectReference Include="..\Legacy.Core\Legacy.Core.csproj" />
+    <!-- Outside the solution folder: never opened. -->
+    <ProjectReference Include="..\..\..\..\Elsewhere\Far.Away.csproj" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(TargetFramework)' == 'net48'">
+    <PackageReference Include="System.ValueTuple" Version="4.5.0" />
+  </ItemGroup>
+</Project>

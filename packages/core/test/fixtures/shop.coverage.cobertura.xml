@@ -1,0 +1,164 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Coverage of the shop example (shop.model.json) as coverlet writes it, run on a build machine under /build/shop. -->
+<coverage line-rate="0.5" branch-rate="0.5" version="1.9" timestamp="1795870000" lines-covered="40" lines-valid="80" branches-covered="3" branches-valid="6">
+  <sources>
+    <source>/build/shop/</source>
+  </sources>
+  <packages>
+    <package name="Shop.Core" line-rate="0.6" branch-rate="0.5" complexity="12">
+      <classes>
+        <class name="Shop.Billing.InvoiceService" filename="src/Shop.Core/Billing/InvoiceService.cs" line-rate="0.7" branch-rate="0.5" complexity="6">
+          <methods>
+            <method name=".ctor" signature="(Shop.Billing.IInvoiceStore)" line-rate="1" branch-rate="1" complexity="1">
+              <lines>
+                <line number="14" hits="3" branch="False" />
+              </lines>
+            </method>
+            <method name="Issue" signature="(Shop.Billing.Invoice)" line-rate="0.75" branch-rate="0.5" complexity="4">
+              <lines>
+                <line number="90" hits="3" branch="False" />
+                <line number="91" hits="3" branch="True" condition-coverage="50% (1/2)">
+                  <conditions>
+                    <condition number="7" type="jump" coverage="50%" />
+                  </conditions>
+                </line>
+                <line number="92" hits="0" branch="False" />
+                <line number="93" hits="3" branch="False" />
+              </lines>
+            </method>
+          </methods>
+          <lines>
+            <line number="14" hits="3" branch="False" />
+            <line number="90" hits="3" branch="False" />
+            <line number="91" hits="3" branch="True" condition-coverage="50% (1/2)" />
+            <line number="92" hits="0" branch="False" />
+            <line number="93" hits="3" branch="False" />
+          </lines>
+        </class>
+        <class name="Shop.Billing.InvoiceService/&lt;&gt;c" filename="src/Shop.Core/Billing/InvoiceService.cs" line-rate="1" branch-rate="1" complexity="1">
+          <methods>
+            <method name="&lt;Issue&gt;b__3_0" signature="(Shop.Billing.Invoice)" line-rate="1" branch-rate="1" complexity="1">
+              <lines>
+                <line number="95" hits="6" branch="False" />
+              </lines>
+            </method>
+          </methods>
+          <lines>
+            <line number="95" hits="6" branch="False" />
+          </lines>
+        </class>
+        <class name="Shop.Billing.InvoiceService/&lt;IssueAsync&gt;d__4" filename="src/Shop.Core/Billing/InvoiceService.cs" line-rate="0.5" branch-rate="1" complexity="2">
+          <methods>
+            <method name="MoveNext" signature="()" line-rate="0.5" branch-rate="1" complexity="2">
+              <lines>
+                <line number="140" hits="1" branch="False" />
+                <line number="141" hits="0" branch="False" />
+              </lines>
+            </method>
+          </methods>
+          <lines>
+            <line number="140" hits="1" branch="False" />
+            <line number="141" hits="0" branch="False" />
+          </lines>
+        </class>
+        <class name="Shop.Billing.InvoiceService/Line" filename="src/Shop.Core/Billing/InvoiceService.cs" line-rate="0" branch-rate="1" complexity="1">
+          <methods />
+          <lines>
+            <line number="292" hits="0" branch="False" />
+            <line number="293" hits="0" branch="False" />
+          </lines>
+        </class>
+        <class name="Shop.Billing.InvoiceService" filename="src/Shop.Core/Billing/InvoiceService.Export.cs" line-rate="0.5" branch-rate="1" complexity="2">
+          <methods>
+            <method name="Export" signature="(System.IO.Stream)" line-rate="0.5" branch-rate="1" complexity="2">
+              <lines>
+                <line number="21" hits="2" branch="False" />
+                <line number="22" hits="2" branch="False" />
+                <line number="23" hits="0" branch="False" />
+                <line number="24" hits="0" branch="False" />
+              </lines>
+            </method>
+          </methods>
+          <lines>
+            <line number="21" hits="2" branch="False" />
+            <line number="22" hits="2" branch="False" />
+            <line number="23" hits="0" branch="False" />
+            <line number="24" hits="0" branch="False" />
+          </lines>
+        </class>
+        <class name="Shop.Billing.Invoice" filename="src/Shop.Core/Billing/Invoice.cs" line-rate="1" branch-rate="1" complexity="1">
+          <methods />
+          <lines>
+            <line number="5" hits="4" branch="False" />
+            <line number="6" hits="4" branch="False" />
+          </lines>
+        </class>
+        <class name="Shop.Tax.RateProvider`1" filename="src/Shop.Core/Tax/RateProvider.cs" line-rate="0.25" branch-rate="0.5" complexity="3">
+          <methods>
+            <method name="Rate" signature="(TRegion)" line-rate="0.25" branch-rate="0.5" complexity="3">
+              <lines>
+                <line number="10" hits="1" branch="True" condition-coverage="50% (2/4)" />
+                <line number="11" hits="0" branch="False" />
+                <line number="12" hits="0" branch="False" />
+                <line number="13" hits="0" branch="False" />
+              </lines>
+            </method>
+          </methods>
+          <lines>
+            <line number="10" hits="1" branch="True" condition-coverage="50% (2/4)" />
+            <line number="11" hits="0" branch="False" />
+            <line number="12" hits="0" branch="False" />
+            <line number="13" hits="0" branch="False" />
+          </lines>
+        </class>
+        <class name="Shop.Legacy.OldPricing" filename="src/Shop.Core/Legacy/OldPricing.cs" line-rate="0" branch-rate="1" complexity="1">
+          <methods />
+          <lines>
+            <line number="3" hits="0" branch="False" />
+          </lines>
+        </class>
+      </classes>
+    </package>
+    <package name="Shop.Web" line-rate="0" branch-rate="1" complexity="4">
+      <classes>
+        <class name="Shop.Web.Controllers.InvoiceController" filename="src/Shop.Web/Controllers/InvoiceController.cs" line-rate="0" branch-rate="1" complexity="2">
+          <methods>
+            <method name="Post" signature="(Shop.Billing.Invoice)" line-rate="0" branch-rate="1" complexity="2">
+              <lines>
+                <line number="41" hits="0" branch="False" />
+                <line number="42" hits="0" branch="False" />
+                <line number="43" hits="0" branch="False" />
+              </lines>
+            </method>
+          </methods>
+          <lines>
+            <line number="41" hits="0" branch="False" />
+            <line number="42" hits="0" branch="False" />
+            <line number="43" hits="0" branch="False" />
+          </lines>
+        </class>
+        <class name="Program" filename="src/Shop.Web/Program.cs" line-rate="0" branch-rate="1" complexity="1">
+          <methods>
+            <method name="&lt;Main&gt;$" signature="(System.String[])" line-rate="0" branch-rate="1" complexity="1">
+              <lines>
+                <line number="2" hits="0" branch="False" />
+                <line number="3" hits="0" branch="False" />
+              </lines>
+            </method>
+          </methods>
+          <lines>
+            <line number="2" hits="0" branch="False" />
+            <line number="3" hits="0" branch="False" />
+          </lines>
+        </class>
+        <class name="Shop.Web.RegexGenerator" filename="src/Shop.Web/obj/Debug/net8.0/RegexGenerator.g.cs" line-rate="1" branch-rate="1" complexity="1">
+          <methods />
+          <lines>
+            <line number="10" hits="1" branch="False" />
+            <line number="11" hits="1" branch="False" />
+          </lines>
+        </class>
+      </classes>
+    </package>
+  </packages>
+</coverage>

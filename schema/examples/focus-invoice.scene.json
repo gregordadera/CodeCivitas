@@ -1,0 +1,9 @@
+{
+  "schema": "codecivitas.scene/0.1",
+  "select": ["Shop.Billing.InvoiceService"],
+  "lens": "relations",
+  "focus": { "direction": "both", "depth": 1, "kinds": ["call", "inherit"], "rest": "dim" },
+  "camera": { "frame": ["Shop.Billing.InvoiceService"], "distance": "building" },
+  "open": null,
+  "marks": [{ "at": "Shop.Tax.RateProvider<TRegion>", "text": "supplies the tax rate" }]
+}

@@ -1,0 +1,1087 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:codecivitas:schema:model:0.1",
+  "title": "CodeCivitas model 0.1",
+  "$comment": "Open format: anyone may implement this schema in any software, open or closed, without permission or attribution. The schema file itself is licensed under Apache-2.0. See docs/contracts.md, section Implementing the formats.",
+  "description": "Structure and metrics of a solution, written by a provider. Paths are relative to the solution directory with forward slashes; lines are 1-based and inclusive. Readers ignore unknown fields.",
+  "type": "object",
+  "required": ["schema", "source", "projects", "types", "edges"],
+  "properties": {
+    "schema": { "const": "codecivitas.model/0.1" },
+    "source": {
+      "type": "object",
+      "required": ["provider", "solution"],
+      "properties": {
+        "provider": { "type": "string", "minLength": 1 },
+        "providerVersion": { "type": "string" },
+        "solution": { "type": "string", "minLength": 1 },
+        "filter": { "type": "string", "minLength": 1, "description": "Full path of the solution filter (.slnf) the analysis was made through, forward slashes; solution then names the filtered solution. Absent for a solution file." },
+        "revision": { "type": "string" },
+        "analyzedAt": { "type": "string", "format": "date-time" },
+        "files": {
+          "type": "array",
+          "description": "Fingerprints of the source files the analysis read (include fingerprints), see analyses.fingerprints.",
+          "items": {
+            "type": "object",
+            "required": ["path", "hash"],
+            "properties": {
+              "path": { "type": "string", "minLength": 1, "description": "Relative to the solution directory, forward slashes; may start with ../." },
+              "hash": { "$ref": "#/$defs/hash" },
+              "external": { "type": "boolean", "description": "A file outside the solution's tree that a project compiles (a file of the package cache)." }
+            }
+          }
+        },
+        "parts": { "type": "array", "items": { "type": "string", "minLength": 1 }, "description": "The parts the file holds, as the export call named them. With refactorLimit and buildInputs a provider can tell from the head of the file whether a new export would write the same file." },
+        "refactorLimit": { "$ref": "#/$defs/count", "description": "With the part refactorPriority: how many items it lists at most (0: every candidate)." },
+        "buildInputs": { "type": "string", "minLength": 1, "description": "A stamp of the build inputs the analysis read (restore output, build files)." }
+      }
+    },
+    "projects": { "type": "array", "items": { "$ref": "#/$defs/project" } },
+    "types": { "type": "array", "items": { "$ref": "#/$defs/type" } },
+    "members": { "type": "array", "items": { "$ref": "#/$defs/member" } },
+    "edges": { "type": "array", "items": { "$ref": "#/$defs/edge" } },
+    "memberEdges": {
+      "type": "array",
+      "description": "Relations between members (from and to are member IDs), aggregated per (from, to, kind). Known kinds: call, use (field or property), event. Optional; requires members.",
+      "items": { "$ref": "#/$defs/edge" }
+    },
+    "memberEdgesCompact": { "$ref": "#/$defs/memberEdgesCompact" },
+    "warnings": { "type": "array", "items": { "type": "string" } },
+    "analyses": {
+      "type": "object",
+      "description": "Results of optional analyses the provider ran, one object per analysis. Readers ignore unknown analyses.",
+      "properties": {
+        "notes": { "$ref": "#/$defs/notesAnalysis" },
+        "usage": { "$ref": "#/$defs/usageAnalysis" },
+        "references": { "$ref": "#/$defs/referencesAnalysis" },
+        "roles": { "$ref": "#/$defs/rolesAnalysis" },
+        "layers": { "$ref": "#/$defs/layersAnalysis" },
+        "generated": { "$ref": "#/$defs/limitsAnalysis", "description": "What generated code is in the model: files[].generated, generatedParts, generatedCount." },
+        "edges": { "$ref": "#/$defs/edgesAnalysis" },
+        "members": { "$ref": "#/$defs/membersAnalysis" },
+        "fingerprints": { "$ref": "#/$defs/fingerprintsAnalysis" },
+        "tests": { "$ref": "#/$defs/testsAnalysis" },
+        "summaries": { "$ref": "#/$defs/summariesAnalysis" },
+        "semantics": { "$ref": "#/$defs/semanticsAnalysis" },
+        "cycles": { "$ref": "#/$defs/cyclesAnalysis" },
+        "returnsSemantic": { "$ref": "#/$defs/returnsSemanticAnalysis" },
+        "attributes": { "$ref": "#/$defs/attributesAnalysis" },
+        "testedBy": { "$ref": "#/$defs/testedByAnalysis" },
+        "refactorPriority": { "$ref": "#/$defs/refactorPriorityAnalysis" },
+        "diagnostics": { "$ref": "#/$defs/diagnosticsAnalysis" },
+        "effects": { "$ref": "#/$defs/effectsAnalysis" },
+        "lifecycle": { "$ref": "#/$defs/lifecycleAnalysis" },
+        "injection": { "$ref": "#/$defs/injectionAnalysis" },
+        "insights": { "$ref": "#/$defs/insightsAnalysis" },
+        "routes": { "$ref": "#/$defs/routesAnalysis" }
+      }
+    }
+  },
+  "$defs": {
+    "id": { "type": "string", "minLength": 1, "not": { "pattern": "^~" } },
+    "access": { "enum": ["public", "internal", "protected", "protectedInternal", "privateProtected", "private"] },
+    "line": { "type": "integer", "minimum": 1 },
+    "hash": { "type": "string", "pattern": "^[0-9a-f]+$", "description": "A content fingerprint, lower-case hex; analyses.fingerprints.format says which (AICB: the first 16 hex digits of a SHA-256)." },
+    "word": { "type": "string", "pattern": "^[a-z][a-zA-Z0-9]*$" },
+    "count": { "type": "integer", "minimum": 0 },
+    "limits": { "type": "array", "items": { "type": "string" } },
+    "reachedVia": {
+      "type": "object",
+      "description": "Why a node is used: the step the classification first reached it by, walking from every root at once, so following from step by step leads to the nearest root. On a judged node that is used or used by tests only; absent: not reached, or not judged.",
+      "required": ["kind"],
+      "properties": {
+        "kind": { "$ref": "#/$defs/word", "description": "call, use, event, inherit, inject, reference, member, nested, withType, dispatch or user (analyses.usage.reachedViaKinds). Readers keep unknown kinds as written." },
+        "from": { "type": "string", "minLength": 1, "description": "A type or member ID of the same model." },
+        "user": { "type": "string", "minLength": 1, "description": "A user that is no node of the model (a file of top-level statements, generated code), named as the provider does." },
+        "root": { "type": "string", "minLength": 1, "description": "On a type reached through one of its members that is a root itself: the root kind of that member." },
+        "userForm": { "$ref": "#/$defs/word", "description": "With kind user: accessor, file or name (analyses.usage.reachedViaUserForms)." },
+        "userNode": { "type": "string", "minLength": 1, "description": "With userForm accessor: the member (or its type) of the model the accessor belongs to." }
+      }
+    },
+    "vulnerability": {
+      "type": "object",
+      "required": ["severity"],
+      "properties": {
+        "severity": { "enum": ["low", "moderate", "high", "critical"] },
+        "advisoryUrl": { "type": "string", "minLength": 1 }
+      }
+    },
+    "classTally": {
+      "type": "object",
+      "required": ["value", "types"],
+      "properties": {
+        "value": { "type": "string", "minLength": 1 },
+        "types": { "$ref": "#/$defs/count" },
+        "bySource": { "type": "object", "additionalProperties": { "$ref": "#/$defs/count" }, "description": "Types per origin (fact, explicit, rule, inferred)." }
+      }
+    },
+    "limitsAnalysis": {
+      "type": "object",
+      "required": ["version"],
+      "properties": {
+        "version": { "type": "integer", "minimum": 1 },
+        "limits": { "$ref": "#/$defs/limits" }
+      }
+    },
+    "classified": {
+      "type": "object",
+      "required": ["value", "source"],
+      "properties": {
+        "value": { "type": "string", "minLength": 1 },
+        "source": { "enum": ["fact", "explicit", "rule", "inferred"] }
+      }
+    },
+    "project": {
+      "type": "object",
+      "required": ["id", "name", "path", "folder", "isTest", "analyzed"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "name": { "type": "string", "minLength": 1 },
+        "path": { "type": "string", "minLength": 1 },
+        "folder": { "type": ["string", "null"] },
+        "isTest": { "type": "boolean" },
+        "analyzed": { "type": "boolean" },
+        "targetFrameworks": { "type": "array", "items": { "type": "string" } },
+        "outputKind": { "enum": ["exe", "library", "test"] },
+        "publicApi": { "$ref": "#/$defs/classified", "description": "value: external or internal." },
+        "friends": { "type": "array", "items": { "type": "string" }, "description": "Assembly names from InternalsVisibleTo." },
+        "packages": { "type": "array", "items": { "$ref": "#/$defs/packageUse" }, "description": "Packages the project references directly. With analyses.references; absent means none unless the project is in its notRead." },
+        "outsideProjects": { "type": "array", "items": { "$ref": "#/$defs/outsideProject" }, "description": "Project references to project files that are not part of the solution." },
+        "unresolved": { "type": "array", "items": { "$ref": "#/$defs/unresolvedReference" }, "description": "References that do not resolve." },
+        "layerByName": { "type": "string", "minLength": 1, "description": "Layer the project name gives its types where no tag or namespace rule decides (include layerRules). Absent: the name gives none, or not stated." },
+        "vulnerablePackages": {
+          "type": "array",
+          "description": "Packages pulled in transitively that carry known vulnerabilities (include packageAudit).",
+          "items": {
+            "type": "object",
+            "required": ["name", "vulnerabilities"],
+            "properties": {
+              "name": { "type": "string", "minLength": 1 },
+              "resolved": { "type": "string" },
+              "vulnerabilities": { "type": "array", "items": { "$ref": "#/$defs/vulnerability" } }
+            }
+          }
+        }
+      }
+    },
+    "packageUse": {
+      "type": "object",
+      "required": ["name"],
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "description": "Package ID as written." },
+        "version": { "type": "string", "description": "Version as written: a version, a range or an unexpanded property. Absent when none is known." },
+        "resolved": { "type": "string", "description": "Version that was restored, when the provider knows it." },
+        "vulnerabilities": { "type": "array", "items": { "$ref": "#/$defs/vulnerability" }, "description": "Known vulnerabilities of the restored version (include packageAudit)." },
+        "central": { "type": "boolean", "description": "The version comes from central package management (Directory.Packages.props)." },
+        "via": { "type": "string", "description": "File that declares the reference when it is not the project file, relative to the solution directory." },
+        "conditional": { "type": "boolean", "description": "Stands under an MSBuild condition that was not evaluated (a reference whose condition was evaluated for some target frameworks only is not conditional: it has frameworks)." },
+        "frameworks": { "type": "array", "items": { "type": "string" }, "description": "The target frameworks whose evaluated build has the reference, written only where that is not all of the project's targetFrameworks; absent means every one. Such a reference is not conditional." }
+      }
+    },
+    "outsideProject": {
+      "type": "object",
+      "required": ["name", "path"],
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "description": "File name without extension." },
+        "path": { "type": "string", "minLength": 1, "description": "Project file relative to the solution directory, forward slashes; may start with ../." },
+        "found": { "type": "boolean", "description": "true: the file exists; false: it does not. Absent: not checked (behind a property, or the test failed). Only existence is checked; the file is never opened." },
+        "conditional": { "type": "boolean", "description": "Stands under an MSBuild condition that was not evaluated." },
+        "frameworks": { "type": "array", "items": { "type": "string" }, "description": "The target frameworks whose evaluated build has the reference, written only where that is not all of the project's targetFrameworks; absent means every one. Such a reference is not conditional." }
+      }
+    },
+    "unresolvedReference": {
+      "type": "object",
+      "required": ["kind", "name", "reason"],
+      "properties": {
+        "kind": { "type": "string", "pattern": "^[a-z][a-zA-Z]*$", "description": "project, assembly or package. Readers treat unknown kinds like assembly." },
+        "name": { "type": "string", "minLength": 1 },
+        "path": { "type": "string", "description": "The path the reference names, relative to the solution directory." },
+        "reason": { "type": "string", "minLength": 1, "description": "fileMissing, notFound, loadFailed or restoreFailed. Readers show unknown reasons as written." },
+        "message": { "type": "string", "description": "The provider's own message, one line." },
+        "conditional": { "type": "boolean", "description": "Stands under an MSBuild condition that was not evaluated." },
+        "frameworks": { "type": "array", "items": { "type": "string" }, "description": "The target frameworks whose evaluated build has the reference, written only where that is not all of the project's targetFrameworks; absent means every one. Such a reference is not conditional." }
+      }
+    },
+    "referencesAnalysis": {
+      "type": "object",
+      "description": "How packages, outside projects and unresolved references were found. source fact: the build was evaluated; source rule with by projectFiles: CodeCivitas read the project files, an approximation.",
+      "required": ["version", "source", "by"],
+      "properties": {
+        "version": { "type": "integer", "minimum": 1 },
+        "source": { "enum": ["fact", "explicit", "rule", "inferred"] },
+        "by": { "type": "string", "minLength": 1, "description": "projectFiles, or the provider's name." },
+        "notRead": { "type": "array", "items": { "type": "string" }, "description": "IDs of projects whose references are not known." },
+        "conditional": { "type": "integer", "minimum": 0, "description": "References read under an MSBuild condition nobody evaluated (marked conditional). Since version 2 a reference of some target frameworks only is counted in frameworkSpecific instead." },
+        "frameworkSpecific": { "type": "integer", "minimum": 0, "description": "References with frameworks[]: in the evaluated build of some target frameworks only. Version 2." },
+        "notChecked": { "type": "integer", "minimum": 0, "description": "References that could not be checked: behind a property, or the test for the file failed." },
+        "audit": {
+          "type": "object",
+          "description": "Version 3 (include packageAudit): what the vulnerability audit of the restore covered.",
+          "properties": {
+            "audited": { "$ref": "#/$defs/count" },
+            "notAudited": { "type": "array", "items": { "type": "string" } },
+            "unknown": { "type": "array", "items": { "type": "string" } },
+            "noAuditData": { "type": "array", "items": { "type": "string" } },
+            "narrowed": { "type": "array", "items": { "type": "string" } },
+            "vulnerablePackages": { "$ref": "#/$defs/count" },
+            "bySeverity": { "type": "object", "additionalProperties": { "$ref": "#/$defs/count" } }
+          }
+        },
+        "limits": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "type": {
+      "type": "object",
+      "required": ["id", "project", "ns", "name", "qualifiedName", "kind", "access", "outer", "generated", "files", "metrics"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "project": { "type": "string", "minLength": 1 },
+        "ns": { "type": "string" },
+        "name": { "type": "string", "minLength": 1 },
+        "qualifiedName": { "type": "string", "minLength": 1 },
+        "kind": { "enum": ["class", "struct", "interface", "enum", "record", "recordStruct", "delegate"] },
+        "access": { "$ref": "#/$defs/access" },
+        "modifiers": { "type": "array", "items": { "type": "string" } },
+        "outer": { "type": ["string", "null"] },
+        "generated": { "type": "boolean" },
+        "files": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["path", "start", "end"],
+            "properties": {
+              "path": { "type": "string", "minLength": 1 },
+              "start": { "$ref": "#/$defs/line" },
+              "end": { "$ref": "#/$defs/line" },
+              "generated": { "type": "boolean", "description": "The file is machine-written (a designer file, a .g.cs in the project)." }
+            }
+          }
+        },
+        "generatedParts": { "type": "array", "items": { "type": "string" }, "description": "Generated parts of a type that also has written parts; they are not in files, and their members and relations are not in the model." },
+        "role": { "$ref": "#/$defs/classified" },
+        "roleExplicitlyNone": { "type": "boolean", "description": "The provider says on purpose that the type has no role; role is then absent." },
+        "layer": { "$ref": "#/$defs/classified", "description": "Absent for types of test projects unless a tag gives one." },
+        "layerRule": { "type": "integer", "minimum": 0, "description": "Position in analyses.layers.rules of the namespace rule that gave the layer (include layerRules). Only with layer source rule; where the rules are carried, a type with source rule and no layerRule took its layer from its project's name." },
+        "notes": { "type": "array", "items": { "$ref": "#/$defs/note" } },
+        "aiTags": { "type": "object", "additionalProperties": { "type": "string" } },
+        "usage": { "$ref": "#/$defs/usage" },
+        "reachedVia": { "$ref": "#/$defs/reachedVia" },
+        "markupFile": { "type": "string", "minLength": 1, "description": "The markup file (XAML, Razor, .cshtml) whose class the type is, relative to the solution directory. With usage." },
+        "hash": { "$ref": "#/$defs/hash", "description": "Fingerprint of the declaration without trivia (include fingerprints)." },
+        "testReach": {
+          "type": "object",
+          "description": "Judged members of the type per test reach state (include tests); absent when none was judged.",
+          "required": ["direct", "indirect", "none", "unknown"],
+          "properties": {
+            "direct": { "$ref": "#/$defs/count" },
+            "indirect": { "$ref": "#/$defs/count" },
+            "none": { "$ref": "#/$defs/count" },
+            "unknown": { "$ref": "#/$defs/count" }
+          }
+        },
+        "summary": { "type": "string", "minLength": 1, "description": "The first sentence of the XML doc summary as plain text (include summaries); absent: no documentation." },
+        "domain": { "$ref": "#/$defs/classified" },
+        "responsibility": { "$ref": "#/$defs/classified" },
+        "context": { "$ref": "#/$defs/classified" },
+        "domainExplicitlyNone": { "type": "boolean" },
+        "responsibilityExplicitlyNone": { "type": "boolean" },
+        "contextExplicitlyNone": { "type": "boolean", "description": "The author stated the type has none of this axis; the value is then absent." },
+        "attributes": { "type": "array", "items": { "$ref": "#/$defs/attribute" }, "description": "Attributes written on the declarations, sorted by name (include attributes)." },
+        "testedBy": { "type": "array", "items": { "$ref": "#/$defs/testedBy" }, "description": "The tests that reach it, strongest reason first, at most analyses.testedBy.cap (include testedBy)." },
+        "testedByTotal": { "$ref": "#/$defs/count", "description": "How many tests reach it in all." },
+        "diagnostics": { "$ref": "#/$defs/diagnosticCounts", "description": "Compiler diagnostics on the lines of its declarations, on the innermost type (include diagnostics)." },
+        "effects": { "$ref": "#/$defs/effectTokens", "description": "Side effects (include effects): the union over its members that carry effects, and the tokens no member causes itself. Empty: its members were analysed and touch nothing outside (verified pure). Absent: none of its members was analysed." },
+        "effectsPropagated": { "$ref": "#/$defs/effectTokens", "description": "The tokens of effects that reach it only through calls; absent when every token is its own." },
+        "lifecycle": { "$ref": "#/$defs/typeLifecycle" },
+        "insights": { "type": "array", "items": { "$ref": "#/$defs/insight" }, "description": "Findings of the insight producers on the type (include insights), open lines first, at most 10." },
+        "insightsTotal": { "$ref": "#/$defs/count", "description": "How many lines stand on it in all, when more than insights lists." },
+        "metrics": {
+          "type": "object",
+          "required": ["loc", "members"],
+          "properties": {
+            "loc": { "type": "integer", "minimum": 0 },
+            "members": { "type": "integer", "minimum": 0 },
+            "methods": { "type": "integer", "minimum": 0 },
+            "complexity": { "type": "integer", "minimum": 0, "description": "Cyclomatic complexity summed over the code of the type; 0 for a type without code, absent when not known (never 0 for not known)." },
+            "cognitive": { "type": "integer", "minimum": 0, "description": "Cognitive complexity, summed like complexity; absent when not known." }
+          },
+          "additionalProperties": { "type": "number" }
+        }
+      }
+    },
+    "member": {
+      "type": "object",
+      "required": ["id", "type", "name", "kind", "access", "file", "start", "end", "loc"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "type": { "type": "string", "minLength": 1 },
+        "name": { "type": "string", "minLength": 1 },
+        "kind": { "enum": ["method", "constructor", "property", "indexer", "field", "event", "operator", "destructor"] },
+        "access": { "$ref": "#/$defs/access" },
+        "modifiers": { "type": "array", "items": { "type": "string" } },
+        "file": { "type": ["integer", "null"], "minimum": 0 },
+        "start": { "$ref": "#/$defs/line" },
+        "end": { "$ref": "#/$defs/line" },
+        "loc": { "type": "integer", "minimum": 0 },
+        "complexity": { "type": "integer", "minimum": 0, "description": "Cyclomatic complexity where it was measured; absent means not known (a field, a member without a body), never 0." },
+        "cognitive": { "type": "integer", "minimum": 0, "description": "Cognitive complexity, measured like complexity; absent means not known." },
+        "signature": { "type": "string", "description": "The declaration as written, e.g. public int Mix(Color a) or Green = 2." },
+        "qualifiedName": { "type": "string", "minLength": 1, "description": "The name the provider's own tools take for the member; absent where none takes it by name." },
+        "overrides": { "type": ["array", "string"], "items": { "type": "string", "minLength": 1 }, "description": "Member ID of the base member it overrides (members of the model only); AICB writes a list of one ID." },
+        "implements": { "type": "array", "items": { "type": "string", "minLength": 1 }, "description": "Member IDs of the interface members it implements, sorted (members of the model only)." },
+        "enumMember": { "type": "boolean", "description": "An enum member (kind field); its use is its type's, it carries no usage." },
+        "implicit": { "type": "boolean", "description": "A constructor the compiler supplies; its use is its type's, it carries no usage and is not counted in metrics.members." },
+        "primary": { "type": "boolean", "description": "A primary constructor: loc 0, the signature lists the parameter types only." },
+        "hash": { "$ref": "#/$defs/hash", "description": "Fingerprint of the declaration (include fingerprints); a rename moves it, not bodyHash." },
+        "bodyHash": { "$ref": "#/$defs/hash", "description": "Fingerprint of the body alone; absent where there is none." },
+        "testReach": {
+          "type": "object",
+          "description": "How tests reach the member, from recorded calls (include tests). Absent: not judged, which says nothing about its tests.",
+          "required": ["state"],
+          "properties": {
+            "state": { "$ref": "#/$defs/word", "description": "direct, indirect, none or unknown. Readers treat unknown states as not judged." },
+            "depth": { "$ref": "#/$defs/count", "description": "With indirect: calls between it and a method a test calls." },
+            "viaDispatch": { "type": "boolean", "description": "The path runs through an interface, abstract or virtual call." },
+            "why": { "type": "array", "items": { "type": "string" }, "description": "With unknown: why the walk could not tell." }
+          }
+        },
+        "notes": { "type": "array", "items": { "$ref": "#/$defs/note" } },
+        "aiTags": { "type": "object", "additionalProperties": { "type": "string" } },
+        "usage": { "$ref": "#/$defs/usage" },
+        "reachedVia": { "$ref": "#/$defs/reachedVia" },
+        "summary": { "type": "string", "minLength": 1, "description": "As on a type. Never on indexers, enum members, finalizers, implicit and primary constructors." },
+        "domain": { "$ref": "#/$defs/classified", "description": "On methods, operators and constructors only (include semantics)." },
+        "domainExplicitlyNone": { "type": "boolean" },
+        "returnsSemantic": { "$ref": "#/$defs/word", "description": "The kind of a method by its name and return type (include returnsSemantic, source inferred): command, query, predicate, factory, mapper, validator, initializer, handler, builder. Absent: no rule matched." },
+        "attributes": { "type": "array", "items": { "$ref": "#/$defs/attribute" } },
+        "authorization": {
+          "type": "object",
+          "description": "On a method: whether a caller must be authorized, by [Authorize] and [AllowAnonymous] on it or an enclosing type (include attributes). Absent: no such attribute stands there, which does not mean open.",
+          "required": ["effective"],
+          "properties": {
+            "effective": { "enum": ["required", "anonymous"] },
+            "from": { "enum": ["member", "type"] }
+          }
+        },
+        "testedBy": { "type": "array", "items": { "$ref": "#/$defs/testedBy" } },
+        "testedByTotal": { "$ref": "#/$defs/count" },
+        "effects": { "$ref": "#/$defs/effectTokens", "description": "Side effects of its code, its own and what reaches it through calls (include effects). Empty: analysed and touches nothing outside (verified pure). Absent: not analysed (a field, an auto-property, a member without a body)." },
+        "effectsPropagated": { "$ref": "#/$defs/effectTokens", "description": "The tokens of effects its own body does not cause, which reach it only through a call; absent when none." },
+        "effectsVia": {
+          "type": "object",
+          "description": "Per token of effectsPropagated the step it arrives through (include effectsVia): the ID of a member it calls, one nearest to a member whose own body causes it (through an interface, an implementation), or a type ID where it arrives through a unit of that type without a member node (static initialization or a constructor the compiler adds), and the chain ends there. A token without an entry arrives through code the model does not hold.",
+          "propertyNames": { "$ref": "#/$defs/word" },
+          "additionalProperties": { "$ref": "#/$defs/id" }
+        },
+        "insights": { "type": "array", "items": { "$ref": "#/$defs/insight" } },
+        "insightsTotal": { "$ref": "#/$defs/count" }
+      }
+    },
+    "effectTokens": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/word" },
+      "description": "Side-effect tokens: io, network, database, serialization, logging, cache, messaging, unknown (analyses.effects.vocabulary). Readers keep unknown tokens as written."
+    },
+    "typeLifecycle": {
+      "type": "object",
+      "description": "Who creates, provides, injects and refers to the type (include lifecycle). Per bucket at most analyses.lifecycle.cap IDs, ordinal; <bucket>Total counts all, and 0 is measured none.",
+      "properties": {
+        "createdBy": { "type": "array", "items": { "type": "string", "minLength": 1 }, "description": "Member IDs whose body creates the type." },
+        "createdByTotal": { "$ref": "#/$defs/count" },
+        "providedBy": { "type": "array", "items": { "type": "string", "minLength": 1 }, "description": "Member IDs whose return type names the type, itself or as a type argument." },
+        "providedByTotal": { "$ref": "#/$defs/count" },
+        "injectedInto": { "type": "array", "items": { "type": "string", "minLength": 1 }, "description": "Type IDs that take the type as an injected constructor parameter." },
+        "injectedIntoTotal": { "$ref": "#/$defs/count" },
+        "referencedBy": { "type": "array", "items": { "type": "string", "minLength": 1 }, "description": "Type IDs with any relation to the type, but a documentation cref." },
+        "referencedByTotal": { "$ref": "#/$defs/count" }
+      }
+    },
+    "insight": {
+      "type": "object",
+      "required": ["producer", "severity", "state", "text"],
+      "properties": {
+        "producer": { "type": "string", "minLength": 1 },
+        "severity": { "$ref": "#/$defs/word", "description": "critical, warning, info or ok: the severity of the producer's run, not of the line." },
+        "state": { "$ref": "#/$defs/word", "description": "open, inProgress, resolved, suppressed (by design) or dismissed (seen). Readers keep unknown states as written." },
+        "member": { "type": "string", "minLength": 1, "description": "On a type: the name of the member the line is about, where the type holds several members of that name." },
+        "text": { "type": "string", "description": "The producer's line, which states the measured value." }
+      }
+    },
+    "registration": {
+      "type": "object",
+      "description": "One registration call of the container.",
+      "properties": {
+        "service": { "type": "string", "minLength": 1, "description": "Type ID where the name resolves to one type of the model." },
+        "serviceName": { "type": "string", "minLength": 1 },
+        "serviceForm": { "$ref": "#/$defs/word", "description": "dynamic: the service is a runtime value; serviceName is then absent." },
+        "implementation": { "type": "string", "minLength": 1 },
+        "implementationName": { "type": "string", "minLength": 1 },
+        "implementationForm": { "$ref": "#/$defs/word", "description": "factory, dynamic or unknown; implementationName is then absent." },
+        "lifetime": { "$ref": "#/$defs/word", "description": "singleton, scoped, transient or dynamic." },
+        "file": { "type": "string", "minLength": 1 },
+        "line": { "$ref": "#/$defs/line" },
+        "member": { "type": "string", "minLength": 1 },
+        "declaringMethod": { "type": "string", "minLength": 1 },
+        "project": { "type": "string", "minLength": 1 },
+        "key": { "type": "string" },
+        "keyMayBeNull": { "type": "boolean" },
+        "note": { "type": "string" },
+        "test": { "type": "boolean", "description": "The call stands in a test project; it binds no edge." }
+      }
+    },
+    "route": {
+      "type": "object",
+      "required": ["source"],
+      "properties": {
+        "source": { "$ref": "#/$defs/word", "description": "controller or minimalApi." },
+        "verbs": { "type": "array", "items": { "type": "string", "minLength": 1 }, "description": "HTTP methods, * for every one; absent when they are not constants." },
+        "template": { "type": "string", "minLength": 1, "description": "With a leading slash and the prefixes joined; absent when a part is no constant." },
+        "templateExpression": { "type": "string", "minLength": 1, "description": "Without template: the source text of the argument that is no constant." },
+        "prefixKnown": { "type": "boolean", "description": "false: a group the call is mapped on was not followed, so a prefix may be missing." },
+        "member": { "type": "string", "minLength": 1 },
+        "type": { "type": "string", "minLength": 1 },
+        "file": { "type": "string", "minLength": 1 },
+        "line": { "$ref": "#/$defs/line" },
+        "handler": { "$ref": "#/$defs/word", "description": "Minimal API: method, lambda or other." },
+        "authorization": {
+          "type": "object",
+          "required": ["effective"],
+          "description": "Absent: no attribute or call states it, which does not mean open.",
+          "properties": {
+            "effective": { "enum": ["required", "anonymous"] },
+            "from": { "$ref": "#/$defs/word", "description": "member, type, route or group." }
+          }
+        }
+      }
+    },
+    "effectsAnalysis": {
+      "type": "object",
+      "description": "Side effects per member and type (include effects).",
+      "required": ["version"],
+      "properties": {
+        "version": { "type": "integer", "minimum": 1 },
+        "source": { "type": "string" },
+        "vocabulary": {
+          "type": "array",
+          "items": { "type": "object", "required": ["token"], "properties": { "token": { "type": "string" }, "meaning": { "type": "string" } } }
+        },
+        "fields": { "type": "string" },
+        "propagation": { "type": "string" },
+        "via": { "type": "string", "description": "What effectsVia means on members (include effectsVia)." },
+        "members": { "type": "object", "properties": { "analysed": { "$ref": "#/$defs/count" }, "pure": { "$ref": "#/$defs/count" }, "notAnalysed": { "$ref": "#/$defs/count" } } },
+        "types": { "type": "object", "properties": { "analysed": { "$ref": "#/$defs/count" }, "pure": { "$ref": "#/$defs/count" } } },
+        "counts": {
+          "type": "object",
+          "description": "Members per token: direct where the member's own body causes it, propagated where it arrives through a call.",
+          "additionalProperties": { "type": "object", "properties": { "direct": { "$ref": "#/$defs/count" }, "propagated": { "$ref": "#/$defs/count" } } }
+        },
+        "limits": { "$ref": "#/$defs/limits" }
+      }
+    },
+    "lifecycleAnalysis": {
+      "type": "object",
+      "description": "Who creates, provides, injects and refers to each type (include lifecycle).",
+      "required": ["version"],
+      "properties": {
+        "version": { "type": "integer", "minimum": 1 },
+        "cap": { "$ref": "#/$defs/count" },
+        "types": { "$ref": "#/$defs/count" },
+        "units": { "$ref": "#/$defs/count" },
+        "typesWith": { "type": "object", "additionalProperties": { "$ref": "#/$defs/count" } },
+        "unitsWithoutMember": { "$ref": "#/$defs/count" },
+        "ambiguousNames": { "$ref": "#/$defs/count" },
+        "rules": { "type": "object", "additionalProperties": { "type": "string" } },
+        "meaning": { "type": "string" },
+        "limits": { "$ref": "#/$defs/limits" }
+      }
+    },
+    "injectionAnalysis": {
+      "type": "object",
+      "description": "Registrations of the dependency injection container (include injection). verdict notRun: the registrations are not known.",
+      "required": ["version"],
+      "properties": {
+        "version": { "type": "integer", "minimum": 1 },
+        "verdict": { "$ref": "#/$defs/word", "description": "complete or notRun." },
+        "reason": { "type": "string" },
+        "registrationCount": { "$ref": "#/$defs/count" },
+        "testRegistrations": { "$ref": "#/$defs/count" },
+        "services": { "$ref": "#/$defs/count" },
+        "servicesInModel": { "$ref": "#/$defs/count" },
+        "implementationsInModel": { "$ref": "#/$defs/count" },
+        "keyed": { "$ref": "#/$defs/count" },
+        "ambiguousNames": { "$ref": "#/$defs/count" },
+        "injectEdges": { "$ref": "#/$defs/count" },
+        "injectEdgesEnriched": { "$ref": "#/$defs/count" },
+        "injectEdgesPartial": { "$ref": "#/$defs/count" },
+        "registrations": { "type": "array", "items": { "$ref": "#/$defs/registration" } },
+        "rule": { "type": "string" },
+        "vocabulary": { "type": "object", "additionalProperties": { "type": "string" } },
+        "meaning": { "type": "string" },
+        "limits": { "$ref": "#/$defs/limits" }
+      }
+    },
+    "insightsAnalysis": {
+      "type": "object",
+      "description": "Findings of the insight producers (include insights). triage notRead: no triage was read, every line is open.",
+      "required": ["version"],
+      "properties": {
+        "version": { "type": "integer", "minimum": 1 },
+        "source": { "type": "string" },
+        "profile": {
+          "type": "object",
+          "properties": {
+            "id": { "type": "string" },
+            "name": { "type": "string" },
+            "source": { "type": "string" },
+            "thresholds": { "type": "object", "additionalProperties": { "type": "number" } }
+          }
+        },
+        "triage": { "$ref": "#/$defs/word", "description": "read or notRead." },
+        "session": { "type": "string" },
+        "states": { "type": "array", "items": { "type": "string" } },
+        "severities": { "type": "array", "items": { "type": "string" } },
+        "fields": { "type": "string" },
+        "onTypes": { "$ref": "#/$defs/count", "description": "Lines placed on types (lines, not nodes)." },
+        "onMembers": { "$ref": "#/$defs/count", "description": "Lines placed on members." },
+        "cappedNodes": { "$ref": "#/$defs/count" },
+        "unplaced": { "type": "object", "additionalProperties": { "$ref": "#/$defs/count" } },
+        "bySeverity": { "type": "object", "additionalProperties": { "$ref": "#/$defs/count" } },
+        "byState": { "type": "object", "additionalProperties": { "$ref": "#/$defs/count" } },
+        "producers": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["id"],
+            "properties": {
+              "id": { "type": "string", "minLength": 1 },
+              "severity": { "type": "string" },
+              "title": { "type": "string" },
+              "findings": { "$ref": "#/$defs/count" },
+              "states": { "type": "object", "additionalProperties": { "$ref": "#/$defs/count" } },
+              "unplaced": { "$ref": "#/$defs/count" }
+            }
+          }
+        },
+        "limits": { "$ref": "#/$defs/limits" }
+      }
+    },
+    "routesAnalysis": {
+      "type": "object",
+      "description": "HTTP routes (include routes): controller actions and minimal-API Map calls.",
+      "required": ["version"],
+      "properties": {
+        "version": { "type": "integer", "minimum": 1 },
+        "total": { "$ref": "#/$defs/count", "description": "Every route, also those beyond cap." },
+        "controller": { "$ref": "#/$defs/count" },
+        "minimalApi": { "$ref": "#/$defs/count" },
+        "conventionalActions": { "$ref": "#/$defs/count" },
+        "minimalApiVerdict": { "$ref": "#/$defs/word", "description": "read, or notRun (only controller routes are listed)." },
+        "unboundCalls": { "$ref": "#/$defs/count" },
+        "handlersNotMembers": { "$ref": "#/$defs/count" },
+        "cap": { "$ref": "#/$defs/count" },
+        "meaning": { "type": "string" },
+        "items": { "type": "array", "items": { "$ref": "#/$defs/route" } },
+        "limits": { "$ref": "#/$defs/limits" }
+      }
+    },
+    "attribute": {
+      "type": "object",
+      "required": ["name"],
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "description": "Without namespace, type arguments and the Attribute suffix." },
+        "full": { "type": "string", "minLength": 1, "description": "The attribute class's full name; absent where it equals name." },
+        "args": { "type": "string", "description": "The argument list as written, whitespace collapsed, cut at 120 characters with ...; absent without arguments." }
+      }
+    },
+    "testedBy": {
+      "type": "object",
+      "required": ["testType", "testMethod", "reason"],
+      "properties": {
+        "testType": { "type": "string", "minLength": 1 },
+        "testMethod": { "type": "string", "minLength": 1 },
+        "reason": { "type": "string", "pattern": "^[a-z][a-zA-Z0-9]*(-[a-z][a-zA-Z0-9]*)*$", "description": "invokes, invokes-via, accesses, accesses-via, constructs, constructs-via; readers keep unknown reasons as written." }
+      }
+    },
+    "memberEdgesCompact": {
+      "type": "object",
+      "description": "memberEdges in a compact form (include memberEdgesCompact, AICB 0.5.530.230); requires members. Readers turn it into memberEdges; a file with both keeps memberEdges.",
+      "required": ["kinds", "rows"],
+      "properties": {
+        "kinds": { "type": "array", "items": { "type": "string", "minLength": 1 }, "description": "The distinct kinds of the rows, sorted (call, use, event; open: readers keep unknown kinds)." },
+        "rows": {
+          "type": "array",
+          "description": "One row per relation: [fromIndex, toIndex, kindIndex, count, generatedCount?]. fromIndex and toIndex are positions in members as this file lists them, kindIndex a position in kinds, count at least 1; generatedCount only when above 0.",
+          "items": { "type": "array", "items": { "type": "integer", "minimum": 0 }, "minItems": 4, "maxItems": 5 }
+        }
+      }
+    },
+    "edge": {
+      "type": "object",
+      "description": "Aggregated relation between two types, one per (from, to, kind). Known kinds: call, inherit (base class or interface), use, inject, event. Readers treat unknown kinds like use.",
+      "required": ["from", "to", "kind", "count"],
+      "properties": {
+        "from": { "type": "string", "minLength": 1 },
+        "to": { "type": "string", "minLength": 1 },
+        "kind": { "type": "string", "pattern": "^[a-z][a-zA-Z]*$" },
+        "count": { "type": "integer", "minimum": 1 },
+        "uncertain": { "type": "boolean" },
+        "uncertainReason": { "$ref": "#/$defs/word", "description": "Why it is uncertain, e.g. implementedOutside (analyses.edges.uncertainReasons)." },
+        "docCrefOnly": { "type": "boolean", "description": "Every reference is a documentation cref (see cref): no declaration, body or attribute names the target. Such a relation keeps nothing in use; CodeCivitas does not count it as a relation." },
+        "generatedCount": { "$ref": "#/$defs/count", "description": "Locations in generated code." },
+        "implementations": { "type": "array", "items": { "type": "string", "minLength": 1 }, "description": "On an inject edge (include injection): the type IDs the production registrations of the injected service bind to it, at most 10. Absent: none known, which does not mean unbound." },
+        "implementationsTotal": { "$ref": "#/$defs/count", "description": "All bound implementations, when more than implementations lists." },
+        "implementationsPartial": { "type": "boolean", "description": "A registration of the service binds something the model has no type for (a factory, a runtime value, an outside type)." }
+      }
+    },
+    "note": {
+      "type": "object",
+      "description": "A code note: code kept on purpose (keep) or to be changed with care (caution); or a sign (notes version 2): an [Obsolete] (obsolete) or a task comment (task).",
+      "required": ["kind", "form"],
+      "properties": {
+        "kind": { "type": "string", "minLength": 1, "description": "keep, caution, obsolete or task; readers ignore unknown kinds." },
+        "text": { "type": "string", "description": "The reason as written; absent when none was given." },
+        "form": { "enum": ["comment", "attribute", "suppression"] },
+        "via": { "type": "string", "description": "The attribute or rule the note was read from." },
+        "file": { "type": "integer", "minimum": 0, "description": "Index into files of the owning type." },
+        "line": { "$ref": "#/$defs/line" },
+        "error": { "type": "boolean", "description": "With kind obsolete: a use is a compile error." }
+      }
+    },
+    "notesAnalysis": {
+      "type": "object",
+      "required": ["version", "syntax", "placement"],
+      "properties": {
+        "version": { "type": "integer", "minimum": 1 },
+        "syntax": {
+          "type": "object",
+          "description": "Per note kind an example and a pattern for one source line. Readers find notes with the pattern and never build the spelling in.",
+          "additionalProperties": {
+            "type": "object",
+            "required": ["example", "pattern"],
+            "properties": {
+              "example": { "type": "string" },
+              "pattern": { "type": "string", "description": "A regular expression for one source line; .NET and JavaScript read it alike." }
+            }
+          }
+        },
+        "placement": { "type": "string", "description": "Where a note stands, e.g. lineBeforeDeclaration." },
+        "aiTags": {
+          "type": "object",
+          "properties": {
+            "example": { "type": "string" },
+            "typeKeys": { "type": "array", "items": { "type": "string" } },
+            "memberKeys": { "type": "array", "items": { "type": "string" } }
+          }
+        },
+        "signs": {
+          "type": "object",
+          "description": "Version 2: what the signs obsolete and task mean, and which task keywords are read.",
+          "properties": {
+            "obsolete": { "type": "string" },
+            "task": { "type": "string" },
+            "taskKeywords": { "type": "array", "items": { "type": "string" } },
+            "limits": { "$ref": "#/$defs/limits" }
+          }
+        }
+      }
+    },
+    "usage": {
+      "type": "object",
+      "description": "Classification of use, computed without the notes. A node without usage is used, or not judged (see usageAnalysis.notJudged).",
+      "required": ["state"],
+      "properties": {
+        "state": { "enum": ["unused", "testsOnly", "root"] },
+        "root": { "type": "string", "description": "With state root, the kind of root: entryPoint, test, publicApi, framework, markup, declared or generated. Readers ignore unknown kinds." },
+        "confidence": { "enum": ["likely", "possible"] },
+        "reasons": { "type": "array", "items": { "type": "string" }, "description": "noReferences, unreachable, testsOnly." },
+        "depth": { "type": "integer", "minimum": 0, "description": "0 = nothing refers to it; 1 = only unused code or an island; n + 1 = its nearest user has depth n." },
+        "doubts": { "type": "array", "items": { "type": "string" }, "description": "nameInText, registeredByScan, publicInLibrary, friendAssembly, serialized, boundByName, dynamicUse, otherConfiguration, usedByDoubtful. Readers ignore unknown doubts." },
+        "entry": {
+          "type": "object",
+          "description": "With a root of kind entryPoint, framework or markup: what kind of entry, where the rule that made it a root names one (analyses.usage.entryKinds).",
+          "required": ["kind"],
+          "properties": {
+            "kind": { "$ref": "#/$defs/word", "description": "main, topLevel, controller, action, middleware, filter, hostedService, httpModule, page, pageHandler, viewComponent, hubMethod, view, mcpTool, mcpResource, migration, generatorHost, mefPart, attribute, override, implementation, pattern or role. Readers keep unknown kinds as written." },
+            "via": { "type": "string", "minLength": 1, "description": "The attribute, member or role the kind names." }
+          }
+        }
+      }
+    },
+    "usageAnalysis": {
+      "type": "object",
+      "required": ["version", "roots"],
+      "properties": {
+        "version": { "type": "integer", "minimum": 1 },
+        "roots": { "type": "object", "additionalProperties": { "type": "integer", "minimum": 0 }, "description": "Number of roots per kind. Top-level statements are the type Program with the member <Main>$ (entry kind topLevel); a file of them the provider recorded without a node counts as one entryPoint that no type or member carries (older models: every such file)." },
+        "notJudged": { "type": "array", "items": { "type": "string" }, "description": "IDs of projects whose types carry no usage because unread code could use them. Test projects (outputKind test) and generated types are not judged either and are not listed." },
+        "entryKinds": { "type": "object", "additionalProperties": { "type": "string" }, "description": "Per entry kind one sentence (version 2 on)." },
+        "reachedVia": { "type": "string", "description": "What reachedVia means (version 3 on)." },
+        "reachedViaKinds": { "type": "object", "additionalProperties": { "type": "string" }, "description": "Per step kind of reachedVia one sentence." },
+        "reachedViaUserForms": { "type": "object", "additionalProperties": { "type": "string" }, "description": "Per userForm of a step of kind user one sentence." },
+        "limits": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "rolesAnalysis": {
+      "type": "object",
+      "description": "How roles were given: the rule and origin behind each role value, and a tally per value.",
+      "required": ["version"],
+      "properties": {
+        "version": { "type": "integer", "minimum": 1 },
+        "rules": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["value", "source", "rule"],
+            "properties": {
+              "value": { "type": "string", "minLength": 1 },
+              "source": { "enum": ["fact", "explicit", "rule", "inferred"] },
+              "rule": { "type": "string" }
+            }
+          }
+        },
+        "values": { "type": "array", "items": { "$ref": "#/$defs/classTally" } },
+        "limits": { "$ref": "#/$defs/limits" }
+      }
+    },
+    "layersAnalysis": {
+      "type": "object",
+      "description": "The layers in their order, and a tally per value with the place in the order it takes.",
+      "required": ["version"],
+      "properties": {
+        "version": { "type": "integer", "minimum": 1 },
+        "order": { "type": "array", "items": { "type": "string", "minLength": 1 }, "description": "The layers in order, the first innermost (e.g. Contracts, Domain, Application, Infrastructure, Presentation)." },
+        "direction": { "type": "string", "description": "What a relation against the order is." },
+        "profile": { "type": "string", "description": "The layer profile of the solution, when one was used." },
+        "values": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "allOf": [{ "$ref": "#/$defs/classTally" }],
+            "properties": { "rankedAs": { "type": "string", "minLength": 1, "description": "The value of order this value takes its place as (UI as Presentation); absent: no place, not judged." } }
+          }
+        },
+        "rules": {
+          "type": "array",
+          "description": "The namespace rules of the layer profile the layers were judged by, in the order they are tried; the first that matches decides (include layerRules). [] without a profile.",
+          "items": {
+            "type": "object",
+            "required": ["pattern", "matchType", "layer"],
+            "properties": {
+              "pattern": { "type": "string", "minLength": 1 },
+              "matchType": { "type": "string", "minLength": 1, "description": "Contains, StartsWith, EndsWith or Exact, against the namespace, ignoring case." },
+              "layer": { "type": "string", "minLength": 1 },
+              "project": { "type": "string", "minLength": 1, "description": "Only types of the project with this name; absent: every project." }
+            }
+          }
+        },
+        "limits": { "$ref": "#/$defs/limits" }
+      }
+    },
+    "edgesAnalysis": {
+      "type": "object",
+      "description": "What uncertainReason and docCrefOnly on relations mean.",
+      "required": ["version"],
+      "properties": {
+        "version": { "type": "integer", "minimum": 1 },
+        "uncertainReasons": { "type": "object", "additionalProperties": { "type": "string" }, "description": "Per uncertainReason one sentence." },
+        "limits": { "$ref": "#/$defs/limits" }
+      }
+    },
+    "membersAnalysis": {
+      "type": "object",
+      "description": "The forms of member and type IDs, and the meaning of the member facts (overrides, implements, complexity, signature).",
+      "required": ["version"],
+      "properties": {
+        "version": { "type": "integer", "minimum": 1 },
+        "ids": { "type": "string" },
+        "typeIds": { "type": "string" },
+        "idForms": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["name", "form", "example"],
+            "properties": { "name": { "type": "string" }, "form": { "type": "string" }, "example": { "type": "string" } }
+          }
+        },
+        "stable": { "type": "string" },
+        "kin": { "type": "string" },
+        "complexity": { "type": "string" },
+        "signature": { "type": "string" },
+        "limits": { "$ref": "#/$defs/limits" }
+      }
+    },
+    "fingerprintsAnalysis": {
+      "type": "object",
+      "description": "Content fingerprints of files, types and members. Hashes compare only between models of the same version.",
+      "required": ["version"],
+      "properties": {
+        "version": { "type": "integer", "minimum": 1 },
+        "format": { "type": "string" },
+        "files": { "type": "string" },
+        "types": { "type": "string" },
+        "members": { "type": "string" },
+        "comparable": { "type": "string" },
+        "limits": { "$ref": "#/$defs/limits" }
+      }
+    },
+    "summariesAnalysis": {
+      "type": "object",
+      "description": "Documentation summaries: how many types and members carry one, and how a summary is made.",
+      "required": ["version"],
+      "properties": {
+        "version": { "type": "integer", "minimum": 1 },
+        "types": { "$ref": "#/$defs/count" },
+        "typesTotal": { "$ref": "#/$defs/count" },
+        "members": { "$ref": "#/$defs/count" },
+        "membersTotal": { "$ref": "#/$defs/count" },
+        "partialConflicts": { "$ref": "#/$defs/count" },
+        "summary": { "type": "string" },
+        "limits": { "$ref": "#/$defs/limits" }
+      }
+    },
+    "semanticsAnalysis": {
+      "type": "object",
+      "description": "Domain, responsibility and context of types (domain of members) as classified values, with a tally per axis.",
+      "required": ["version"],
+      "properties": {
+        "version": { "type": "integer", "minimum": 1 },
+        "axes": { "type": "array", "items": { "type": "string" } },
+        "memberAxes": { "type": "array", "items": { "type": "string" } },
+        "meaning": { "type": "string" },
+        "values": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "allOf": [{ "$ref": "#/$defs/classTally" }],
+              "properties": {
+                "members": { "$ref": "#/$defs/count" },
+                "rules": { "type": "array", "items": { "type": "string" }, "description": "Version 2: the names of the rules of domainRules behind the value." }
+              }
+            }
+          }
+        },
+        "explicitlyNone": { "type": "object", "additionalProperties": { "$ref": "#/$defs/count" } },
+        "inferredLeftOut": { "type": "object", "additionalProperties": { "$ref": "#/$defs/count" } },
+        "domainRules": {
+          "type": "array",
+          "description": "Version 2: the solution's domain map as the provider read it. A type takes the domain of the rule whose namespace prefix (on segment boundaries) is the longest that matches, at a tie the rule naming its project, then the first; a project-only rule counts as length 0; an author's tag wins.",
+          "items": {
+            "type": "object",
+            "required": ["domain"],
+            "properties": {
+              "namespace": { "type": "string", "minLength": 1 },
+              "project": { "type": "string", "minLength": 1, "description": "The project's name." },
+              "domain": { "type": "string", "minLength": 1 },
+              "rule": { "type": "string", "description": "The rule's name, as values.domain[].rules names it." }
+            }
+          }
+        },
+        "limits": { "$ref": "#/$defs/limits" }
+      }
+    },
+    "diagnosticCounts": {
+      "type": "object",
+      "required": ["errors", "warnings", "infos"],
+      "properties": { "errors": { "$ref": "#/$defs/count" }, "warnings": { "$ref": "#/$defs/count" }, "infos": { "$ref": "#/$defs/count" } }
+    },
+    "diagnosticsAnalysis": {
+      "type": "object",
+      "description": "Compiler diagnostics from an in-memory compilation before the model was written. verdict notRun says nothing about errors (it is not 0 errors).",
+      "required": ["version"],
+      "properties": {
+        "version": { "type": "integer", "minimum": 1 },
+        "verdict": { "$ref": "#/$defs/word", "description": "complete, partial, inconclusive or notRun." },
+        "reason": { "type": "string" },
+        "projectsScanned": { "$ref": "#/$defs/count" },
+        "incompleteProjects": { "type": "array", "items": { "type": "string" } },
+        "errorCount": { "$ref": "#/$defs/count" },
+        "warningCount": { "$ref": "#/$defs/count" },
+        "infoCount": { "$ref": "#/$defs/count" },
+        "onTypes": { "$ref": "#/$defs/count" },
+        "outsideTypes": { "$ref": "#/$defs/count" },
+        "files": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["path", "errors", "warnings", "infos"],
+            "properties": {
+              "path": { "type": "string", "minLength": 1 },
+              "errors": { "$ref": "#/$defs/count" },
+              "warnings": { "$ref": "#/$defs/count" },
+              "infos": { "$ref": "#/$defs/count" },
+              "itemsTotal": { "$ref": "#/$defs/count" },
+              "items": {
+                "type": "array",
+                "description": "At most 20 per file, errors first.",
+                "items": {
+                  "type": "object",
+                  "required": ["id", "severity", "message", "line"],
+                  "properties": {
+                    "id": { "type": "string", "minLength": 1 },
+                    "severity": { "$ref": "#/$defs/word" },
+                    "message": { "type": "string" },
+                    "line": { "$ref": "#/$defs/line" },
+                    "column": { "$ref": "#/$defs/line" }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "unlocated": {
+          "type": "object",
+          "description": "Diagnostics without a source location (a reference that does not bind, for example).",
+          "properties": {
+            "errors": { "$ref": "#/$defs/count" },
+            "warnings": { "$ref": "#/$defs/count" },
+            "infos": { "$ref": "#/$defs/count" },
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": ["id", "severity", "message"],
+                "properties": { "id": { "type": "string", "minLength": 1 }, "severity": { "$ref": "#/$defs/word" }, "message": { "type": "string" } }
+              }
+            }
+          }
+        },
+        "limits": { "$ref": "#/$defs/limits" }
+      }
+    },
+    "refactorPriorityAnalysis": {
+      "type": "object",
+      "description": "Complex production methods no test calls directly, by cyclomatic complexity, highest first (no score).",
+      "required": ["version"],
+      "properties": {
+        "version": { "type": "integer", "minimum": 1 },
+        "rule": { "type": "string" },
+        "complex": { "$ref": "#/$defs/count" },
+        "uncovered": { "$ref": "#/$defs/count" },
+        "candidates": { "$ref": "#/$defs/count" },
+        "notMembers": { "$ref": "#/$defs/count" },
+        "reachedOnlyThroughDispatch": { "$ref": "#/$defs/count" },
+        "items": {
+          "type": "array",
+          "description": "At most 50.",
+          "items": {
+            "type": "object",
+            "required": ["member", "complexity", "testState"],
+            "properties": {
+              "member": { "type": "string", "minLength": 1 },
+              "complexity": { "$ref": "#/$defs/count" },
+              "parameters": { "$ref": "#/$defs/count" },
+              "testState": { "$ref": "#/$defs/word", "description": "none, indirect or unknown." },
+              "depth": { "$ref": "#/$defs/count" },
+              "why": { "type": "array", "items": { "type": "string" } }
+            }
+          }
+        },
+        "limits": { "$ref": "#/$defs/limits" }
+      }
+    },
+    "cycle": {
+      "type": "object",
+      "required": ["nodes", "cycle"],
+      "properties": {
+        "nodes": { "type": "array", "minItems": 2, "items": { "type": "string", "minLength": 1 }, "description": "Type or project IDs, in ordinal order." },
+        "cycle": { "type": "array", "items": { "type": "string", "minLength": 1 }, "description": "One shortest closed path through nodes[0], in path order; the last node relates back to the first." },
+        "projects": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+        "edgeCount": { "$ref": "#/$defs/count" },
+        "edges": {
+          "type": "array",
+          "description": "Relations inside the cycle, at most 50.",
+          "items": {
+            "type": "object",
+            "required": ["from", "to", "kind"],
+            "properties": { "from": { "type": "string" }, "to": { "type": "string" }, "kind": { "type": "string" } }
+          }
+        }
+      }
+    },
+    "cyclesAnalysis": {
+      "type": "object",
+      "description": "Dependency cycles (strongly connected components of two or more) between types and between projects, over every kind of relation but those only a documentation cref makes, tests included; largest first.",
+      "required": ["version"],
+      "properties": {
+        "version": { "type": "integer", "minimum": 1 },
+        "typeCycles": { "$ref": "#/$defs/count" },
+        "typesInCycles": { "$ref": "#/$defs/count" },
+        "projectCycles": { "$ref": "#/$defs/count" },
+        "meaning": { "type": "string" },
+        "types": { "type": "array", "items": { "$ref": "#/$defs/cycle" } },
+        "projects": { "type": "array", "items": { "$ref": "#/$defs/cycle" } },
+        "limits": { "$ref": "#/$defs/limits" }
+      }
+    },
+    "returnsSemanticAnalysis": {
+      "type": "object",
+      "description": "The kinds of methods by name and return type: a naming convention (source inferred), the first matching rule decides.",
+      "required": ["version"],
+      "properties": {
+        "version": { "type": "integer", "minimum": 1 },
+        "source": { "enum": ["fact", "explicit", "rule", "inferred"] },
+        "meaning": { "type": "string" },
+        "values": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["value"],
+            "properties": { "value": { "type": "string" }, "meaning": { "type": "string" }, "members": { "$ref": "#/$defs/count" } }
+          }
+        },
+        "limits": { "$ref": "#/$defs/limits" }
+      }
+    },
+    "attributesAnalysis": {
+      "type": "object",
+      "description": "Attributes per type and member, and the authorization of methods.",
+      "required": ["version"],
+      "properties": {
+        "version": { "type": "integer", "minimum": 1 },
+        "typesWith": { "$ref": "#/$defs/count" },
+        "membersWith": { "$ref": "#/$defs/count" },
+        "meaning": { "type": "string" },
+        "authorization": { "type": "string" },
+        "limits": { "$ref": "#/$defs/limits" }
+      }
+    },
+    "testedByAnalysis": {
+      "type": "object",
+      "description": "The tests that reach each type and member, from the member relations (no test was run).",
+      "required": ["version"],
+      "properties": {
+        "version": { "type": "integer", "minimum": 1 },
+        "tests": { "$ref": "#/$defs/count" },
+        "typesWith": { "$ref": "#/$defs/count" },
+        "membersWith": { "$ref": "#/$defs/count" },
+        "cap": { "$ref": "#/$defs/count" },
+        "cappedTypes": { "$ref": "#/$defs/count" },
+        "cappedMembers": { "$ref": "#/$defs/count" },
+        "meaning": { "type": "string" },
+        "reasons": {
+          "type": "array",
+          "items": { "type": "object", "required": ["value"], "properties": { "value": { "type": "string" }, "meaning": { "type": "string" } } }
+        },
+        "limits": { "$ref": "#/$defs/limits" }
+      }
+    },
+    "testsAnalysis": {
+      "type": "object",
+      "description": "How tests reach the code, from recorded calls (no test was run).",
+      "required": ["version"],
+      "properties": {
+        "version": { "type": "integer", "minimum": 1 },
+        "population": { "type": "string", "description": "Which members are judged." },
+        "judged": { "$ref": "#/$defs/count" },
+        "states": { "type": "object", "additionalProperties": { "$ref": "#/$defs/count" } },
+        "notMembers": { "description": "What is not judged although it is a member (a number or a sentence)." },
+        "notMembersMeaning": { "type": "string", "description": "What notMembers counts." },
+        "meaning": { "type": "string" },
+        "typeTally": { "type": "string" },
+        "limits": { "$ref": "#/$defs/limits" }
+      }
+    }
+  }
+}

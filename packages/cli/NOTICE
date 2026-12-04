@@ -1,0 +1,14 @@
+CodeCivitas
+Copyright (c) 2026 Gregor Dadera
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+This package bundles third-party software:
+
+- dist/cli.js and the files beside it: the MCP TypeScript SDK, ws, zod and their dependencies (MIT and similar
+  licenses). dist/THIRD_PARTY_LICENSES.txt lists their names, versions and license texts.
+- dist/window/: three.js, camera-controls, CodeMirror, Shiki with grammars from Visual Studio Code and themes from
+  Primer, and their dependencies (MIT). dist/window/THIRD_PARTY_LICENSES.txt lists them.
+
+AICB, which reads .NET solutions for CodeCivitas, is a separate product under its own license. It is not part of this
+package and is installed on its own.

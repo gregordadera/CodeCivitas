@@ -1,0 +1,217 @@
+{
+  "schema": "codecivitas.model/0.1",
+  "source": {
+    "provider": "sample",
+    "providerVersion": "1.0.0",
+    "solution": "Shop.sln",
+    "revision": "v2:0000000000000211",
+    "analyzedAt": "2026-11-28T09:00:00Z",
+    "files": [
+      { "path": "Shop.Web/OrdersController.cs", "hash": "1a2b3c4d5e6f7081" },
+      { "path": "Shop.Web/Billing/Invoice.cs", "hash": "0f1e2d3c4b5a6978" },
+      { "path": "Shop.Web/Billing/Ledger.cs", "hash": "a1b2c3d4e5f60718" },
+      { "path": "Shop.Web/Billing/Payment.cs", "hash": "b2c3d4e5f6071829" },
+      { "path": "Shop.Tests/InvoiceTests.cs", "hash": "c3d4e5f60718293a" },
+      { "path": "../../packages/microsoft.net.test.sdk/17.11.1/build/netcoreapp3.1/Microsoft.NET.Test.Sdk.Program.cs", "hash": "d4e5f60718293a4b", "external": true }
+    ]
+  },
+  "projects": [
+    {
+      "id": "p:Shop.Web", "name": "Shop.Web", "path": "Shop.Web/Shop.Web.csproj", "folder": null, "isTest": false, "analyzed": true, "outputKind": "exe",
+      "packages": [
+        { "name": "Newtonsoft.Json", "version": "12.0.1", "resolved": "12.0.1", "vulnerabilities": [{ "severity": "high", "advisoryUrl": "https://github.com/advisories/GHSA-5crp-9r3c-p9vr" }] },
+        { "name": "Serilog", "version": "4.0.0", "resolved": "4.0.0" }
+      ],
+      "vulnerablePackages": [{ "name": "System.Text.RegularExpressions", "resolved": "4.3.0", "vulnerabilities": [{ "severity": "moderate" }, { "severity": "critical", "advisoryUrl": "https://github.com/advisories/GHSA-cmhx-cq75-c4mj" }] }]
+    },
+    { "id": "p:Shop.Tests", "name": "Shop.Tests", "path": "Shop.Tests/Shop.Tests.csproj", "folder": null, "isTest": true, "analyzed": true, "outputKind": "test" }
+  ],
+  "types": [
+    {
+      "id": "t:Shop.Web|Shop.Web.OrdersController", "project": "p:Shop.Web", "ns": "Shop.Web", "name": "OrdersController",
+      "qualifiedName": "Shop.Web.OrdersController", "kind": "class", "access": "public", "outer": null, "generated": false,
+      "files": [{ "path": "Shop.Web/OrdersController.cs", "start": 1, "end": 30 }],
+      "metrics": { "loc": 30, "members": 3, "methods": 3 },
+      "attributes": [{ "name": "ApiController", "full": "Microsoft.AspNetCore.Mvc.ApiControllerAttribute" }, { "name": "Route", "full": "Microsoft.AspNetCore.Mvc.RouteAttribute", "args": "\"api/orders\"" }],
+      "usage": { "state": "root", "root": "framework", "entry": { "kind": "controller" } }
+    },
+    {
+      "id": "t:Shop.Web|Shop.Web.Billing.Invoice", "project": "p:Shop.Web", "ns": "Shop.Web.Billing", "name": "Invoice",
+      "qualifiedName": "Shop.Web.Billing.Invoice", "kind": "class", "access": "public", "outer": null, "generated": false,
+      "files": [{ "path": "Shop.Web/Billing/Invoice.cs", "start": 1, "end": 40 }],
+      "metrics": { "loc": 40, "members": 3, "methods": 2 },
+      "domain": { "value": "Billing", "source": "rule" },
+      "diagnostics": { "errors": 1, "warnings": 1, "infos": 0 },
+      "testedBy": [
+        { "testType": "t:Shop.Tests|Shop.Tests.InvoiceTests", "testMethod": "m:Shop.Tests|Shop.Tests.InvoiceTests.Totals()", "reason": "invokes" },
+        { "testType": "t:Shop.Tests|Shop.Tests.InvoiceTests", "testMethod": "m:Shop.Tests|Shop.Tests.InvoiceTests.Pays()", "reason": "invokes-via" }
+      ],
+      "testedByTotal": 3
+    },
+    {
+      "id": "t:Shop.Web|Shop.Web.Billing.Ledger", "project": "p:Shop.Web", "ns": "Shop.Web.Billing", "name": "Ledger",
+      "qualifiedName": "Shop.Web.Billing.Ledger", "kind": "class", "access": "internal", "outer": null, "generated": false,
+      "files": [{ "path": "Shop.Web/Billing/Ledger.cs", "start": 1, "end": 20 }],
+      "metrics": { "loc": 20, "members": 1, "methods": 1 },
+      "domain": { "value": "Billing", "source": "rule" }
+    },
+    {
+      "id": "t:Shop.Web|Shop.Web.Billing.Payment", "project": "p:Shop.Web", "ns": "Shop.Web.Billing", "name": "Payment",
+      "qualifiedName": "Shop.Web.Billing.Payment", "kind": "class", "access": "internal", "outer": null, "generated": false,
+      "files": [{ "path": "Shop.Web/Billing/Payment.cs", "start": 1, "end": 20 }],
+      "metrics": { "loc": 20, "members": 1, "methods": 1 },
+      "domain": { "value": "Payments", "source": "explicit" }
+    },
+    {
+      "id": "t:Shop.Tests|Shop.Tests.InvoiceTests", "project": "p:Shop.Tests", "ns": "Shop.Tests", "name": "InvoiceTests",
+      "qualifiedName": "Shop.Tests.InvoiceTests", "kind": "class", "access": "public", "outer": null, "generated": false,
+      "files": [{ "path": "Shop.Tests/InvoiceTests.cs", "start": 1, "end": 30 }],
+      "metrics": { "loc": 30, "members": 3, "methods": 3 },
+      "domain": { "value": "Tests", "source": "rule" }
+    }
+  ],
+  "members": [
+    {
+      "id": "m:Shop.Web|Shop.Web.OrdersController.Get(int)", "type": "t:Shop.Web|Shop.Web.OrdersController", "name": "Get", "kind": "method",
+      "access": "public", "file": 0, "start": 10, "end": 14, "loc": 5, "complexity": 1, "returnsSemantic": "query",
+      "attributes": [{ "name": "Authorize", "full": "Microsoft.AspNetCore.Authorization.AuthorizeAttribute" }, { "name": "HttpGet", "full": "Microsoft.AspNetCore.Mvc.HttpGetAttribute", "args": "\"{id}\"" }],
+      "authorization": { "effective": "required", "from": "member" },
+      "usage": { "state": "root", "root": "framework", "entry": { "kind": "action" } }
+    },
+    {
+      "id": "m:Shop.Web|Shop.Web.OrdersController.Status()", "type": "t:Shop.Web|Shop.Web.OrdersController", "name": "Status", "kind": "method",
+      "access": "public", "file": 0, "start": 16, "end": 20, "loc": 5, "complexity": 1,
+      "attributes": [{ "name": "AllowAnonymous", "full": "Microsoft.AspNetCore.Authorization.AllowAnonymousAttribute" }, { "name": "HttpGet", "full": "Microsoft.AspNetCore.Mvc.HttpGetAttribute", "args": "\"status\"" }],
+      "authorization": { "effective": "anonymous", "from": "member" },
+      "usage": { "state": "root", "root": "framework", "entry": { "kind": "action" } }
+    },
+    {
+      "id": "m:Shop.Web|Shop.Web.OrdersController.Cancel(int)", "type": "t:Shop.Web|Shop.Web.OrdersController", "name": "Cancel", "kind": "method",
+      "access": "public", "file": 0, "start": 22, "end": 28, "loc": 7, "complexity": 2, "returnsSemantic": "command",
+      "usage": { "state": "root", "root": "framework", "entry": { "kind": "action" } }
+    },
+    {
+      "id": "m:Shop.Web|Shop.Web.Billing.Invoice.Total()", "type": "t:Shop.Web|Shop.Web.Billing.Invoice", "name": "Total", "kind": "method",
+      "access": "public", "file": 0, "start": 5, "end": 12, "loc": 8, "complexity": 2, "returnsSemantic": "query",
+      "testedBy": [{ "testType": "t:Shop.Tests|Shop.Tests.InvoiceTests", "testMethod": "m:Shop.Tests|Shop.Tests.InvoiceTests.Totals()", "reason": "invokes" }],
+      "testedByTotal": 1
+    },
+    {
+      "id": "m:Shop.Web|Shop.Web.Billing.Invoice.Amount", "type": "t:Shop.Web|Shop.Web.Billing.Invoice", "name": "Amount", "kind": "property",
+      "access": "public", "file": 0, "start": 3, "end": 3, "loc": 1,
+      "reachedVia": { "kind": "call", "from": "m:Shop.Web|Shop.Web.OrdersController.Get(int)" }
+    },
+    {
+      "id": "m:Shop.Web|Shop.Web.Billing.Invoice.Pay(Shop.Web.Billing.Payment)", "type": "t:Shop.Web|Shop.Web.Billing.Invoice", "name": "Pay", "kind": "method",
+      "access": "public", "file": 0, "start": 14, "end": 30, "loc": 17, "complexity": 3
+    },
+    {
+      "id": "m:Shop.Web|Shop.Web.Billing.Ledger.Record(Shop.Web.Billing.Invoice)", "type": "t:Shop.Web|Shop.Web.Billing.Ledger", "name": "Record", "kind": "method",
+      "access": "public", "file": 0, "start": 3, "end": 18, "loc": 16, "complexity": 2, "returnsSemantic": "command",
+      "reachedVia": { "kind": "user", "user": "global::Shop.Web.Billing.Invoice.Amount.get", "userForm": "accessor", "userNode": "m:Shop.Web|Shop.Web.Billing.Invoice.Amount" }
+    },
+    {
+      "id": "m:Shop.Web|Shop.Web.Billing.Payment.IsSettled()", "type": "t:Shop.Web|Shop.Web.Billing.Payment", "name": "IsSettled", "kind": "method",
+      "access": "public", "file": 0, "start": 3, "end": 18, "loc": 16, "complexity": 1, "returnsSemantic": "predicate"
+    },
+    {
+      "id": "m:Shop.Tests|Shop.Tests.InvoiceTests.Totals()", "type": "t:Shop.Tests|Shop.Tests.InvoiceTests", "name": "Totals", "kind": "method",
+      "access": "public", "file": 0, "start": 5, "end": 10, "loc": 6, "complexity": 1,
+      "attributes": [{ "name": "Fact", "full": "Xunit.FactAttribute" }]
+    },
+    {
+      "id": "m:Shop.Tests|Shop.Tests.InvoiceTests.Pays()", "type": "t:Shop.Tests|Shop.Tests.InvoiceTests", "name": "Pays", "kind": "method",
+      "access": "public", "file": 0, "start": 12, "end": 18, "loc": 7, "complexity": 1,
+      "attributes": [{ "name": "Fact", "full": "Xunit.FactAttribute" }]
+    },
+    {
+      "id": "m:Shop.Tests|Shop.Tests.InvoiceTests.Records()", "type": "t:Shop.Tests|Shop.Tests.InvoiceTests", "name": "Records", "kind": "method",
+      "access": "public", "file": 0, "start": 20, "end": 26, "loc": 7, "complexity": 1,
+      "attributes": [{ "name": "Fact", "full": "Xunit.FactAttribute" }]
+    }
+  ],
+  "edges": [
+    { "from": "t:Shop.Web|Shop.Web.OrdersController", "to": "t:Shop.Web|Shop.Web.Billing.Invoice", "kind": "call", "count": 2 },
+    { "from": "t:Shop.Web|Shop.Web.Billing.Invoice", "to": "t:Shop.Web|Shop.Web.Billing.Payment", "kind": "call", "count": 1 },
+    { "from": "t:Shop.Web|Shop.Web.Billing.Payment", "to": "t:Shop.Web|Shop.Web.Billing.Ledger", "kind": "call", "count": 1 },
+    { "from": "t:Shop.Web|Shop.Web.Billing.Ledger", "to": "t:Shop.Web|Shop.Web.Billing.Invoice", "kind": "use", "count": 1 },
+    { "from": "t:Shop.Web|Shop.Web.Billing.Ledger", "to": "t:Shop.Web|Shop.Web.OrdersController", "kind": "use", "count": 1, "docCrefOnly": true },
+    { "from": "t:Shop.Tests|Shop.Tests.InvoiceTests", "to": "t:Shop.Web|Shop.Web.Billing.Invoice", "kind": "call", "count": 3 }
+  ],
+  "analyses": {
+    "usage": {
+      "version": 3,
+      "roots": { "framework": 4 },
+      "reachedViaUserForms": { "accessor": "an accessor of a property, indexer or event; userNode is that member.", "file": "a file.", "name": "a name the model cannot resolve." }
+    },
+    "references": {
+      "version": 3, "source": "fact", "by": "sample",
+      "audit": { "audited": 1, "notAudited": ["p:Shop.Tests"], "unknown": [], "noAuditData": [], "narrowed": [], "vulnerablePackages": 2, "bySeverity": { "low": 0, "moderate": 1, "high": 1, "critical": 1 } }
+    },
+    "refactorPriority": {
+      "version": 1, "complex": 6, "uncovered": 4, "candidates": 3, "notMembers": 0, "reachedOnlyThroughDispatch": 0,
+      "items": [
+        { "member": "m:Shop.Web|Shop.Web.Billing.Invoice.Pay(Shop.Web.Billing.Payment)", "complexity": 3, "parameters": 1, "testState": "indirect", "depth": 1 },
+        { "member": "m:Shop.Web|Shop.Web.OrdersController.Cancel(int)", "complexity": 2, "parameters": 1, "testState": "none" },
+        { "member": "m:Shop.Web|Shop.Web.Gone.Method()", "complexity": 2, "parameters": 0, "testState": "unknown", "why": ["unfollowedAccessor"] }
+      ]
+    },
+    "diagnostics": {
+      "version": 1, "verdict": "complete", "projectsScanned": 2, "errorCount": 2, "warningCount": 1, "infoCount": 0, "onTypes": 2, "outsideTypes": 0,
+      "files": [
+        {
+          "path": "Shop.Web/Billing/Invoice.cs", "errors": 1, "warnings": 1, "infos": 0,
+          "items": [
+            { "id": "CS0103", "severity": "error", "message": "The name 'rate' does not exist in the current context", "line": 20, "column": 9 },
+            { "id": "CS0168", "severity": "warning", "message": "The variable 'e' is declared but never used", "line": 25, "column": 13 }
+          ]
+        }
+      ],
+      "unlocated": { "errors": 1, "warnings": 0, "infos": 0, "items": [{ "id": "CS1705", "severity": "error", "message": "Assembly uses a higher version of a referenced assembly." }] }
+    },
+    "tests": { "version": 1, "judged": 0, "states": {}, "notMembers": 12, "notMembersMeaning": "Constructors, properties, fields and tests are not judged." },
+    "semantics": {
+      "version": 2,
+      "axes": ["domain", "responsibility", "context"],
+      "memberAxes": ["domain"],
+      "values": {
+        "domain": [
+          { "value": "Billing", "types": 2, "bySource": { "rule": 2 }, "rules": ["namespace=Shop.Web.Billing"] },
+          { "value": "Payments", "types": 1, "bySource": { "explicit": 1 } },
+          { "value": "Tests", "types": 1, "bySource": { "rule": 1 }, "rules": ["project=Shop.Tests"] }
+        ]
+      },
+      "domainRules": [
+        { "namespace": "Shop.Web.Billing", "domain": "Billing", "rule": "namespace=Shop.Web.Billing" },
+        { "project": "Shop.Tests", "domain": "Tests", "rule": "project=Shop.Tests" }
+      ]
+    },
+    "cycles": {
+      "version": 1,
+      "typeCycles": 1,
+      "typesInCycles": 3,
+      "projectCycles": 0,
+      "types": [
+        {
+          "nodes": ["t:Shop.Web|Shop.Web.Billing.Invoice", "t:Shop.Web|Shop.Web.Billing.Ledger", "t:Shop.Web|Shop.Web.Billing.Payment"],
+          "cycle": ["t:Shop.Web|Shop.Web.Billing.Invoice", "t:Shop.Web|Shop.Web.Billing.Payment", "t:Shop.Web|Shop.Web.Billing.Ledger"],
+          "projects": ["p:Shop.Web"],
+          "edgeCount": 3,
+          "edges": [
+            { "from": "t:Shop.Web|Shop.Web.Billing.Invoice", "to": "t:Shop.Web|Shop.Web.Billing.Payment", "kind": "call" },
+            { "from": "t:Shop.Web|Shop.Web.Billing.Ledger", "to": "t:Shop.Web|Shop.Web.Billing.Invoice", "kind": "use" },
+            { "from": "t:Shop.Web|Shop.Web.Billing.Payment", "to": "t:Shop.Web|Shop.Web.Billing.Ledger", "kind": "call" }
+          ]
+        }
+      ],
+      "projects": []
+    },
+    "returnsSemantic": {
+      "version": 1,
+      "source": "inferred",
+      "values": [{ "value": "predicate", "members": 1 }, { "value": "query", "members": 2 }, { "value": "command", "members": 2 }]
+    },
+    "attributes": { "version": 1, "typesWith": 1, "membersWith": 5 },
+    "testedBy": { "version": 1, "tests": 2, "typesWith": 1, "membersWith": 1, "cap": 2, "cappedTypes": 1, "cappedMembers": 0 }
+  }
+}

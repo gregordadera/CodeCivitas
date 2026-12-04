@@ -1,0 +1,119 @@
+{
+  "schema": "codecivitas.model/0.1",
+  "source": {
+    "provider": "example",
+    "providerVersion": "0.1.0",
+    "solution": "Shop.sln",
+    "revision": "example-1",
+    "analyzedAt": "2026-11-25T10:00:00Z"
+  },
+  "projects": [
+    { "id": "p:Shop.Core", "name": "Shop.Core", "path": "src/Shop.Core/Shop.Core.csproj", "folder": "src", "isTest": false, "analyzed": true, "targetFrameworks": ["net9.0", "netstandard2.0"] },
+    { "id": "p:Shop.Web", "name": "Shop.Web", "path": "src/Shop.Web/Shop.Web.csproj", "folder": "src", "isTest": false, "analyzed": true },
+    { "id": "p:Shop.Core.Tests", "name": "Shop.Core.Tests", "path": "tests/Shop.Core.Tests/Shop.Core.Tests.csproj", "folder": "tests", "isTest": true, "analyzed": true },
+    { "id": "p:Shop.Reports", "name": "Shop.Reports", "path": "src/Shop.Reports/Shop.Reports.vbproj", "folder": "src", "isTest": false, "analyzed": false }
+  ],
+  "types": [
+    {
+      "id": "t:Shop.Core|Shop.Billing.InvoiceService", "project": "p:Shop.Core", "ns": "Shop.Billing", "name": "InvoiceService",
+      "qualifiedName": "Shop.Billing.InvoiceService", "kind": "class", "access": "public", "modifiers": ["sealed", "partial"],
+      "outer": null, "generated": false,
+      "files": [
+        { "path": "src/Shop.Core/Billing/InvoiceService.cs", "start": 12, "end": 310 },
+        { "path": "src/Shop.Core/Billing/InvoiceService.Export.cs", "start": 5, "end": 120 }
+      ],
+      "role": { "value": "Service", "source": "inferred" },
+      "layer": { "value": "Application", "source": "rule" },
+      "metrics": { "loc": 412, "members": 23, "methods": 17, "complexity": 37 }
+    },
+    {
+      "id": "t:Shop.Core|Shop.Billing.InvoiceService.Line", "project": "p:Shop.Core", "ns": "Shop.Billing", "name": "Line",
+      "qualifiedName": "Shop.Billing.InvoiceService.Line", "kind": "recordStruct", "access": "private",
+      "outer": "t:Shop.Core|Shop.Billing.InvoiceService", "generated": false,
+      "files": [ { "path": "src/Shop.Core/Billing/InvoiceService.cs", "start": 290, "end": 300 } ],
+      "metrics": { "loc": 11, "members": 3 }
+    },
+    {
+      "id": "t:Shop.Core|Shop.Billing.Invoice", "project": "p:Shop.Core", "ns": "Shop.Billing", "name": "Invoice",
+      "qualifiedName": "Shop.Billing.Invoice", "kind": "record", "access": "public", "outer": null, "generated": false,
+      "files": [ { "path": "src/Shop.Core/Billing/Invoice.cs", "start": 3, "end": 40 } ],
+      "role": { "value": "Entity", "source": "inferred" },
+      "metrics": { "loc": 38, "members": 9, "methods": 1, "complexity": 1 }
+    },
+    {
+      "id": "t:Shop.Core|Shop.Billing.IInvoiceStore", "project": "p:Shop.Core", "ns": "Shop.Billing", "name": "IInvoiceStore",
+      "qualifiedName": "Shop.Billing.IInvoiceStore", "kind": "interface", "access": "public", "outer": null, "generated": false,
+      "files": [ { "path": "src/Shop.Core/Billing/IInvoiceStore.cs", "start": 3, "end": 12 } ],
+      "metrics": { "loc": 10, "members": 3, "methods": 3, "complexity": 0 }
+    },
+    {
+      "id": "t:Shop.Core|Shop.Billing.InvoiceState", "project": "p:Shop.Core", "ns": "Shop.Billing", "name": "InvoiceState",
+      "qualifiedName": "Shop.Billing.InvoiceState", "kind": "enum", "access": "public", "outer": null, "generated": false,
+      "files": [ { "path": "src/Shop.Core/Billing/InvoiceState.cs", "start": 3, "end": 10 } ],
+      "metrics": { "loc": 8, "members": 4 }
+    },
+    {
+      "id": "t:Shop.Core|Shop.Tax.RateProvider<TRegion>", "project": "p:Shop.Core", "ns": "Shop.Tax", "name": "RateProvider<TRegion>",
+      "qualifiedName": "Shop.Tax.RateProvider<TRegion>", "kind": "class", "access": "public", "modifiers": ["abstract"],
+      "outer": null, "generated": false,
+      "files": [ { "path": "src/Shop.Core/Tax/RateProvider.cs", "start": 5, "end": 88 } ],
+      "metrics": { "loc": 84, "members": 7, "methods": 5, "complexity": 12 }
+    },
+    {
+      "id": "t:Shop.Web|Shop.Web.Controllers.InvoiceController", "project": "p:Shop.Web", "ns": "Shop.Web.Controllers", "name": "InvoiceController",
+      "qualifiedName": "Shop.Web.Controllers.InvoiceController", "kind": "class", "access": "public", "outer": null, "generated": false,
+      "files": [ { "path": "src/Shop.Web/Controllers/InvoiceController.cs", "start": 9, "end": 140 } ],
+      "role": { "value": "Controller", "source": "fact" },
+      "layer": { "value": "Presentation", "source": "rule" },
+      "metrics": { "loc": 132, "members": 8, "methods": 7, "complexity": 15 }
+    },
+    {
+      "id": "t:Shop.Web|Shop.Web.Program", "project": "p:Shop.Web", "ns": "Shop.Web", "name": "Program",
+      "qualifiedName": "Shop.Web.Program", "kind": "class", "access": "internal", "modifiers": ["static"], "outer": null, "generated": false,
+      "files": [ { "path": "src/Shop.Web/Program.cs", "start": 1, "end": 45 } ],
+      "role": { "value": "EntryPoint", "source": "fact" },
+      "metrics": { "loc": 45, "members": 1, "methods": 1, "complexity": 2 }
+    },
+    {
+      "id": "t:Shop.Web|Shop.Web.Generated.RouteTable", "project": "p:Shop.Web", "ns": "Shop.Web.Generated", "name": "RouteTable",
+      "qualifiedName": "Shop.Web.Generated.RouteTable", "kind": "class", "access": "internal", "outer": null, "generated": true,
+      "files": [], "metrics": { "loc": 0, "members": 12 }
+    },
+    {
+      "id": "t:Shop.Core.Tests|Shop.Core.Tests.InvoiceServiceTests", "project": "p:Shop.Core.Tests", "ns": "Shop.Core.Tests", "name": "InvoiceServiceTests",
+      "qualifiedName": "Shop.Core.Tests.InvoiceServiceTests", "kind": "class", "access": "public", "outer": null, "generated": false,
+      "files": [ { "path": "tests/Shop.Core.Tests/InvoiceServiceTests.cs", "start": 7, "end": 160 } ],
+      "metrics": { "loc": 154, "members": 11, "methods": 11, "complexity": 11 }
+    }
+  ],
+  "members": [
+    {
+      "id": "m:Shop.Core|Shop.Billing.InvoiceService.Issue(Shop.Billing.Invoice)", "type": "t:Shop.Core|Shop.Billing.InvoiceService",
+      "name": "Issue", "kind": "method", "access": "public", "file": 0, "start": 88, "end": 131, "loc": 44, "complexity": 9
+    },
+    {
+      "id": "m:Shop.Core|Shop.Billing.InvoiceService.Export(System.IO.Stream)", "type": "t:Shop.Core|Shop.Billing.InvoiceService",
+      "name": "Export", "kind": "method", "access": "public", "file": 1, "start": 20, "end": 64, "loc": 45, "complexity": 6
+    },
+    {
+      "id": "m:Shop.Web|Shop.Web.Controllers.InvoiceController.Post(Shop.Billing.Invoice)", "type": "t:Shop.Web|Shop.Web.Controllers.InvoiceController",
+      "name": "Post", "kind": "method", "access": "public", "file": 0, "start": 40, "end": 72, "loc": 33, "complexity": 5
+    }
+  ],
+  "edges": [
+    { "from": "t:Shop.Web|Shop.Web.Controllers.InvoiceController", "to": "t:Shop.Core|Shop.Billing.InvoiceService", "kind": "call", "count": 7 },
+    { "from": "t:Shop.Web|Shop.Web.Controllers.InvoiceController", "to": "t:Shop.Core|Shop.Billing.InvoiceService", "kind": "inject", "count": 1 },
+    { "from": "t:Shop.Web|Shop.Web.Controllers.InvoiceController", "to": "t:Shop.Core|Shop.Billing.Invoice", "kind": "use", "count": 4 },
+    { "from": "t:Shop.Core|Shop.Billing.InvoiceService", "to": "t:Shop.Core|Shop.Tax.RateProvider<TRegion>", "kind": "call", "count": 3 },
+    { "from": "t:Shop.Core|Shop.Billing.InvoiceService", "to": "t:Shop.Core|Shop.Billing.IInvoiceStore", "kind": "inject", "count": 1 },
+    { "from": "t:Shop.Core|Shop.Billing.InvoiceService", "to": "t:Shop.Core|Shop.Billing.Invoice", "kind": "use", "count": 12 },
+    { "from": "t:Shop.Core|Shop.Billing.InvoiceService", "to": "t:Shop.Core|Shop.Billing.InvoiceState", "kind": "use", "count": 5 },
+    { "from": "t:Shop.Core|Shop.Billing.Invoice", "to": "t:Shop.Core|Shop.Billing.InvoiceState", "kind": "use", "count": 1 },
+    { "from": "t:Shop.Web|Shop.Web.Program", "to": "t:Shop.Web|Shop.Web.Generated.RouteTable", "kind": "call", "count": 1, "uncertain": true },
+    { "from": "t:Shop.Core.Tests|Shop.Core.Tests.InvoiceServiceTests", "to": "t:Shop.Core|Shop.Billing.InvoiceService", "kind": "call", "count": 22 }
+  ],
+  "memberEdges": [
+    { "from": "m:Shop.Web|Shop.Web.Controllers.InvoiceController.Post(Shop.Billing.Invoice)", "to": "m:Shop.Core|Shop.Billing.InvoiceService.Issue(Shop.Billing.Invoice)", "kind": "call", "count": 2 },
+    { "from": "m:Shop.Core|Shop.Billing.InvoiceService.Issue(Shop.Billing.Invoice)", "to": "m:Shop.Core|Shop.Billing.InvoiceService.Export(System.IO.Stream)", "kind": "call", "count": 1 }
+  ]
+}

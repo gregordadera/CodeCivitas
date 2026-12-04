@@ -1,0 +1,46 @@
+﻿
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 18
+VisualStudioVersion = 18.4.11626.88 stable
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ColorMixer.SelectionLab.Contracts", "ColorMixer.SelectionLab.Contracts\ColorMixer.SelectionLab.Contracts.csproj", "{1FB5E0CA-486D-4195-A442-12774A800657}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ColorMixer.SelectionLab.Core", "ColorMixer.SelectionLab.Core\ColorMixer.SelectionLab.Core.csproj", "{B9852424-8DE7-4CDD-96B5-10ED923D0180}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ColorMixer.SelectionLab.Application", "ColorMixer.SelectionLab.Application\ColorMixer.SelectionLab.Application.csproj", "{9F2D49C8-8664-4D8B-AE47-C6471087D60B}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ColorMixer.SelectionLab.Infrastructure", "ColorMixer.SelectionLab.Infrastructure\ColorMixer.SelectionLab.Infrastructure.csproj", "{E49CF248-49DC-493C-A9FD-77C70752C3AF}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ColorMixer.SelectionLab.ConsoleApp", "ColorMixer.SelectionLab.ConsoleApp\ColorMixer.SelectionLab.ConsoleApp.csproj", "{6E07790D-E84F-4F60-AB66-46D0A9FF1F60}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{1FB5E0CA-486D-4195-A442-12774A800657}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{1FB5E0CA-486D-4195-A442-12774A800657}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{1FB5E0CA-486D-4195-A442-12774A800657}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{1FB5E0CA-486D-4195-A442-12774A800657}.Release|Any CPU.Build.0 = Release|Any CPU
+		{B9852424-8DE7-4CDD-96B5-10ED923D0180}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{B9852424-8DE7-4CDD-96B5-10ED923D0180}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{B9852424-8DE7-4CDD-96B5-10ED923D0180}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{B9852424-8DE7-4CDD-96B5-10ED923D0180}.Release|Any CPU.Build.0 = Release|Any CPU
+		{9F2D49C8-8664-4D8B-AE47-C6471087D60B}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{9F2D49C8-8664-4D8B-AE47-C6471087D60B}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{9F2D49C8-8664-4D8B-AE47-C6471087D60B}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{9F2D49C8-8664-4D8B-AE47-C6471087D60B}.Release|Any CPU.Build.0 = Release|Any CPU
+		{E49CF248-49DC-493C-A9FD-77C70752C3AF}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{E49CF248-49DC-493C-A9FD-77C70752C3AF}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{E49CF248-49DC-493C-A9FD-77C70752C3AF}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{E49CF248-49DC-493C-A9FD-77C70752C3AF}.Release|Any CPU.Build.0 = Release|Any CPU
+		{6E07790D-E84F-4F60-AB66-46D0A9FF1F60}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{6E07790D-E84F-4F60-AB66-46D0A9FF1F60}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{6E07790D-E84F-4F60-AB66-46D0A9FF1F60}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{6E07790D-E84F-4F60-AB66-46D0A9FF1F60}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+EndGlobal
