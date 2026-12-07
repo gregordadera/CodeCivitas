@@ -10,6 +10,7 @@ import type { TourInfo, ViewMessage } from "@codecivitas/core";
 import { TourPlayback, type SpeechResult, type TourSpeaker } from "../src/app/tour-player.js";
 import { NARROW_BELOW } from "../src/ui/cockpit.js";
 import { minimapFits, minimapSize } from "../src/ui/minimap.js";
+import { readWindowSource } from "./window-source.js";
 
 const read = (path: string): string => readFileSync(new URL(path, import.meta.url), "utf8");
 const html = read("../window/index.html");
@@ -101,7 +102,7 @@ describe("the map buttons of a narrow window", () => {
     expect(bottom.startsWith("min(")).toBe(true);
     expect(bottom).toContain("var(--city-h)");
     // The window tells the style sheet how high the card is.
-    expect(read("../src/app/window.ts")).toContain('style.setProperty("--card-h"');
+    expect(readWindowSource()).toContain('style.setProperty("--card-h"');
   });
 
   it("leave out the button of the mini map where the city has no room for it", () => {
@@ -115,7 +116,7 @@ describe("the map buttons of a narrow window", () => {
       const shown = minimapSize({ wanted: true, city: true, mapView: false, width, height, captionOpen: false }) !== null;
       expect(shown).toBe(minimapFits(width, height));
     }
-    expect(read("../src/app/window.ts")).toContain("minimapButton.hidden = !minimapFits(");
+    expect(readWindowSource()).toContain("minimapButton.hidden = !minimapFits(");
   });
 });
 
@@ -159,8 +160,8 @@ describe("a tour that the guide ends", () => {
   });
 
   it("is what the guide of the window does, and a tour in a narrow window gets the city", () => {
-    const source = read("../src/app/window.ts");
+    const source = readWindowSource();
     expect(source).toMatch(/if \(playback\.active\) \{\s+playback\.control\("stop"\);\s+playback\.dismiss\(\);/);
-    expect(source).toMatch(/const cityFirst = \(\) => \{\s+if \(layout === "narrow" && cockpit\.panel\) closePanel\(\);/);
+    expect(source).toMatch(/const cityFirst = \(\) => \{\s+if \((?:ctx\.)?layout === "narrow" && cockpit\.panel\) (?:ctx\.)?closePanel\(\);/);
   });
 });

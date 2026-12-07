@@ -66,6 +66,9 @@ On Windows, put `cmd /c` in front of `npx`. Then ask, for example, "Show me arou
 - `.codecivitas/zoning.json` is the zoning: an agent (Claude) planned the city the way **Have the city planned** in the
   window asks it to (`codecivitas_survey`, then `codecivitas_zone`), and `codecivitas zoning export` wrote it without
   the paths of that machine.
+- `.codecivitas/bookmarks.json` shares two bookmarks with everyone who opens the example: the layers of the solution,
+  and the use case that mixes a color with its neighbours. They appear in the panel Places under "Shared in the
+  repository"; `npx codecivitas bookmarks export` puts your own there.
 - `.codecivitas/tours/how-a-color-is-mixed.tour.json` is the tour. `npx codecivitas tours check` checks it against
   the code.
 

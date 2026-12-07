@@ -35,12 +35,14 @@ import {
   Vector3,
   type IUniform,
 } from "three";
+import { DEFAULT_SCENERY } from "@codecivitas/core";
 import type { CityIndex } from "../city-index.js";
 import { greensOf } from "../greens.js";
 import { treeGreens } from "../special-places.js";
 import { CARS_DRAWN_PX, CARS_MOTION_PX, FLOW_COLORS, MOTION_FLOATS, PEOPLE_DRAWN_PX, PEOPLE_MOTION_PX, seenMoving } from "../life-motion.js";
 import { boxInFrustum, distanceToBox, type Vec3 } from "../math.js";
 import { scatterCars, scatterPeople, scatterTrees, type Scatter } from "../scatter.js";
+import { SCENERY_LOOKS, type BeltTrees } from "../scenery.js";
 import { CAR_COLORS, TOWN_DUSK } from "../town-colors.js";
 import { NodeState } from "../types.js";
 import type { SharedUniforms } from "./buildings.js";
@@ -134,16 +136,19 @@ function treeModel(): Model {
 
 /**
  * A tree of a forest: the same trunk, the crown a single pyramid (wider and lower for the first variant). A forest
- * has thousands of them, and nobody looks at one: 14 triangles instead of 22.
+ * has thousands of them, and nobody looks at one: 14 triangles instead of 22. The scenery gives the two shapes
+ * (`BeltTrees`): a pine, an olive tree and a cypress are this pyramid with another ring and another top.
  */
-function forestTreeModel(): Model {
+export function forestTreeModel(trees: BeltTrees): Model {
   const m = emptyModel();
   const foot = ring(m, 3, 0, 0.2, 1);
   const fork = ring(m, 3, 1.5, 0.16, 1);
   band(m, foot, fork);
-  const bottom = vertex(m, 0, 1.2, 0, 0, 0, 0, 0);
-  const lower = ring(m, 4, 1.75, 1.5, 0, [1.5, 1.3]);
-  const top = vertex(m, 0, 3.9, 0, 0, 0, 0.4, 0);
+  const [ringY, radius, topY] = trees.wide;
+  const [slimY, slimRadius, slimTop] = trees.slim;
+  const bottom = vertex(m, 0, trees.bottom, 0, 0, 0, Math.min(0, slimY - 0.3 - trees.bottom), 0);
+  const lower = ring(m, 4, ringY, radius, 0, [slimY, slimRadius]);
+  const top = vertex(m, 0, topY, 0, 0, 0, slimTop - topY, 0);
   fan(m, lower, bottom, false);
   fan(m, lower, top, true);
   return m;
@@ -217,6 +222,8 @@ interface Kind {
 export interface LandLife {
   forest: Scatter;
   cars: Scatter;
+  /** What the trees of the forests are; absent: those of the default scenery. */
+  trees?: BeltTrees;
 }
 
 export class LifeLayer {
@@ -312,7 +319,7 @@ export class LifeLayer {
     if (land) {
       // A forest is read from further away than a single tree of a park: its trees come earlier and fill in sooner.
       // From far away its darker ground says "forest" alone, which costs nothing.
-      if (land.forest.count > 0) add(land.forest, forestTreeModel(), THEME.trunk, THEME.trunk, TOWN_DUSK.tree, 2.6, 4.2, 20, 0, false, 0, 0, true);
+      if (land.forest.count > 0) add(land.forest, forestTreeModel(land.trees ?? SCENERY_LOOKS[DEFAULT_SCENERY].trees), THEME.trunk, THEME.trunk, TOWN_DUSK.tree, 2.6, 4.2, 20, 0, false, 0, 0, true);
       if (land.cars.count > 0) add(land.cars, carModel(), THEME.carGlass, THEME.shadow, TOWN_DUSK.tree, 1.5, CARS_DRAWN_PX, 6, CARS_MOTION_PX, true, 0, 2);
     }
   }

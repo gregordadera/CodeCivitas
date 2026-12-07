@@ -1,8 +1,8 @@
 /**
  * The camera of the 2D map (the view without a graphics card): a point of the ground in the middle of the screen
  * and a scale in pixels per metre, north up. Moving, zooming at the pointer, framing nodes and flights between two
- * views are plain numbers here, without DOM and without three.js, so they are tested in Node; `flat-renderer.ts`
- * feeds pointer, wheel and keys into it.
+ * views are plain numbers here, without DOM and without three.js, so they are tested in Node;
+ * `flat-renderer/motion.ts` feeds pointer, wheel and keys into it.
  *
  * Screen coordinates are CSS pixels from the top left of the canvas: x grows east as world x does, y grows south as
  * world z does. The map has no height: what the 3D city shows as height the 2D map shows as brightness.

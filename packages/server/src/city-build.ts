@@ -1,7 +1,7 @@
 /**
  * The main thread's side of a city built in the model worker: reading the model file into memory
  * the thread shares, and taking the parts of the city the thread laid out, one part and a few milliseconds at a time.
- * The order of a build and what the server does with it are in `app.ts` (`CodeCivitasServer.buildInWorker`).
+ * The order of a build and what the server does with it are in `app/city-loader.ts` (`CityLoader.buildInWorker`).
  */
 
 import { open } from "node:fs/promises";

@@ -8,6 +8,7 @@ import { lostWords } from "../src/app/server-lost.js";
 import type { ServerLost } from "../src/bridge/types.js";
 import { WebSocketBridge, type ServerAnswer, type SocketLike } from "../src/bridge/websocket.js";
 import { withLocale } from "../src/i18n/i18n.js";
+import { readWindowSource } from "./window-source.js";
 
 class FakeSocket implements SocketLike {
   readyState = 0;
@@ -255,7 +256,7 @@ describe("what the window says", () => {
 
   // The window's own code needs a browser; as in `ux-polish.test.ts`, the page and the source are read for it.
   const page = readFileSync(new URL("../window/index.html", import.meta.url), "utf8");
-  const source = readFileSync(new URL("../src/app/window.ts", import.meta.url), "utf8");
+  const source = readWindowSource();
 
   it("has a place for it that a screen reader announces, and asks the address of the page", () => {
     expect(page).toMatch(/<div id="lost-notice" class="panel" role="alert" hidden>/);

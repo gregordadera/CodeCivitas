@@ -20,6 +20,7 @@
  */
 
 import {
+  DEFAULT_SCENERY,
   Flag,
   hasAbroad,
   Landscape,
@@ -27,11 +28,13 @@ import {
   NodeKind,
   type CityPackage,
   type LandscapeArea,
+  type Scenery,
 } from "@codecivitas/core";
 import type { MeshBuild } from "./land-mesh.js";
 import { boxOf, type Box, type Interval } from "./land-rects.js";
 import { Collector, seeded, TreeVariant, type Scatter } from "./scatter.js";
-import { FOREST_COLORS, ROCK_COLORS, type Rgb } from "./town-colors.js";
+import { SCENERY_LOOKS } from "./scenery.js";
+import type { Rgb } from "./town-colors.js";
 
 /** What a flat piece of the landscape is. The shader of the surfaces knows these numbers. */
 export const Ground = {
@@ -236,13 +239,19 @@ export function forestPitch(city: CityPackage): number {
 
 /**
  * The trees of the forests. `blocked(x, z)` says where none may stand (on a way, in water, under the mountains).
- * Every tree follows the state of the city its forest surrounds. Trees are low (2.2 to 3.3 m) and mostly pointed,
- * so a forest reads as a forest and never hides the buildings behind it.
+ * Every tree follows the state of the city its forest surrounds. Trees are low (under four metres in every
+ * scenery), so a forest reads as a forest and never hides the buildings behind it.
+ *
+ * The scenery decides what the trees are (`BeltTrees`): their colours, how many take the slimmer shape and how far
+ * each stands from its knot (the rows of a grove). The knots are the same in every scenery, and each tree takes the
+ * same draws from the seed of its knot in the same order: with the same jitter the same trees stand in the same
+ * places, with a smaller one a few more or fewer fit along the edges of a belt and beside a way.
  */
-export function scatterForest(city: CityPackage, blocked: (x: number, z: number) => boolean, cellSize = 240): Scatter {
+export function scatterForest(city: CityPackage, blocked: (x: number, z: number) => boolean, cellSize = 240, scenery: Scenery = DEFAULT_SCENERY): Scatter {
   const out = new Collector();
   if (city.stage !== "full") return out.finish(city, cellSize);
   const pitch = forestPitch(city);
+  const trees = SCENERY_LOOKS[scenery].trees;
   const seen = new Set<number>();
   for (const a of landscapeAreas(city)) {
     if (a.kind !== Landscape.Forest) continue;
@@ -250,15 +259,16 @@ export function scatterForest(city: CityPackage, blocked: (x: number, z: number)
     for (let gx = Math.floor(a.x / pitch); gx * pitch < a.x + a.w; gx++) {
       for (let gz = Math.floor(a.z / pitch); gz * pitch < a.z + a.d; gz++) {
         const rnd = seeded(knotSeed(gx, gz));
-        const x = (gx + 0.5 + (rnd() - 0.5) * 0.84) * pitch;
-        const z = (gz + 0.5 + (rnd() - 0.5) * 0.84) * pitch;
+        const x = (gx + 0.5 + (rnd() - 0.5) * trees.jitter) * pitch;
+        const z = (gz + 0.5 + (rnd() - 0.5) * trees.jitter) * pitch;
         if (x < a.x + 0.6 || x > a.x + a.w - 0.6 || z < a.z + 0.6 || z > a.z + a.d - 0.6) continue;
         const key = (gx + 32768) * 65536 + (gz + 32768);
         if (seen.has(key)) continue;
         seen.add(key);
         if (blocked(x, z)) continue;
-        const variant = rnd() < 0.62 ? TreeVariant.Pointed : TreeVariant.Round;
-        const color = FOREST_COLORS[Math.floor(rnd() * FOREST_COLORS.length)]!;
+        const variant = rnd() < trees.slimShare ? TreeVariant.Pointed : TreeVariant.Round;
+        const crowns = variant === TreeVariant.Pointed ? (trees.slimCrowns ?? trees.crowns) : trees.crowns;
+        const color = crowns[Math.floor(rnd() * crowns.length)]!;
         out.add(x, z, rnd() * Math.PI * 2, 0.52 + rnd() * 0.26, color, variant, a.node, rnd());
       }
     }
@@ -302,8 +312,9 @@ function mix(a: Rgb, b: Rgb, t: number): Rgb {
   return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 }
 
-function chain(strip: Strip, mesh: MeshBuild): void {
+function chain(strip: Strip, mesh: MeshBuild, scenery: Scenery): void {
   const M = MOUNTAINS;
+  const { flanks: rock, topFrom, topTo } = SCENERY_LOOKS[scenery];
   const { width: m } = strip;
   const step = m * M.step;
   const fall = m * M.fall;
@@ -352,14 +363,14 @@ function chain(strip: Strip, mesh: MeshBuild): void {
     // Two thirds from the massif it stands in, one third its own: a chain, not a saw.
     const share = Math.max(0, Math.min(1, 0.68 * massif(Math.max(0, s.k)) + 0.32 * rnd() + 0.08 * (s.k % 2 === 0 ? 1 : -1)));
     const h = m * (M.low + (M.high - M.low) * share) * e;
-    const ridgeColor = mix(ROCK_COLORS[1]!, ROCK_COLORS[2]!, Math.max(0, Math.min(1, (h / m - 0.45) / 0.35)));
+    const ridgeColor = mix(rock[1], rock[2], Math.max(0, Math.min(1, (h / m - topFrom) / (topTo - topFrom))));
     const shoulder = (side: number): [number, number, number] => point(s.t + (rnd() - 0.5) * step * 0.4, side * m * (0.2 + rnd() * 0.1), h * (0.36 + rnd() * 0.28));
     const row = [
-      mesh.vertex(point(s.t, -m / 2 + rnd() * m * 0.05, 0), ROCK_COLORS[0]!),
-      mesh.vertex(shoulder(-1), ROCK_COLORS[1]!),
+      mesh.vertex(point(s.t, -m / 2 + rnd() * m * 0.05, 0), rock[0]),
+      mesh.vertex(shoulder(-1), rock[1]),
       mesh.vertex(point(s.t, (rnd() - 0.5) * m * 0.22, h), ridgeColor),
-      mesh.vertex(shoulder(1), ROCK_COLORS[1]!),
-      mesh.vertex(point(s.t, m / 2 - rnd() * m * 0.05, 0), ROCK_COLORS[0]!),
+      mesh.vertex(shoulder(1), rock[1]),
+      mesh.vertex(point(s.t, m / 2 - rnd() * m * 0.05, 0), rock[0]),
     ];
     if (previous && !inGap((previousT + s.t) / 2)) {
       for (let c = 0; c < 4; c++) {
@@ -390,9 +401,10 @@ export function passBoxes(city: CityPackage): Box[] {
 
 /**
  * Adds the mountains to the mesh: one chain per strip. The chain in the north runs over the full width and falls
- * to the ground at both corners of the land; those in the west and east come out of it and fall to the beach.
+ * to the ground at both corners of the land; those in the west and east come out of it and fall to the beach. The
+ * scenery colours the flanks; the chain itself is the same in every scenery.
  */
-export function mountainMesh(city: CityPackage, mesh: MeshBuild): void {
+export function mountainMesh(city: CityPackage, mesh: MeshBuild, scenery: Scenery = DEFAULT_SCENERY): void {
   const strips = landscapeAreas(city).filter((a) => a.kind === Landscape.Mountains);
   if (strips.length === 0) return;
   const land = lotBox(city, 0);
@@ -422,6 +434,7 @@ export function mountainMesh(city: CityPackage, mesh: MeshBuild): void {
         seed: alongX ? 101 : b.x0 <= land.x0 ? 202 : 303,
       },
       mesh,
+      scenery,
     );
   }
 }

@@ -246,10 +246,10 @@ const m = messages("panels", {
     en: "where agents land: an aircraft at a gate is an agent that is connected, with its name",
     de: "wo Agenten landen: ein Flugzeug am Gate ist ein verbundener Agent, mit seinem Namen",
   },
-  // A host without agents (the static demo, `Bridge.limits`): the gates stay empty, and nothing ever works there.
+  // A host without agents (the static demo, an exported city: `Bridge.limits`): the gates stay empty, and nothing ever works there.
   airportMeaningNoAgents: {
-    en: "where agents land when they work on the solution, each aircraft at a gate with its name; no agent can connect to this demo, so the gates stay empty",
-    de: "wo Agenten landen, wenn sie an der Solution arbeiten, jedes Flugzeug am Gate mit seinem Namen; mit dieser Demo kann sich kein Agent verbinden, darum bleiben die Gates leer",
+    en: "where agents land when they work on the solution, each aircraft at a gate with its name; no agent can connect to this page, so the gates stay empty",
+    de: "wo Agenten landen, wenn sie an der Solution arbeiten, jedes Flugzeug am Gate mit seinem Namen; mit dieser Seite kann sich kein Agent verbinden, darum bleiben die Gates leer",
   },
   towerWord: { en: "light at the tower and around an aircraft", de: "Licht am Tower und um ein Flugzeug" },
   towerMeaning: {

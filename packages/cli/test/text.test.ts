@@ -74,10 +74,12 @@ describe("help", () => {
   });
 
   // 36 lines: what Codex and OpenCode need beside the agent lines takes one more line than the space gained;
-  // 37 with `codecivitas zoning export`, one line.
+  // 37 with `codecivitas zoning export`, one line; 38 with `codecivitas tours markdown`, one line; 39 with
+  // `codecivitas bookmarks export`, one line; still 39 with
+  // `codecivitas city export`, one line, as `codecivitas tours check` says the same in one line less.
   it("fits a terminal: short, and no line wider than 120 columns except the OpenCode line", () => {
     const lines = help.split("\n");
-    expect(lines.length).toBeLessThanOrEqual(37);
+    expect(lines.length).toBeLessThanOrEqual(39);
     expect(lines.filter((l) => l.length > 120 && !l.includes("opencode.json"))).toEqual([]);
   });
 });

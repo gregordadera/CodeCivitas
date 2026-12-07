@@ -7,7 +7,7 @@
  * North is up, as on the map from above: x runs to the right, z down.
  */
 
-import { Flag, hasLandscape, Landscape, landscapeAreas, NodeKind, type CityPackage } from "@codecivitas/core";
+import { Flag, hasLandscape, Landscape, landscapeAreas, NodeKind, type CityPackage, type Scenery } from "@codecivitas/core";
 import { CageStyle, PITS_MAX, PropKind, type ConstructionSites, type SitePicture } from "../render/construction.js";
 import { CAR_PARK_COLORS } from "../render/car-parks.js";
 import { DecorKind, greensOf } from "../render/greens.js";
@@ -16,7 +16,8 @@ import { DEEP_DUSK } from "../render/daylight.js";
 import { familyOf, ParkFamily, ParkStyle, parkMapColor } from "../render/park-kinds.js";
 import { pondOf } from "../render/park-layout.js";
 import { hatchSegments, type HatchSegment } from "../render/hatch.js";
-import { LAND_COLORS, nightTone, TOWN, TOWN_DUSK, townColor, townRgb } from "../render/town-colors.js";
+import { activeScenery } from "../render/scenery.js";
+import { landPair, nightTone, TOWN, TOWN_DUSK, townColor, townRgb } from "../render/town-colors.js";
 import { NodeState } from "../render/types.js";
 
 // --- where the land sits in the panel ---------------------------------------------------------------------------
@@ -79,6 +80,8 @@ export interface MinimapPaint {
   dusk: boolean;
   /** Dark mode: without a lens the map shows the night of the city, under a lens the deeper dusk. */
   night?: boolean;
+  /** The scenery the land, the water and the forest are painted in; absent: the one of the window. */
+  scenery?: Scenery;
   /** Colour per node as index into `palette`, or null for the base colours of the package. */
   colors: Uint16Array | null;
   palette: readonly string[] | null;
@@ -93,10 +96,9 @@ export interface MinimapPaint {
 
 type Rgb = [number, number, number];
 
-// The ground has the colours of the city itself (`town-colors.ts`); the tones for mixing are the map's own.
+// The ground has the colours of the city itself (`town-colors.ts`); the tones for mixing are the map's own. The open
+// land and the water are those of the scenery (`landOf`, `waterOf`).
 const DAY = {
-  land: townRgb(TOWN.meadow) as Rgb,
-  water: townRgb(TOWN.water) as Rgb,
   park: townRgb(TOWN.park) as Rgb,
   meadow: townRgb(TOWN.cityGreen) as Rgb,
   gravel: townRgb(TOWN.gravel) as Rgb,
@@ -116,8 +118,6 @@ const deep = (c: Rgb): Rgb => [c[0] * DEEP_DUSK, c[1] * DEEP_DUSK, c[2] * DEEP_D
 const DEEP = { land: deep(DUSK.land), water: deep(DUSK.water), green: deep(DUSK.green), city: deep(DUSK.city), district: deep(DUSK.district) };
 /** The night: the ground of the city at night; project colours are graded like its buildings. */
 const NIGHT = {
-  land: townRgb(townColor("meadow", true)) as Rgb,
-  water: townRgb(townColor("water", true)) as Rgb,
   park: townRgb(townColor("park", true)) as Rgb,
   meadow: townRgb(townColor("cityGreen", true)) as Rgb,
   gravel: townRgb(townColor("gravel", true)) as Rgb,
@@ -126,6 +126,10 @@ const NIGHT = {
   idle: [44, 50, 59] as Rgb,
 };
 const duskOf = (paint: MinimapPaint) => (paint.night ? DEEP : DUSK);
+type Lit = Pick<MinimapPaint, "night" | "scenery">;
+/** The open land and the water by day or at night, in the scenery of the paint. */
+const landOf = (paint: Lit): Rgb => townRgb(townColor("meadow", paint.night === true, paint.scenery ?? activeScenery())) as Rgb;
+const waterOf = (paint: Lit): Rgb => townRgb(townColor("water", paint.night === true, paint.scenery ?? activeScenery())) as Rgb;
 /** Width of the water along the border of a region in metres, as in the city; on the map at least a pixel. */
 const WATER_WIDTH = 4;
 /** A region smaller than this many pixels gets no water: it would be all water. */
@@ -151,9 +155,9 @@ function css(c: Rgb, shade = 1): string {
   return `rgb(${v(c[0])},${v(c[1])},${v(c[2])})`;
 }
 
-/** Background of the panel: the land. */
-export function minimapBackground(dusk: boolean, night = false): string {
-  return css(dusk ? duskOf({ dusk, night, colors: null, palette: null, states: null }).land : night ? NIGHT.land : DAY.land);
+/** Background of the panel: the land, by day and at night that of the scenery. */
+export function minimapBackground(dusk: boolean, night = false, scenery: Scenery = activeScenery()): string {
+  return css(dusk ? duskOf({ dusk, night, colors: null, palette: null, states: null }).land : landOf({ night, scenery }));
 }
 
 /**
@@ -252,13 +256,13 @@ export function drawPlates(
       const toned = nightTone(base);
       if (flags[i]! & Flag.NotAnalyzed) c = NIGHT.idle;
       else c = k === NodeKind.City ? mix(toned, NIGHT.street, 0.55) : mix(toned, NIGHT.paving, 0.25);
-      if (state & NodeState.Dimmed) c = mix(c, NIGHT.land, 0.65);
+      if (state & NodeState.Dimmed) c = mix(c, landOf(paint), 0.65);
       if (state & NodeState.Highlighted) c = mix(c, base, 0.5);
       if (glow >= 0) c = mix(c, tint(glow), 0.6);
     } else {
       if (flags[i]! & Flag.NotAnalyzed) c = DAY.idle;
       else c = k === NodeKind.City ? mix(base, DAY.street, 0.5) : mix(base, DAY.paper, 0.28);
-      if (state & NodeState.Dimmed) c = mix(c, DAY.land, 0.65);
+      if (state & NodeState.Dimmed) c = mix(c, landOf(paint), 0.65);
       if (state & NodeState.Highlighted) c = mix(c, base, 0.5);
       if (glow >= 0) c = mix(c, tint(glow), 0.6);
     }
@@ -269,7 +273,7 @@ export function drawPlates(
     const hatched = (doubt !== null && doubt[i] === 1) || (state & (NodeState.Highlighted | NodeState.Hatched)) === (NodeState.Highlighted | NodeState.Hatched);
     if (hatch && hatched && Math.min(w, h) >= HATCH_MIN_PX) {
       // Lines in the colour of the ground, as the stripes of a hatched building are dark on its colour.
-      const ground = paint.dusk ? duskOf(paint).land : paint.night ? NIGHT.land : DAY.street;
+      const ground = paint.dusk ? duskOf(paint).land : paint.night ? landOf(paint) : DAY.street;
       hatch(hatchSegments(cx - w / 2, cy - h / 2, w, h, HATCH_SPACING_PX), css(mix(c, ground, 0.8), shade));
     }
   }
@@ -289,8 +293,8 @@ export function drawWater(
 ): number {
   const { kind, lot, nodeCount } = city;
   const states = paint.states && paint.states.length === nodeCount ? paint.states : null;
-  const water = css(paint.dusk ? duskOf(paint).water : paint.night ? NIGHT.water : DAY.water);
-  const land = minimapBackground(paint.dusk, paint.night);
+  const water = css(paint.dusk ? duskOf(paint).water : waterOf(paint));
+  const land = minimapBackground(paint.dusk, paint.night, paint.scenery ?? activeScenery());
   const rim = Math.max(1, WATER_WIDTH * frame.scale);
   let drawn = 0;
   for (let i = 1; i < nodeCount; i++) {
@@ -322,9 +326,9 @@ export function drawLandscape(
 ): number {
   if (!hasLandscape(city)) return 0;
   const states = paint.states && paint.states.length === city.nodeCount ? paint.states : null;
-  const land = paint.dusk ? duskOf(paint).land : paint.night ? NIGHT.land : DAY.land;
-  const forest = paint.dusk ? mix(land, duskOf(paint).green, 0.6) : mix(land, townRgb(paint.night ? LAND_COLORS.forest.night : LAND_COLORS.forest.day) as Rgb, 0.85);
-  const water = paint.dusk ? duskOf(paint).water : paint.night ? NIGHT.water : DAY.water;
+  const land = paint.dusk ? duskOf(paint).land : landOf(paint);
+  const forest = paint.dusk ? mix(land, duskOf(paint).green, 0.6) : mix(land, townRgb(landPair("forest", paint.scenery ?? activeScenery())[paint.night ? "night" : "day"]) as Rgb, 0.85);
+  const water = paint.dusk ? duskOf(paint).water : waterOf(paint);
   let drawn = 0;
   const areas = landscapeAreas(city);
   for (const wanted of [Landscape.Forest, Landscape.Water]) {
@@ -408,13 +412,13 @@ export function drawGreens(
     else {
       const ground = paint.night ? NIGHT : DAY;
       c = k === DecorKind.CarPark ? (townRgb(CAR_PARK_COLORS.asphalt[paint.night ? "night" : "day"]) as Rgb) : k === DecorKind.Brownfield ? ground.gravel : k === DecorKind.Meadow ? ground.meadow : family !== null ? tint(family) : ground.park;
-      if (state & NodeState.Dimmed) c = mix(c, ground.land, 0.65);
+      if (state & NodeState.Dimmed) c = mix(c, landOf(paint), 0.65);
     }
     const [x, y] = toMap(frame, greens.rect[g * 4]!, greens.rect[g * 4 + 1]!);
     if (k === DecorKind.CarPark && !paint.dusk && Math.min(w, h) >= CAR_PARK_SIGN_MIN_PX) {
       const side = Math.max(2, Math.min(w, h) * 0.4);
       let sign = townRgb(CAR_PARK_COLORS.sign[paint.night ? "night" : "day"]) as Rgb;
-      if (state & NodeState.Dimmed) sign = mix(sign, (paint.night ? NIGHT : DAY).land, 0.65);
+      if (state & NodeState.Dimmed) sign = mix(sign, landOf(paint), 0.65);
       signs.push([x + w / 2 - side / 2, y + h / 2 - side / 2, side, css(sign)]);
     }
     if (telling) {
@@ -430,8 +434,8 @@ export function drawGreens(
       const hl = Math.max(greens.rect[g * 4 + 2]!, greens.rect[g * 4 + 3]!) / 2;
       const hs = Math.min(greens.rect[g * 4 + 2]!, greens.rect[g * 4 + 3]!) / 2;
       const side = Math.max(POND_MIN_PX, pondOf(hl, hs)[0] * 2 * frame.scale);
-      let water: Rgb = paint.dusk ? duskOf(paint).water : paint.night ? NIGHT.water : DAY.water;
-      if (!paint.dusk && state & NodeState.Dimmed) water = mix(water, (paint.night ? NIGHT : DAY).land, 0.65);
+      let water: Rgb = paint.dusk ? duskOf(paint).water : waterOf(paint);
+      if (!paint.dusk && state & NodeState.Dimmed) water = mix(water, landOf(paint), 0.65);
       ponds.push([x + w / 2 - side / 2, y + h / 2 - side / 2, side, css(water)]);
     }
   }

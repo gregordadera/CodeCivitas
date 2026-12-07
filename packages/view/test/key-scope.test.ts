@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { OWN_HOME_SCOPE, ownsHomeKeys } from "../src/app/key-scope.js";
+import { readWindowSource } from "./window-source.js";
 
 /** An element inside the places named (as they stand in a selector list). */
 const inside = (...places: string[]) => ({
@@ -22,7 +23,7 @@ describe("Home and Backspace", () => {
   });
 
   it("are asked in the window before it acts, and the guide does not count a Home that stayed in a list", () => {
-    const windowTs = readFileSync(new URL("../src/app/window.ts", import.meta.url), "utf8");
+    const windowTs = readWindowSource();
     const check = windowTs.indexOf('(key === "Backspace" || key === "Home") && ownsHomeKeys(e.target)) return;');
     expect(check).toBeGreaterThan(0);
     expect(check).toBeLessThan(windowTs.indexOf('else if (key === "Home") app.frameLand();'));

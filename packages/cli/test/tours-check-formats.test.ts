@@ -87,21 +87,40 @@ describe("tours check --json", () => {
       folder: "src/.codecivitas/tours",
       link: false,
       checked: "symbols",
-      model: { from: "file", file: "m.json", types: 12 },
+      model: { from: "file", file: "m.json", types: 12, members: true },
       tours: [
-        { name: "shop", file: "src/.codecivitas/tours/shop.tour.json", status: "ok", title: "Shop", stations: 5, problems: [], outdated: [], staleTexts: [] },
-        { name: "old", file: "src/.codecivitas/tours/old.tour.json", status: "outdated", title: "Shop", stations: 5, problems: [], outdated: [{ station: 2, missing: ["Shop.Gone"] }], staleTexts: [{ station: 1, lang: "de" }] },
-        { name: "bad", file: "src/.codecivitas/tours/bad.tour.json", status: "broken", stations: 0, problems: ["Not valid JSON at line 1, column 3."], outdated: [], staleTexts: [] },
-        { name: "odd", file: "src/.codecivitas/tours/odd.tour.json", status: "format", title: "Shop", stations: 5, problems: ["Station 1: scene: 1 unknown field left out."], outdated: [], staleTexts: [] },
+        { name: "shop", file: "src/.codecivitas/tours/shop.tour.json", status: "ok", title: "Shop", stations: 5, problems: [], outdated: [], unchecked: [], staleTexts: [] },
+        { name: "old", file: "src/.codecivitas/tours/old.tour.json", status: "outdated", title: "Shop", stations: 5, problems: [], outdated: [{ station: 2, missing: ["Shop.Gone"] }], unchecked: [], staleTexts: [{ station: 1, lang: "de" }] },
+        { name: "bad", file: "src/.codecivitas/tours/bad.tour.json", status: "broken", stations: 0, problems: ["Not valid JSON at line 1, column 3."], outdated: [], unchecked: [], staleTexts: [] },
+        { name: "odd", file: "src/.codecivitas/tours/odd.tour.json", status: "format", title: "Shop", stations: 5, problems: ["Station 1: scene: 1 unknown field left out."], outdated: [], unchecked: [], staleTexts: [] },
       ],
       ignored: [{ file: "src/.codecivitas/tours/my tour.tour.json", reason: expect.stringMatching(/^The window does not list it: it needs a name of letters/) }],
-      summary: { tours: 5, problems: 4, staleTexts: 1 },
+      summary: { tours: 5, problems: 4, staleTexts: 1, unchecked: 0 },
     });
     expect(JSON.stringify(j)).not.toContain("null");
     // Without a model: the format only, and why.
     expect(toursCheckJson(input({ model: null, noModel: "This solution was not analysed yet." }))).toMatchObject({ ok: true, checked: "format", noModel: "This solution was not analysed yet." });
     expect(toursCheckJson(input())).toMatchObject({ ok: true, model: { from: "home", types: 12, analyzedAt: "2026-11-28T09:00:00Z" } });
     expect(toursCheckJson(input({ link: true, files: [] }))).toMatchObject({ ok: false, link: true, tours: [], summary: { problems: 1 } });
+  });
+
+  it("names members a model without member data cannot check, as no problem, in every format", () => {
+    const unchecked: TourFileCheck = { ...ok("shop"), unchecked: [{ station: 2, members: ["InvoiceService.Issue"] }, { station: 4, members: ["A.B", "C.D"] }] };
+    const model = { shown: '"m.json"', types: 12, file: "m.json", members: false };
+    const text = toursCheckText(input({ files: [unchecked], model }));
+    expect(text.failed).toBe(false);
+    expect(text.lines[0]).toMatch(/\. It has no member data, so members are not checked\.$/);
+    expect(text.lines[1]).toMatch(/^OK {8}shop/);
+    expect(text.lines[2]!.trim()).toBe("2 stations not checked, the model has no member data: station 2: InvoiceService.Issue; station 4: A.B, C.D");
+    expect(text.lines.at(-1)).toBe("The tour is OK. 2 stations not checked (no member data).");
+    const j = toursCheckJson(input({ files: [unchecked], model }));
+    expect(j).toMatchObject({ ok: true, model: { members: false }, summary: { problems: 0, unchecked: 2 } });
+    expect(j.tours[0]).toMatchObject({ status: "ok", unchecked: [{ station: 2, members: ["InvoiceService.Issue"] }, { station: 4, members: ["A.B", "C.D"] }] });
+    const notes = toursCheckAnnotations(input({ files: [unchecked], model }), ".codecivitas/tours", new Map([["shop", [10, 20, 30, 40, 50]]]));
+    expect(notes).toEqual([
+      "::warning file=.codecivitas/tours/shop.tour.json,line=20,title=Members not checked::Station 2: the model has no member data, so InvoiceService.Issue is not checked.",
+      "::warning file=.codecivitas/tours/shop.tour.json,line=40,title=Members not checked::Station 4: the model has no member data, so A.B, C.D are not checked.",
+    ]);
   });
 });
 

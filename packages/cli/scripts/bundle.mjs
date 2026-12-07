@@ -6,6 +6,7 @@
 //   dist/*-<hash>.js            chunks the entries share
 //   dist/THIRD_PARTY_LICENSES.txt  the npm packages inside the bundle, with their license texts
 //   dist/window/                the built window of packages/view (`pnpm build` bundles it first), without source maps
+//   dist/city.html              the page template of `codecivitas city export` (packages/view, vite.city.config.ts)
 //
 // and copies LICENSE from the repository root. Run after `tsc -b` and the view bundle (`pnpm build` does all three).
 import {
@@ -27,6 +28,7 @@ const pkg = fileURLToPath(new URL("..", import.meta.url));
 const repo = join(pkg, "..", "..");
 const serverDist = join(repo, "packages", "server", "dist");
 const windowDist = join(repo, "packages", "view", "dist", "window");
+const cityPage = join(repo, "packages", "view", "dist", "city", "city.html");
 const out = join(pkg, "dist");
 
 const ALLOWED = new Set(["MIT", "ISC", "BSD-2-Clause", "BSD-3-Clause", "Apache-2.0", "0BSD"]);
@@ -35,6 +37,7 @@ for (const [what, file] of [
   ["the compiled command (run tsc -b)", join(pkg, "build", "main.js")],
   ["the compiled server (run tsc -b)", join(serverDist, "model-thread.js")],
   ["the built window (run pnpm --filter @codecivitas/view bundle)", join(windowDist, "index.html")],
+  ["the page template of city export (run pnpm --filter @codecivitas/view bundle)", cityPage],
 ]) {
   if (!existsSync(file)) {
     console.error(`bundle: ${what} is missing: ${relative(repo, file)}`);
@@ -94,6 +97,9 @@ for (const file of walk(join(out, "window"))) {
   const stripped = text.replace(/\n?\/[/*]# sourceMappingURL=\S+?(\s*\*\/)?\s*$/, "\n");
   if (stripped !== text) writeFileSync(file, stripped);
 }
+
+// One file that carries the window, its worker and the license texts inline; the command fills in a city.
+copyFileSync(cityPage, join(out, "city.html"));
 
 copyFileSync(join(repo, "LICENSE"), join(pkg, "LICENSE"));
 

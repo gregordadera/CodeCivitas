@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { followTabKey, TAB_RING_CLASS, type TabRingDocument } from "../src/ui/tab-ring.js";
+import { readWindowSource } from "./window-source.js";
 
 /** A document that records its listeners and the classes of its body. */
 function fakeDocument() {
@@ -37,7 +38,7 @@ describe("the focus ring for the Tab key", () => {
     for (const target of [":has(#city:focus)::after", " #code .scroll:focus", " .cm-editor.cm-focused"]) {
       expect(html).toContain(`body.${TAB_RING_CLASS}${target}`);
     }
-    const window = readFileSync(new URL("../src/app/window.ts", import.meta.url), "utf8");
+    const window = readWindowSource();
     expect(window).toContain("followTabKey(doc)");
   });
 });

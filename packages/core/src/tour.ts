@@ -35,7 +35,7 @@ import {
   type SymbolRef,
   sceneRefs,
 } from "./scene.js";
-import { EDGE_KINDS, type KnownEdgeKind } from "./model.js";
+import { EDGE_KINDS, type KnownEdgeKind, type Model } from "./model.js";
 
 export const TOUR_SCHEMA = "codecivitas.tour/0.1" as const;
 
@@ -405,18 +405,71 @@ export function stationRefs(station: TourStation): SymbolRef[] {
   return [...new Set([...sceneRefs(station.scene), ...(station.symbols ?? [])])];
 }
 
-/** What the check of a station against the model found: the refs that resolve to nothing. Empty = current. */
+/**
+ * What the check of a station against the model found: the refs that resolve to nothing (`missing`; empty = current)
+ * and the members the model cannot answer for (`unchecked`: it carries no member data, their type is there). An
+ * unchecked ref does not make a station outdated; it is left out of the scene as a missing one is, since the window
+ * cannot show a member the model does not have.
+ */
 export interface TourStationCheck {
   missing: SymbolRef[];
+  /** Absent when there are none. */
+  unchecked?: SymbolRef[];
 }
+
+/**
+ * What `exists` says of a ref: it names something in the model, it does not, or it names a member of a type the model
+ * has while the model carries no member data ("unchecked").
+ */
+export type TourRefFound = boolean | "unchecked";
 
 /**
  * Resolves every symbol of every station. `exists` says whether a ref names something in the current model;
  * a station with a ref that does not is outdated. Without a model nothing can be checked: pass null and every
  * station counts as current.
  */
-export function checkTourSymbols(stations: readonly TourStation[], exists: ((ref: SymbolRef) => boolean) | null): TourStationCheck[] {
-  return stations.map((s) => ({ missing: exists ? stationRefs(s).filter((r) => !exists(r)) : [] }));
+export function checkTourSymbols(stations: readonly TourStation[], exists: ((ref: SymbolRef) => TourRefFound) | null): TourStationCheck[] {
+  return stations.map((s) => {
+    if (!exists) return { missing: [] };
+    const missing: SymbolRef[] = [];
+    const unchecked: SymbolRef[] = [];
+    for (const r of stationRefs(s)) {
+      const found = exists(r);
+      if (found === "unchecked") unchecked.push(r);
+      else if (!found) missing.push(r);
+    }
+    return unchecked.length > 0 ? { missing, unchecked } : { missing };
+  });
+}
+
+/** The refs a station leaves out of its scene: the missing ones and those the model cannot answer for. */
+export function leftOutRefs(check: TourStationCheck): Set<SymbolRef> {
+  return new Set([...check.missing, ...(check.unchecked ?? [])]);
+}
+
+/**
+ * Does the model carry data on members (methods, properties, …)? Not when `members` is absent (the export was not
+ * asked for them), nor when the list is empty while the model has types and `source.parts` does not name members: an
+ * export cut short of them, as a test model may be.
+ */
+export function hasMemberData(model: Pick<Model, "members" | "types"> & { source?: Pick<Model["source"], "parts"> }): boolean {
+  const members = model.members;
+  if (!members) return false;
+  return members.length > 0 || model.types.length === 0 || (model.source?.parts?.includes("members") ?? false);
+}
+
+/**
+ * The type a member ref names as its owner, or null: "Type.Member" (also "Type.Member(int)") by the type's name, a
+ * member ID ("m:Project|Ns.Type.Member(…)") by the type's ID. `type` resolves a name or ID to exactly one type ID, or
+ * null.
+ */
+export function memberRefOwner(ref: SymbolRef, type: (nameOrId: string) => string | null): string | null {
+  if (typeof ref !== "string") return null;
+  const id = ref.startsWith("m:");
+  const bare = (id ? ref.slice(2) : ref).replace(/\(.*$/, "");
+  const dot = bare.lastIndexOf(".");
+  if (dot <= 0 || dot === bare.length - 1) return null;
+  return type(id ? `t:${bare.slice(0, dot)}` : bare.slice(0, dot));
 }
 
 /** The scene without the refs that are gone: what an outdated station can still show. */

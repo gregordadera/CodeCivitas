@@ -5,8 +5,9 @@ import { withUncertainReasons } from "../../server/src/details-facts.js";
 import { searchMembers } from "../../server/src/member-search.js";
 import { startWindow } from "../src/app/window.js";
 import { DemoBridge } from "../src/bridge/demo.js";
-import { messages, onLocaleChange } from "../src/i18n/i18n.js";
-import { h, openPopup } from "../src/ui/dom.js";
+import { messages } from "../src/i18n/i18n.js";
+import { h } from "../src/ui/dom.js";
+import { addPageChip, showFailure } from "./chip.js";
 
 const m = messages("demo.page", {
   chip: { en: "Demo", de: "Demo" },
@@ -40,53 +41,28 @@ async function load(path: string): Promise<unknown> {
   return response.json();
 }
 
-let failure: HTMLElement | null = null;
 const failed = (file: string, error: unknown) => {
   console.error(`[codecivitas demo] ${file}: ${error instanceof Error ? error.message : String(error)}`);
-  failure?.remove();
-  failure = h(document, "div", { cls: "panel demo-failed", text: m("failed", { file }), attrs: { role: "alert" } });
-  document.body.append(failure);
+  showFailure(document, m("failed", { file }));
 };
 
 startWindow(document, {
   bridge: (capabilities: ViewCapabilities) => new DemoBridge({ capabilities, load, failed, logic: { searchMembers, withUncertainReasons } }),
 });
 
-const style = document.createElement("style");
-style.textContent = `
-  #demo-chip { flex: none; border-color: var(--accent); color: var(--accent-text); white-space: nowrap; font-weight: 600; }
-  body[data-layout="medium"] #demo-chip .long, body[data-layout="narrow"] #demo-chip .long, body[data-layout="wide"] #demo-chip .short { display: none; }
-  body[data-layout="narrow"] #demo-chip { padding: 2px 5px; }
-  .demo-about p { margin: 0 0 8px; }
-  .demo-about ul { margin: 0 0 8px; padding-left: 18px; }
-  .demo-failed { position: fixed; z-index: 50; left: 16px; right: 16px; top: 60px; padding: 12px; }
-  body.presenting #demo-chip { display: none; }
-`;
-document.head.append(style);
-
-const chip = h(document, "button", { attrs: { id: "demo-chip", type: "button", "aria-haspopup": "dialog" } });
-const label = () => {
-  chip.textContent = "";
-  chip.append(h(document, "span", { cls: "long", text: m("chipLong") }), h(document, "span", { cls: "short", text: m("chip") }));
-  chip.title = `${m("chipLong")}. ${m("title")}`;
-  chip.setAttribute("aria-label", chip.title);
-};
-label();
-onLocaleChange(label);
-
-const about = (box: HTMLElement) => {
-  box.classList.add("demo-about");
-  const list = h(document, "ul", {}, ...[m("notAgent"), m("notSave"), m("notAnalyse"), m("notGit")].map((text) => h(document, "li", { text })));
-  box.append(
-    h(document, "p", { text: m("what") }),
-    h(document, "p", { text: m("runs") }),
-    h(document, "p", { text: m("works") }),
-    h(document, "p", {}, h(document, "b", { text: `${m("not")}:` })),
-    list,
-    h(document, "p", {}, ...["LICENSE", "NOTICE", "THIRD_PARTY_LICENSES.txt"].flatMap((file, k) => [k > 0 ? document.createTextNode(" · ") : document.createTextNode(`${m("licenses")}: `), h(document, "a", { text: file, attrs: { href: `./${file}`, target: "_blank", rel: "noreferrer" } })])),
-  );
-};
-chip.onclick = () => openPopup(document, chip, m("title"), about);
-
-// The chip stands beside the data state in the location bar, there in every size of the window.
-document.getElementById("data")?.before(chip);
+addPageChip(document, {
+  short: () => m("chip"),
+  long: () => m("chipLong"),
+  title: () => m("title"),
+  about: (box) => {
+    const list = h(document, "ul", {}, ...[m("notAgent"), m("notSave"), m("notAnalyse"), m("notGit")].map((text) => h(document, "li", { text })));
+    box.append(
+      h(document, "p", { text: m("what") }),
+      h(document, "p", { text: m("runs") }),
+      h(document, "p", { text: m("works") }),
+      h(document, "p", {}, h(document, "b", { text: `${m("not")}:` })),
+      list,
+      h(document, "p", {}, ...["LICENSE", "NOTICE", "THIRD_PARTY_LICENSES.txt"].flatMap((file, k) => [k > 0 ? document.createTextNode(" · ") : document.createTextNode(`${m("licenses")}: `), h(document, "a", { text: file, attrs: { href: `./${file}`, target: "_blank", rel: "noreferrer" } })])),
+    );
+  },
+});

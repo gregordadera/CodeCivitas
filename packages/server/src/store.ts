@@ -192,13 +192,13 @@ export class ModelStore {
       // Checked, with its references read (`prepareModel`, in the model worker).
       this.model = model;
       this.projectFiles = from.prepared.projectFiles;
-      this.shared = { index: null, lookup: null, lookupWork: null, memberNames: null };
+      this.shared = { index: null, lookup: null, lookupWork: null, memberNames: null, facts: null };
     } else {
       checkOrThrow(model);
       const read = solutionDir && options.projectFiles !== false ? readReferences(model, solutionDir) : null;
       this.model = read?.model ?? model;
       this.projectFiles = read?.report ?? null;
-      this.shared = { index: null, lookup: null, lookupWork: null, memberNames: null };
+      this.shared = { index: null, lookup: null, lookupWork: null, memberNames: null, facts: null };
     }
     model = this.model;
     this.solutionNote = same ? same.solutionNote : solutionDir === null ? (options.solutionNote ?? null) : null;
@@ -321,8 +321,17 @@ export class ModelStore {
     };
   }
 
-  /** Key figures for the first flight of the view: total lines and the most central type with its dependants. */
+  /**
+   * Key figures for the first flight of the view: total lines and the most central type with its dependants. Read from
+   * the model alone, so made once (some 10 ms at 100,000 types) and shared by every store laid out again from this one;
+   * each call returns a copy of its own.
+   */
   get facts(): ModelFacts {
+    const known = this.shared.facts ?? (this.shared.facts = this.factsOfModel());
+    return known.central ? { ...known, central: { ...known.central } } : { ...known };
+  }
+
+  private factsOfModel(): ModelFacts {
     let lines = 0;
     for (const t of this.model.types) lines += t.metrics.loc;
     const facts: ModelFacts = { lines };
@@ -829,6 +838,8 @@ interface ModelShared {
   lookupWork: LookupWork | null;
   /** Lower-case member names, built on the first member search. */
   memberNames: string[] | null;
+  /** The key figures of the model (`facts`), made on their first use. */
+  facts: ModelFacts | null;
 }
 
 /** Lookups that depend on the model alone, not on its layout. */

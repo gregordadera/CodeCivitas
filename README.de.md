@@ -91,6 +91,29 @@ spricht.
 - **Vermerke.** Markiere, was du bewusst behältst, und die Stadt und dein Agent merken es sich.
 - **Auf Deutsch und Englisch.**
 
+## Neu in 0.1.1
+
+- **Landschaften.** Das Land zwischen den Städten gibt es in drei Bildern: Wald und Wiese (Vorgabe), Winter und Süden.
+  Beim ersten Öffnen einer Solution wirst du einmal gefragt, und unter Einstellungen → Landschaft änderst du es
+  jederzeit. Jede Landschaft bedeutet dasselbe: ein Gürtel aus Bäumen um jede Stadt, Wasser um jeden Ordner der
+  Solution, Berge an ihrer Grenze, die Küste mit dem Hafen für fremden Code. Die Stadt selbst und ihr Plan bleiben
+  genau, wie sie sind.
+- **Ansichten mit dem Team teilen.** `npx codecivitas bookmarks export` legt deine Lesezeichen in
+  `.codecivitas/bookmarks.json` neben die Solution. Committe die Datei, und wer die Solution öffnet, findet sie unter
+  „Im Repository geteilt“.
+- **Die Stadt mit Leuten teilen, die CodeCivitas nicht haben.** `npx codecivitas city export` schreibt deine Stadt als
+  eine HTML-Datei, die jeder Browser öffnet, auch direkt von der Platte. Sie enthält die Namen aus dem Code, nie den
+  Quelltext oder seine Kommentare.
+- **Touren und Diagramme für eure Doku.** `npx codecivitas tours markdown` schreibt eine Tour als Markdown-Dokument
+  für ein Wiki oder einen Pull Request, und „Als Diagramm kopieren“ legt die Auswahl, einen Weg oder die Projekte als
+  Mermaid-Diagramm in die Zwischenablage.
+- **Der Bebauungsplan aus dem Repository.** Der Baumodus sagt, ob der Plan der Viertel aus dem Repository kommt. Hast
+  du ihn geändert, kannst du den Plan des Repositorys wieder übernehmen; deiner wird aufgehoben, und ein Klick holt
+  ihn zurück.
+- **Korrekturen.** Was dein Agent über die Auswahl liest, ist kürzer und auf den Punkt, Touren eines Modells ohne
+  Member-Daten nennen Member nicht mehr veraltet, und Änderungen, die du machst, während eine neue Analyse lädt,
+  gehen nicht mehr verloren.
+
 ## Für wen ist es?
 
 Die erste Vorschau ist für Entwicklerinnen und Entwickler gemacht, die sich **in Code einarbeiten, den sie noch nicht

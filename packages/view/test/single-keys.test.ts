@@ -23,6 +23,7 @@ import {
   singleKeysFromStore,
   singleKeysOn,
 } from "../src/app/single-keys.js";
+import { readWindowSource } from "./window-source.js";
 
 const press = (key: string, mods: { ctrl?: boolean; alt?: boolean; meta?: boolean } = {}) => ({ key, ctrlKey: mods.ctrl ?? false, altKey: mods.alt ?? false, metaKey: mods.meta ?? false });
 
@@ -56,7 +57,7 @@ describe("single-key shortcuts", () => {
   });
 
   it("are asked by every handler of the window that acts on a letter, and the setting stands in the list of keys", () => {
-    const windowTs = readFileSync(new URL("../src/app/window.ts", import.meta.url), "utf8");
+    const windowTs = readWindowSource();
     // The keys of the window: asked before the first letter or digit is looked at.
     const main = windowTs.indexOf("else if (singleKeyBlocked(e)) return;");
     expect(main).toBeGreaterThan(0);

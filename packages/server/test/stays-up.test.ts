@@ -73,7 +73,8 @@ describe("the server stays up", () => {
     cleanup.push(() => app.close());
     await app.open(ws.modelPath);
     let calls = 0;
-    app.checkOrders = () => {
+    // The timer calls the check of the part that keeps the orders (`app/solution-lists.ts`), not the server's method.
+    (app as unknown as { lists: { checkOrders: () => void } }).lists.checkOrders = () => {
       calls++;
       throw Object.assign(new Error("EACCES: permission denied"), { code: "EACCES" });
     };

@@ -43,11 +43,29 @@ export type CliCommand =
    */
   | { kind: "tours-check"; target: string | null; model?: string; format?: "json" | "github" }
   /**
+   * `codecivitas tours markdown [solution|folder|file.tour.json] [--tour <name>] [--model <file>] [--lang <tag>]
+   * [--output <file>]`: the curated tours of a solution (or one of them, or one tour file) as a Markdown document, on
+   * stdout or into a file. `target` null: the current folder; `model` absent: the last analysis in the home.
+   */
+  | { kind: "tours-markdown"; target: string | null; tour?: string; model?: string; lang?: string; output?: string }
+  /**
    * `codecivitas zoning export [solution|folder]`: writes the user's zoning of a solution from the home into
    * `.codecivitas/zoning.json` beside it, without paths, so a clone opens with the city planned. `target` null: the
    * current folder.
    */
   | { kind: "zoning-export"; target: string | null }
+  /**
+   * `codecivitas bookmarks export [solution|folder] [--name <bookmark>]...`: puts the user's own bookmarks of a solution
+   * from the home into `.codecivitas/bookmarks.json` beside it, without paths, so the team sees them. `names`: only
+   * these (each `--name` once); absent: all of them. `target` null: the current folder.
+   */
+  | { kind: "bookmarks-export"; target: string | null; names?: string[] }
+  /**
+   * `codecivitas city export [solution|folder|model.json] [--sample] [--output <file.html>]`: the city of the last
+   * analysis in the home (or of the model file named, or the sample city) as one HTML file without source code, for
+   * readers without CodeCivitas. `target` null: the current folder; `output` absent: `<solution>.city.html` here.
+   */
+  | { kind: "city-export"; target: string | null; sample: boolean; output?: string }
   /** `codecivitas recipes`: the list of agent recipes. `codecivitas recipes <name> [target]`: one of them as text. */
   | { kind: "recipes-list" }
   | { kind: "recipes-show"; name: string; target?: string }
@@ -79,13 +97,20 @@ const FLAGS = new Set(["--no-browser", "--no-aicb", "--aicb-shared", "--sample",
 const INSTALL_ONLY = ["--user", "--for", "--force"];
 /** What goes with `tours check` only. */
 const CHECK_ONLY = ["--model", "--json", "--github"];
-const VALUED = new Set(["--port", "--aicb", "--view-dir", "--open", "--model", "--for"]);
+/** What goes with `tours markdown` only (and `--model`, shared with `tours check`). */
+const MARKDOWN_ONLY = ["--tour", "--lang", "--output"];
+const MARKDOWN_TAKES = ["--model", ...MARKDOWN_ONLY];
+const VALUED = new Set(["--port", "--aicb", "--view-dir", "--open", "--model", "--for", "--tour", "--lang", "--output", "--name"]);
+/** A language tag as tours name theirs (BCP 47, loosely). */
+const LANG = /^[A-Za-z]{2,3}(-[A-Za-z0-9]{1,8}){0,3}$/;
 
 export function parseArgs(argv: readonly string[], context: ParseContext = {}): CliCommand {
   const env = context.env ?? {};
   const flags = new Set<string>();
   const values = new Map<string, string>();
   const positional: string[] = [];
+  /** Every `--name` given (`bookmarks export` takes several); `values` holds the last. */
+  const names: string[] = [];
 
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]!;
@@ -101,6 +126,7 @@ export function parseArgs(argv: readonly string[], context: ParseContext = {}): 
         if (value === undefined || value === "" || (eq < 0 && value.startsWith("--"))) return error(`${name} needs a value.`);
         if (eq < 0) i++;
         values.set(name, value);
+        if (name === "--name") names.push(value);
         continue;
       }
       if (FLAGS.has(name) && eq < 0) {
@@ -123,12 +149,15 @@ export function parseArgs(argv: readonly string[], context: ParseContext = {}): 
   // `tours check`: no window, no server; only --model, --json and --github go with it. "tours" is the command word: a
   // folder of that name is opened as ./tours (main says so when one exists).
   if (positional[0] === "tours") {
+    if (positional[1] === "markdown") return parseToursMarkdown(positional, flags, values);
+    const markdownOnly = MARKDOWN_ONLY.find((o) => values.has(o));
+    if (markdownOnly) return error(`${markdownOnly} goes with "codecivitas tours markdown".`);
     if (positional[1] !== "check") {
       const other = positional[1];
-      if (other === undefined) return { kind: "error", message: `"codecivitas tours" needs what to do: codecivitas tours check [solution].`, folder: "tours" };
+      if (other === undefined) return { kind: "error", message: `"codecivitas tours" needs what to do: codecivitas tours check [solution], or codecivitas tours markdown [solution].`, folder: "tours" };
       // "codecivitas tours Shop.sln": the check of that solution was meant.
       const path = /[\\/.]/.test(other) && positional.length === 2 ? ` To check the tours of ${other}: codecivitas tours check ${other}.` : "";
-      return { kind: "error", message: `Unknown tours command "${other}"; there is: codecivitas tours check [solution].${path}`, folder: "tours" };
+      return { kind: "error", message: `Unknown tours command "${other}"; there are: codecivitas tours check [solution] and codecivitas tours markdown [solution].${path}`, folder: "tours" };
     }
     if (positional.length > 3) return error(`"codecivitas tours check" takes one solution or folder, not ${positional.length - 2}.`);
     const other = [...flags].filter((f) => !CHECK_ONLY.includes(f)).concat([...values.keys()].filter((k) => !CHECK_ONLY.includes(k)));
@@ -152,7 +181,41 @@ export function parseArgs(argv: readonly string[], context: ParseContext = {}): 
     if (given.length > 0) return error(`${given[0]} does not go with "codecivitas zoning export" (it takes no options).`);
     return { kind: "zoning-export", target: positional[2] ?? null };
   }
-  if (values.has("--model")) return error(`--model goes with "codecivitas tours check"; to open a model file, name it: codecivitas path/to/x.model.json.`);
+  // `bookmarks export`: no window, no server; only --name goes with it. "bookmarks" is the command word: a folder of that
+  // name is opened as ./bookmarks (main says so when one exists).
+  if (positional[0] === "bookmarks") {
+    const other = positional[1];
+    if (other !== "export") {
+      if (other === undefined) return { kind: "error", message: `"codecivitas bookmarks" needs what to do: codecivitas bookmarks export [solution] [--name <bookmark>].`, folder: "bookmarks" };
+      const path = /[\\/.]/.test(other) && positional.length === 2 ? ` To export the bookmarks of ${other}: codecivitas bookmarks export ${other}.` : "";
+      return { kind: "error", message: `Unknown bookmarks command "${other}"; there is: codecivitas bookmarks export [solution] [--name <bookmark>].${path}`, folder: "bookmarks" };
+    }
+    if (positional.length > 3) return error(`"codecivitas bookmarks export" takes one solution or folder, not ${positional.length - 2}.`);
+    const given = [...flags, ...[...values.keys()].filter((k) => k !== "--name")];
+    if (given.length > 0) return error(`${given[0]} does not go with "codecivitas bookmarks export" (only --name <bookmark> does).`);
+    return { kind: "bookmarks-export", target: positional[2] ?? null, ...(names.length > 0 ? { names } : {}) };
+  }
+  // `city export`: no window, no server for a window; only --sample and --output go with it. "city" is the command word:
+  // a folder of that name is opened as ./city (main says so when one exists).
+  if (positional[0] === "city") {
+    const other = positional[1];
+    if (other !== "export") {
+      if (other === undefined) return { kind: "error", message: `"codecivitas city" needs what to do: codecivitas city export [solution].`, folder: "city" };
+      const path = /[\\/.]/.test(other) && positional.length === 2 ? ` To export the city of ${other}: codecivitas city export ${other}.` : "";
+      return { kind: "error", message: `Unknown city command "${other}"; there is: codecivitas city export [solution].${path}`, folder: "city" };
+    }
+    if (positional.length > 3) return error(`"codecivitas city export" takes one solution, folder or model file, not ${positional.length - 2}.`);
+    const given = [...[...flags].filter((f) => f !== "--sample"), ...[...values.keys()].filter((k) => k !== "--output")];
+    if (given.length > 0) return error(`${given[0]} does not go with "codecivitas city export" (only --sample and --output <file> do).`);
+    const sample = flags.has("--sample");
+    if (sample && positional[2] !== undefined) return error(`--sample exports the sample city; leave out "${positional[2]}".`);
+    const output = values.get("--output");
+    return { kind: "city-export", target: positional[2] ?? null, sample, ...(output !== undefined ? { output } : {}) };
+  }
+  if (values.has("--name")) return error(`--name goes with "codecivitas bookmarks export".`);
+  if (values.has("--model")) return error(`--model goes with "codecivitas tours check" and "codecivitas tours markdown"; to open a model file, name it: codecivitas path/to/x.model.json.`);
+  if (values.has("--output")) return error(`--output goes with "codecivitas tours markdown" and "codecivitas city export".`);
+  for (const o of MARKDOWN_ONLY) if (values.has(o)) return error(`${o} goes with "codecivitas tours markdown".`);
   for (const f of ["--json", "--github"]) if (flags.has(f)) return error(`${f} goes with "codecivitas tours check".`);
 
   const options: RunOptions = {
@@ -203,6 +266,26 @@ export function parseArgs(argv: readonly string[], context: ParseContext = {}): 
   }
   if (positional.length === 0 && argv.length === 0 && context.interactive === false) return { kind: "mcp", options, implicit: true };
   return { kind: "open", target: positional[0] ?? null, options };
+}
+
+/** `codecivitas tours markdown [target] [--tour <name>] [--model <file>] [--lang <tag>] [--output <file>]`. */
+function parseToursMarkdown(positional: readonly string[], flags: ReadonlySet<string>, values: ReadonlyMap<string, string>): CliCommand {
+  if (positional.length > 3) return error(`"codecivitas tours markdown" takes one solution, folder or tour file, not ${positional.length - 2}.`);
+  const other = [...flags, ...[...values.keys()].filter((k) => !MARKDOWN_TAKES.includes(k))];
+  if (other.length > 0) return error(`${other[0]} does not go with "codecivitas tours markdown" (only --tour <name>, --model <file>, --lang <tag> and --output <file> do).`);
+  const lang = values.get("--lang");
+  if (lang !== undefined && !LANG.test(lang)) return error(`--lang takes a language tag such as en or de-CH, not "${lang}".`);
+  const tour = values.get("--tour");
+  const model = values.get("--model");
+  const output = values.get("--output");
+  return {
+    kind: "tours-markdown",
+    target: positional[2] ?? null,
+    ...(tour !== undefined ? { tour } : {}),
+    ...(model !== undefined ? { model } : {}),
+    ...(lang !== undefined ? { lang } : {}),
+    ...(output !== undefined ? { output } : {}),
+  };
 }
 
 function parseRecipes(words: string[], flags: ReadonlySet<string>, values: ReadonlyMap<string, string>): CliCommand {

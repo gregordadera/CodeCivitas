@@ -13,7 +13,7 @@
  * the canvas draws four times as fast as any other, and what most arcs of a tangle are anyway; colours, dashes and
  * courses stay. The widths come back with the picture painted at rest.
  *
- * Pure numbers, no DOM; `flat-renderer.ts` keeps the two canvases and strokes into them.
+ * Pure numbers, no DOM; `flat-renderer/arcs.ts` keeps the two canvases and strokes into them.
  */
 
 import { snapshotSpans, snapshotTransform, type FlatPose, type FlatSnapshot } from "./flat-camera.js";

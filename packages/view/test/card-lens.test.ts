@@ -4,6 +4,7 @@ import { LENSES, NodeKind } from "@codecivitas/core";
 import { CARD_LENSES, cardReasons, cardSource } from "../src/app/card-lens.js";
 import { complexityCard } from "../src/app/complexity.js";
 import { sampleCity } from "./helpers.js";
+import { readWindowSource } from "./window-source.js";
 
 describe("the lines a lens writes at the head of a card", () => {
   it("asks exactly one source per lens: its own card or the facts", () => {
@@ -38,7 +39,7 @@ describe("the lines a lens writes at the head of a card", () => {
     expect(lines).not.toBeNull();
     expect(new Set(lines).size).toBe(lines!.length);
     // The window asks for these lines in one place only, for buildings and places alike.
-    const window = readFileSync(new URL("../src/app/window.ts", import.meta.url), "utf8");
+    const window = readWindowSource();
     expect(window.match(/complexityCard\(/g)).toHaveLength(1);
     expect(window.match(/cardReasons\(/g)).toHaveLength(1);
   });

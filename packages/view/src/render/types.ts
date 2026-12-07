@@ -8,7 +8,7 @@
  * - Handle WebGL context loss and restore; release the context when the view is no longer leading.
  */
 
-import type { Arc, CameraDistance, CityPackage } from "@codecivitas/core";
+import type { Arc, CameraDistance, CityPackage, Scenery } from "@codecivitas/core";
 import type { AgentCall, AgentPresence } from "./airport.js";
 import type { Cutaway } from "./cutaway.js";
 import type { CoverRect } from "./framing.js";
@@ -404,6 +404,13 @@ export interface CityRenderer {
    * same at every time of day.
    */
   setDaylight(daylight: Daylight): void;
+  /**
+   * The scenery: which landscape the land between the cities is shown as (`Scenery` of core). A picture of the same
+   * city: colours of the ground, the water and the sky, what the trees of the belts are, the colours of the mountains.
+   * No lot, way or surface changes, the camera and everything that was set stay, and a frame costs the same in every
+   * scenery. A cut, not a transition. Outlasts `load`. Optional: a renderer without it shows the default scenery.
+   */
+  setScenery?(scenery: Scenery): void;
   /** Resolves when the camera has arrived; rejects if a user input interrupts the flight. */
   frame(request: FrameRequest): Promise<void>;
   /**

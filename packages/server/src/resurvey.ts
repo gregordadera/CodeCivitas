@@ -1,6 +1,6 @@
 /**
  * Surveying the city anew: the user, never the agent nor a filter, sets the city
- * plan of the model shown aside and has the city laid out fresh, as for its first analysis. The server (`app.ts`) runs
+ * plan of the model shown aside and has the city laid out fresh, as for its first analysis. The server (`app/resurvey-desk.ts`) runs
  * it; this module holds what it needs besides: the backup of the plan before it, the measure of the result, the measure
  * whether a fresh layout would be markedly more compact than the city shown (for `look` and the window), and the texts.
  *

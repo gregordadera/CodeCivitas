@@ -90,7 +90,7 @@ A provider that judges which code is used must never call code dead: it names ca
 
 ## Files in your repository: tours and the city plan
 
-A team can keep two kinds of files in the repository, in a folder `.codecivitas` beside the solution:
+A team can keep three kinds of files in the repository, in a folder `.codecivitas` beside the solution:
 
 - **Tours:** `.codecivitas/tours/<name>.tour.json`. A tour is a list of stations; each station is a scene, a short
   text and the symbols it rests on. A person writes one in the window, or an agent drafts one and a person checks it
@@ -98,12 +98,24 @@ A team can keep two kinds of files in the repository, in a folder `.codecivitas`
   [`shop-onboarding.tour.json`](../schema/examples/shop-onboarding.tour.json).
   `npx codecivitas tours check` checks them, also in a CI job (see the
   [package page](https://www.npmjs.com/package/codecivitas)).
+  A tour can also be read without CodeCivitas: `npx codecivitas tours markdown` writes it as a Markdown document
+  (stations, texts, the view in words, the symbols with their files and lines from the last analysis), for a wiki, a
+  pull request or an onboarding folder.
 - **City plan:** `.codecivitas/zoning.json`, written by `npx codecivitas zoning export`. It holds names, never paths,
   so that a clone opens with the city already planned.
+- **Bookmarks:** `.codecivitas/bookmarks.json`, written by `npx codecivitas bookmarks export`. Saved views of the city
+  (selection, lens, focus, what is framed) for the whole team; everyone who opens the solution finds them beside their
+  own, read-only. It holds names and IDs, never paths.
 
-CodeCivitas reads both as foreign data: unknown fields are dropped, sizes are limited, links are not followed, and
-what it could not use is reported (by `tours check` for tours, in the log for the city plan). Files are written with a fixed field order, so that
+CodeCivitas reads them as foreign data: unknown fields are dropped, sizes are limited, links are not followed, and
+what it could not use is reported (by `tours check` for tours, in the log for the city plan and the bookmarks). Files are written with a fixed field order, so that
 diffs in pull requests stay small.
+
+## A city to share
+
+`npx codecivitas city export` writes the city as one HTML file for readers without CodeCivitas. It carries names from
+the code and the analysis, never source code or comments, and no path of the machine that wrote it. It is not meant
+for the repository; nothing in it is read back.
 
 ## Scenes
 

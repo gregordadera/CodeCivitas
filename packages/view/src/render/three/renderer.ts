@@ -28,8 +28,8 @@ import {
   Vector4,
   WebGLRenderer,
 } from "three";
-import type { CityPackage } from "@codecivitas/core";
-import { NodeKind } from "@codecivitas/core";
+import type { CityPackage, Scenery } from "@codecivitas/core";
+import { DEFAULT_SCENERY, NodeKind } from "@codecivitas/core";
 import { AIRPORT, AirportTraffic, airportSite, pickAircraft, sameSite, type AgentCall, type AgentPresence } from "../airport.js";
 import { buildCityIndex, type CityIndex } from "../city-index.js";
 import { buildCollisionGrid, type CollisionGrid } from "../collision.js";
@@ -364,6 +364,7 @@ export class ThreeCityRenderer implements CityRenderer {
   };
   /** The colours of the theme as uniforms that follow the appearance. */
   private readonly themeColors = new ThemeColors();
+  private scenery: Scenery = DEFAULT_SCENERY;
   private readonly daylight = new DaylightState(this.shared, this.themeColors);
   /** Frames drawn since the renderer was created; an idle view does not count up. */
   frameCount = 0;
@@ -486,7 +487,7 @@ export class ThreeCityRenderer implements CityRenderer {
     this.lodDetail = new Uint8Array(this.index.tileCount);
     this.lodSize = new Float32Array(this.index.tileCount);
     // Trees of the forests are sorted into cells of two tiles: a forest is a band, and few draw calls suffice.
-    this.land = buildLandScene(city, this.index.tileSize * 2);
+    this.land = buildLandScene(city, this.index.tileSize * 2, this.scenery);
     // The airport lies at the edge of the land. A land of another size moves it; its aircraft then stand at once.
     const site = airportSite(city.lot);
     if (!this.traffic || !sameSite(this.traffic.site, site)) {
@@ -610,6 +611,26 @@ export class ThreeCityRenderer implements CityRenderer {
     const animate = this.frameCount > 0 && this.state === "ok" && !this.bench && !document.hidden && !reducedMotion();
     if (!this.daylight.set(daylight, animate)) return;
     this.viewDirty = true; // people, cars and signs leave at dusk
+    this.invalidate();
+  }
+
+  /**
+   * The scenery of the land. The colours of the ground, the water and the sky follow at once; the trees of the belts
+   * and the mountains are built anew from the same package (the scene is rebuilt, as after a restored context), so the
+   * camera, the states and everything else that was set stay.
+   */
+  setScenery(scenery: Scenery): void {
+    if (scenery === this.scenery || this.state === "disposed") return;
+    this.scenery = scenery;
+    this.themeColors.scenery = scenery;
+    this.daylight.setScenery(scenery);
+    const city = this.index?.city;
+    if (city && this.index) {
+      this.land = buildLandScene(city, this.index.tileSize * 2, scenery);
+      if (this.state === "ok") this.rebuildScene();
+    }
+    this.restFrames.reset();
+    this.viewDirty = true;
     this.invalidate();
   }
 

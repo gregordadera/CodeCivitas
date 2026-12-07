@@ -340,7 +340,7 @@ function renamedOf(base: Model, seed: number) {
   throw new Error("no sure rename");
 }
 
-const zoned = (s: { app: CodeCivitasServer }) => (s.app as unknown as { zoningStore: ZoningStore | null }).zoningStore!;
+const zoned = (s: { app: CodeCivitasServer }) => (s.app as unknown as { zoningDesk: { zoningStore: ZoningStore | null } }).zoningDesk.zoningStore!;
 
 describe("the zoning and the comparison of a city built in the model worker (findings of an attacker's review)", () => {
   it("follows a renamed type with its zoning as a load in the main thread does", { timeout: 90_000 }, async () => {
@@ -415,7 +415,7 @@ describe("the zoning and the comparison of a city built in the model worker (fin
     const v2 = structuredClone(v1);
     v2.types[1]!.metrics.loc += 5;
     s.write(v2);
-    await waitFor(() => (s.app as unknown as { pendingComparison: unknown }).pendingComparison === null, 10_000);
+    await waitFor(() => (s.app as unknown as { comparisons: { pendingComparison: unknown } }).comparisons.pendingComparison === null, 10_000);
     // A file that cannot be read stops the build of v2.
     writeFileSync(s.path, "{ broken");
     await waitFor(() => s.app.hub.status.state === "error");

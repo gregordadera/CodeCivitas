@@ -35,6 +35,7 @@ import {
   type SymbolRef,
   type Tour,
   type TourFileCheck,
+  type TourRefFound,
 } from "@codecivitas/core";
 import { jsonProblem } from "./inside.js";
 
@@ -147,7 +148,7 @@ export interface TourFolderCheck {
  * Reads every curated tour of a solution with the reader of the window (`readTourFile`) and checks it (`checkTourFile`):
  * the format always, the symbols when `exists` is given (null: no model).
  */
-export function checkTourFolder(solutionDir: string, exists: ((ref: SymbolRef) => boolean) | null): TourFolderCheck {
+export function checkTourFolder(solutionDir: string, exists: ((ref: SymbolRef) => TourRefFound) | null): TourFolderCheck {
   const link = toursDirState(solutionDir) === "link";
   const files = link ? [] : listTourFiles(solutionDir).map((f) => checkTourFile(f.name, readTourFile(f.path), exists));
   return { link, files, unlisted: link ? [] : unlistedTourFiles(solutionDir) };

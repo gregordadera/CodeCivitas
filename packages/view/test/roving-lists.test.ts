@@ -7,9 +7,10 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { listRowKey, type ListColumn, type ListRow } from "../src/ui/panels.js";
+import { readWindowSource } from "./window-source.js";
 
 const read = (path: string): string => readFileSync(new URL(path, import.meta.url), "utf8").replace(/\r\n/g, "\n");
-const windowSource = read("../src/app/window.ts");
+const windowSource = readWindowSource();
 const codePanel = read("../src/ui/code-panel.ts");
 const page = read("../window/index.html");
 

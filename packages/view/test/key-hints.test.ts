@@ -5,10 +5,11 @@
  */
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { readWindowSource } from "./window-source.js";
 
 const html = readFileSync(new URL("../window/index.html", import.meta.url), "utf8");
 const css = /<style>([\s\S]*?)<\/style>/.exec(html)?.[1] ?? "";
-const windowSource = readFileSync(new URL("../src/app/window.ts", import.meta.url), "utf8");
+const windowSource = readWindowSource();
 
 /** The media queries of the page whose block hides key hints, with that block. */
 function hintBlocks(): { query: string; body: string }[] {

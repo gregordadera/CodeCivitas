@@ -24,6 +24,11 @@ export interface Slices {
   readonly finished: boolean;
 }
 
+/** The next turn of the event loop (`setImmediate`): what came meanwhile (I/O, timers) is served first. */
+export function nextTurn(): Promise<void> {
+  return new Promise((resolve) => setImmediate(resolve));
+}
+
 /** Thrown by `runSteps` when the work was not wanted any more before it ended. */
 export class StepsStopped extends Error {
   constructor() {

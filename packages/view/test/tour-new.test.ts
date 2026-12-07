@@ -49,9 +49,9 @@ describe("what New tour offers", () => {
 
   it("offers no button in the demo and says what can be tried there", () => {
     const demo = newTourOffer({ agent: false, save: false, city: true }, null);
-    expect(demo).toEqual({ intro: expect.stringMatching(/^In this demo nothing is saved.*first flight \(I\).*Walk this path/), draft: null, compose: false });
+    expect(demo).toEqual({ intro: expect.stringMatching(/^On this page nothing is saved.*first flight \(I\).*Walk this path/), draft: null, compose: false });
     setLocale("de");
-    expect(newTourOffer({ agent: false, save: false, city: true }, null).intro).toMatch(/^In dieser Demo wird nichts gespeichert.*Erstflug \(I\).*„Diesen Pfad abgehen“/);
+    expect(newTourOffer({ agent: false, save: false, city: true }, null).intro).toMatch(/^Auf dieser Seite wird nichts gespeichert.*Erstflug \(I\).*„Diesen Pfad abgehen“/);
   });
 });
 

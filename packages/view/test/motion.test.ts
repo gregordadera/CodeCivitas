@@ -36,6 +36,7 @@ import {
   type MotionSetting,
 } from "../src/render/motion-pref.js";
 import { MemoryStorage } from "./first-start-fakes.js";
+import { readWindowSource } from "./window-source.js";
 
 /** Storage in which the user chose a setting before (nothing stored means the default, on). */
 function chose(setting: MotionSetting) {
@@ -316,9 +317,9 @@ describe("the page", () => {
 
   it("looks after the note every time it looks after the other notes at the foot of the city", () => {
     // The note needs no notice of the chronicle to show: the window reaches it on every pass, with no way out before.
-    const source = readFileSync(new URL("../src/app/window.ts", import.meta.url), "utf8");
+    const source = readWindowSource();
     const body = /\n  function renderNotice\(\) \{\r?\n([\s\S]*?)\n  \}\r?\n/.exec(source)?.[1] ?? "";
-    const calls = body.split("\n").map((line) => line.trim()).filter((line) => line !== "" && !line.startsWith("//"));
+    const calls = body.split("\n").map((line) => line.trim().replace(/^ctx\./, "")).filter((line) => line !== "" && !line.startsWith("//"));
     expect(calls).toEqual(["renderStart();", "renderChronicleNotice();", "renderMotionNotice();"]);
   });
 });

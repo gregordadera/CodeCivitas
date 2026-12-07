@@ -544,7 +544,7 @@ describe("the airport in the key of a host without agents", () => {
     const key = airportKey(false, false);
     expect(key).toHaveLength(1);
     expect(key[0]!.word).toBe("airport");
-    expect(key[0]!.meaning).toMatch(/no agent can connect to this demo/);
+    expect(key[0]!.meaning).toMatch(/no agent can connect to this page/);
     expect(key[0]!.meaning).not.toMatch(/is connected/);
     // With agents: the airport, the light of one that works, and the small aircraft of its tool calls.
     expect(airportKey(false, true)).toHaveLength(3);

@@ -133,6 +133,21 @@ export const w = messages("window", {
   bookmarkReplaced: { en: "Bookmark “{name}” replaced.", de: "Lesezeichen „{name}“ ersetzt." },
   bookmarkSaved: { en: "Bookmark “{name}” saved.", de: "Lesezeichen „{name}“ gespeichert." },
   bookmarkMissing: { en: "No bookmark “{name}”.", de: "Kein Lesezeichen „{name}“." },
+  bookmarkOverShared: {
+    en: "Bookmark “{name}” saved as your own. The one shared in the repository stays there; yours shows in its place.",
+    de: "Lesezeichen „{name}“ als dein eigenes gespeichert. Das im Repository geteilte bleibt dort; deines steht an seiner Stelle.",
+  },
+  bookmarkShared: { en: "shared", de: "geteilt" },
+  bookmarksShareHint: {
+    en: "To share yours with the team: codecivitas bookmarks export, then commit .codecivitas/bookmarks.json.",
+    de: "Mit dem Team teilen: codecivitas bookmarks export, dann .codecivitas/bookmarks.json committen.",
+  },
+  sharedBookmarks: { en: "Shared in the repository", de: "Im Repository geteilt" },
+  sharedBookmarksText: {
+    en: "From .codecivitas/bookmarks.json, the same for everyone who opens this solution. They are changed in the file; save one under its name for a copy of your own.",
+    de: "Aus .codecivitas/bookmarks.json, für alle gleich, die diese Solution öffnen. Geändert werden sie in der Datei; speichere eines unter seinem Namen für eine eigene Kopie.",
+  },
+  sharedBookmarkHint: { en: "Shared in the repository: read-only here", de: "Im Repository geteilt: hier nur lesbar" },
   // --- appearance and settings of the focus ---
   appearance: { en: "Appearance", de: "Darstellung" },
   appearanceAutoHint: { en: "Follows the system", de: "Folgt dem System" },
@@ -300,6 +315,28 @@ export const w = messages("window", {
   askSelectionHint: { en: "Opens an editable question about the selection", de: "Öffnet eine bearbeitbare Frage zur Auswahl" },
   askTypeHint: { en: "Opens an editable question about this type", de: "Öffnet eine bearbeitbare Frage zu diesem Typ" },
   askPlaceHint: { en: "Opens an editable question about this place", de: "Öffnet eine bearbeitbare Frage zu diesem Ort" },
+  diagram: { en: "Copy as diagram", de: "Als Diagramm kopieren" },
+  diagramHint: {
+    en: "Copies the selection with its direct neighbours as a Mermaid diagram, for a pull request or a document",
+    de: "Kopiert die Auswahl mit ihren direkten Nachbarn als Mermaid-Diagramm, für einen Pull Request oder ein Dokument",
+  },
+  diagramWayHint: {
+    en: "Copies the way shown as a Mermaid diagram, for a pull request or a document",
+    de: "Kopiert den gezeigten Weg als Mermaid-Diagramm, für einen Pull Request oder ein Dokument",
+  },
+  diagramCopiedNeighbourhood: {
+    en: "The selection and its neighbours copied as a Mermaid diagram. Paste it into a pull request or a Markdown file.",
+    de: "Auswahl und Nachbarn als Mermaid-Diagramm kopiert. Füge es in einen Pull Request oder eine Markdown-Datei ein.",
+  },
+  diagramCopiedWay: {
+    en: { one: "The way copied as a Mermaid diagram ({count} station). Paste it into a pull request or a Markdown file.", other: "The way copied as a Mermaid diagram ({count} stations). Paste it into a pull request or a Markdown file." },
+    de: { one: "Der Weg als Mermaid-Diagramm kopiert ({count} Station). Füge ihn in einen Pull Request oder eine Markdown-Datei ein.", other: "Der Weg als Mermaid-Diagramm kopiert ({count} Stationen). Füge ihn in einen Pull Request oder eine Markdown-Datei ein." },
+  },
+  diagramCopiedProjects: {
+    en: "The projects copied as a Mermaid diagram. Paste it into a pull request or a Markdown file.",
+    de: "Die Projekte als Mermaid-Diagramm kopiert. Füge es in einen Pull Request oder eine Markdown-Datei ein.",
+  },
+  diagramNone: { en: "No diagram: the city does not carry the relations between its types.", de: "Kein Diagramm: Die Stadt trägt die Beziehungen zwischen ihren Typen nicht mit." },
   inPlace: { en: " · in ", de: " · in " },
   weakEstimate: { en: "An estimate from weak evidence, not a fact of the comparison", de: "Eine Schätzung aus schwachen Hinweisen, keine Tatsache des Vergleichs" },
   oldLot: { en: "Show the old lot", de: "Altes Grundstück zeigen" },
@@ -446,6 +483,9 @@ export const w = messages("window", {
   postcardOpen: { en: "Make a postcard …", de: "Postkarte machen …" },
   postcardHint: { en: "A picture of the city as a PNG file, with a quiet frame; saved in the browser", de: "Ein Bild der Stadt als PNG-Datei mit schlichtem Rahmen; im Browser gespeichert" },
   cmdPostcard: { en: "Postcard: save a picture of the city …", de: "Postkarte: ein Bild der Stadt speichern …" },
+  cmdDiagram: { en: "Copy the selection as diagram (Mermaid)", de: "Auswahl als Diagramm kopieren (Mermaid)" },
+  cmdDiagramWay: { en: "Copy the way as diagram (Mermaid)", de: "Weg als Diagramm kopieren (Mermaid)" },
+  cmdDiagramProjects: { en: "Copy the projects as diagram (Mermaid)", de: "Projekte als Diagramm kopieren (Mermaid)" },
   postcardNeedsCity: { en: "A postcard needs the whole city: wait until it is loaded.", de: "Eine Postkarte braucht die ganze Stadt: Warte, bis sie geladen ist." },
   postcardNoCapture: { en: "This view cannot draw a picture of the city.", de: "Diese Ansicht kann kein Bild der Stadt zeichnen." },
   // --- panel Tours ---

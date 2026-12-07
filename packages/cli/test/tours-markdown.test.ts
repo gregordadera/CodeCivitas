@@ -1,0 +1,142 @@
+/**
+ * `codecivitas tours markdown`: arguments, the words around the document, and the command itself on a folder of tours
+ * (the bundle; skipped without `pnpm build`). The traps: an error that ends with 0, a document that names absolute
+ * paths, and a broken tour that takes the others with it.
+ */
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { describe, expect, it } from "vitest";
+import { readTour, type Tour } from "@codecivitas/core";
+import { parseArgs } from "../src/args.js";
+import { helpText } from "../src/text.js";
+import { markdownLinkBase, pickTour, toursMarkdownDocument, toursMarkdownWrittenText } from "../src/tours-markdown.js";
+
+const pkgDir = fileURLToPath(new URL("..", import.meta.url));
+const repo = join(pkgDir, "..", "..");
+const built = existsSync(join(pkgDir, "dist", "cli.js"));
+const EXAMPLE = readFileSync(join(repo, "schema", "examples", "shop-onboarding.tour.json"), "utf8");
+const MODEL = join(repo, "schema", "examples", "shop.model.json");
+
+describe("codecivitas tours markdown: arguments", () => {
+  it("takes a target, --tour, --model, --lang and --output, and nothing of the window", () => {
+    expect(parseArgs(["tours", "markdown"])).toEqual({ kind: "tours-markdown", target: null });
+    expect(parseArgs(["tours", "markdown", "Shop.sln", "--tour", "shop", "--model", "m.json", "--lang", "de-CH", "--output", "docs/t.md"])).toEqual({ kind: "tours-markdown", target: "Shop.sln", tour: "shop", model: "m.json", lang: "de-CH", output: "docs/t.md" });
+    expect(parseArgs(["tours", "markdown", "a", "b"])).toMatchObject({ kind: "error" });
+    expect(parseArgs(["tours", "markdown", "--json"])).toMatchObject({ kind: "error", message: expect.stringContaining('--json does not go with "codecivitas tours markdown"') });
+    expect(parseArgs(["tours", "markdown", "--lang", "<b>"])).toMatchObject({ kind: "error", message: expect.stringContaining("--lang takes a language tag") });
+    expect(parseArgs(["tours", "markdown", "--output"])).toMatchObject({ kind: "error", message: "--output needs a value." });
+  });
+
+  it("refuses its options elsewhere, rather than ignoring them", () => {
+    expect(parseArgs(["tours", "check", "--tour", "x"])).toMatchObject({ kind: "error", message: '--tour goes with "codecivitas tours markdown".' });
+    expect(parseArgs(["Shop.sln", "--output", "x.md"])).toMatchObject({ kind: "error", message: '--output goes with "codecivitas tours markdown" and "codecivitas city export".' });
+    expect(parseArgs(["zoning", "export", "--lang", "de"])).toMatchObject({ kind: "error" });
+    expect(parseArgs(["tours"])).toMatchObject({ kind: "error", message: expect.stringContaining("codecivitas tours markdown") });
+  });
+
+  it("is in the help", () => {
+    expect(helpText("0.0.0", { platform: "linux", viaNpx: false })).toContain("codecivitas tours markdown [solution|file]");
+  });
+});
+
+describe("codecivitas tours markdown: words", () => {
+  it("finds the tour asked for by name, case and ending aside", () => {
+    expect(pickTour(["onboarding", "Billing"], "billing.tour.json")).toBe("Billing");
+    expect(pickTour(["onboarding"], "other")).toBeNull();
+  });
+
+  it("links from the document's folder to the solution's, never by an absolute path", () => {
+    const root = process.platform === "win32" ? "C:\\repo" : "/repo";
+    expect(markdownLinkBase(join(root, "docs"), join(root, "src", "Shop"))).toBe("../src/Shop/");
+    expect(markdownLinkBase(root, root)).toBe("");
+    if (process.platform === "win32") expect(markdownLinkBase("D:\\out", "C:\\repo")).toBeUndefined();
+  });
+
+  it("puts several tours one after the other, and says what it wrote", () => {
+    const tour = readTour(JSON.parse(EXAMPLE)).tour as Tour;
+    const doc = toursMarkdownDocument([{ name: "a", tour }, { name: "b", tour: { ...tour, title: "Second" } }], {});
+    expect(doc.match(/^# /gm)).toHaveLength(2);
+    expect(doc).toContain("\n---\n\n# Second\n");
+    expect(toursMarkdownWrittenText({ file: "docs/t.md", tours: [{ name: "a", tour }], model: true, linked: true })).toBe('Wrote docs/t.md: "Shop in five stops" (5 stations), with files and lines of the analysis, linked.');
+  });
+});
+
+describe.skipIf(!built)("codecivitas tours markdown: the command", () => {
+  const run = (args: string[], home: string, cwd?: string) =>
+    spawnSync(process.execPath, [join(pkgDir, "bin", "codecivitas.mjs"), "tours", "markdown", ...args], { encoding: "utf8", ...(cwd ? { cwd } : {}), env: { ...process.env, CODECIVITAS_HOME: home, NO_COLOR: "1", FORCE_COLOR: "0" } });
+
+  function folder(tours: Record<string, string>) {
+    const dir = mkdtempSync(join(tmpdir(), "codecivitas-tours-md-"));
+    mkdirSync(join(dir, ".codecivitas", "tours"), { recursive: true });
+    for (const [name, text] of Object.entries(tours)) writeFileSync(join(dir, ".codecivitas", "tours", `${name}.tour.json`), text);
+    return { dir, home: join(dir, ".home") };
+  }
+
+  it("writes the document to stdout with files and lines of the model, and no absolute path", () => {
+    const t = folder({ shop: EXAMPLE });
+    const r = run([t.dir, "--model", MODEL], t.home);
+    expect(r.status, r.stderr).toBe(0);
+    expect(r.stdout).toMatch(/^# Shop in five stops\n/);
+    expect(r.stdout).toContain("`Shop.Billing.InvoiceService` · class · namespace `Shop.Billing` · `src/Shop.Core/Billing/InvoiceService.cs:12`");
+    expect(r.stdout).not.toContain(t.dir);
+    expect(r.stdout).not.toContain("](");
+    expect(r.stderr).toBe("");
+  });
+
+  it("without a model: the names as written, and says so on stderr only", () => {
+    const t = folder({ shop: EXAMPLE });
+    const r = run([t.dir], t.home);
+    expect(r.status).toBe(0);
+    expect(r.stdout).toContain("Written without an analysis of the code");
+    expect(r.stdout).not.toContain(".cs");
+    expect(r.stderr).toContain("The symbols are listed as the tours name them");
+  });
+
+  it("writes into a file with links relative to it, and refuses what it cannot write", () => {
+    const t = folder({ shop: EXAMPLE });
+    mkdirSync(join(t.dir, "docs"));
+    const r = run([t.dir, "--model", MODEL, "--output", join("docs", "shop.md")], t.home, t.dir);
+    expect(r.status, r.stderr).toBe(0);
+    expect(r.stdout).toContain('Wrote docs');
+    const md = readFileSync(join(t.dir, "docs", "shop.md"), "utf8");
+    expect(md).toContain("[`src/Shop.Core/Billing/InvoiceService.cs:12`](../src/Shop.Core/Billing/InvoiceService.cs#L12)");
+    expect(md).not.toContain(t.dir);
+    expect(run([t.dir, "--output", "docs"], t.home, t.dir).status).toBe(2);
+    expect(run([t.dir, "--output", join("nowhere", "x.md")], t.home, t.dir).status).toBe(2);
+    expect(run([t.dir, "--output", "x.json"], t.home, t.dir).status).toBe(2);
+  });
+
+  it("picks one tour, or one tour file, and refuses a name that is not there", () => {
+    const t = folder({ shop: EXAMPLE, other: EXAMPLE.replace("Shop in five stops", "Other tour") });
+    const one = run([t.dir, "--tour", "OTHER"], t.home);
+    expect(one.status).toBe(0);
+    expect(one.stdout.match(/^# /gm)).toHaveLength(1);
+    expect(one.stdout).toContain("# Other tour");
+    const all = run([t.dir], t.home);
+    expect(all.stdout.match(/^# /gm)).toHaveLength(2);
+    const file = run([join(t.dir, ".codecivitas", "tours", "shop.tour.json"), "--model", MODEL], t.home);
+    expect(file.status, file.stderr).toBe(0);
+    expect(file.stdout).toContain("# Shop in five stops");
+    const missing = run([t.dir, "--tour", "nope"], t.home);
+    expect(missing.status).toBe(2);
+    expect(missing.stderr).toContain('There is no tour "nope" in .codecivitas/tours. There are: other, shop.');
+  });
+
+  it("writes the tours that can be read and ends with 1 for one that cannot; 1 with no tour; 2 with no folder", () => {
+    const t = folder({ shop: EXAMPLE, half: EXAMPLE.slice(0, 200) });
+    const r = run([t.dir], t.home);
+    expect(r.status).toBe(1);
+    expect(r.stdout).toContain("# Shop in five stops");
+    expect(r.stderr).toContain("Left out half.tour.json: it cannot be read (Not valid JSON");
+    const empty = mkdtempSync(join(tmpdir(), "codecivitas-tours-md-"));
+    const none = run([empty], join(empty, ".home"));
+    expect(none.status).toBe(1);
+    expect(none.stderr).toContain("No curated tours in");
+    expect(none.stdout).toBe("");
+    expect(run([join(empty, "nothing-here")], join(empty, ".home")).status).toBe(2);
+    expect(run([t.dir, "--model", join(t.dir, "none.json")], t.home).status).toBe(2);
+  });
+});

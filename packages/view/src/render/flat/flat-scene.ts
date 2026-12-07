@@ -1,7 +1,7 @@
 /**
  * What the 2D map paints, as lists of rectangles in world metres grouped by colour, in the order they are
- * painted. `flat-renderer.ts` turns each group into one path and fills it, so a frame costs a few hundred fills
- * however many buildings there are. Pure numbers on the city package, no DOM, no three.js; tested in Node.
+ * painted. `flat-renderer/world.ts` turns each group into one path and fills it, so a frame costs a few hundred
+ * fills however many buildings there are. Pure numbers on the city package, no DOM, no three.js; tested in Node.
  *
  * - **Ground** (`groundPicture`): the landscape (forest, water, mountains, coast, ways, the land abroad) or, for an
  *   older package without one, water along the regions; then the plates of cities and districts in the colours of the

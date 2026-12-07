@@ -25,8 +25,9 @@ import { Color, SRGBColorSpace, Vector3, type IUniform, type WebGLRenderer } fro
 import { daylightAxes, daylightOf, DEEP_DUSK, windowGlow } from "../daylight.js";
 import { NIGHT_TONE } from "../town-colors.js";
 import type { Daylight } from "../types.js";
-import { DUSK, DUSK_LAND } from "../theme-data.js";
-import { hexToBytes, THEME, THEME_NIGHT, type ThemeColors } from "./theme.js";
+import { DEFAULT_SCENERY, type Scenery } from "@codecivitas/core";
+import { DUSK, DUSK_LAND, themePair } from "../theme-data.js";
+import { hexToBytes, type ThemeColors } from "./theme.js";
 
 export { DUSK, DUSK_LAND } from "../theme-data.js";
 
@@ -138,12 +139,7 @@ export class DaylightState {
   /** Night value the colours were written for the last time. */
   private graded = -1;
   private readonly clear = new Color();
-  private readonly sky = {
-    day: hexToBytes(THEME.sky),
-    night: hexToBytes(THEME_NIGHT.sky ?? THEME.sky),
-    dusk: hexToBytes(DUSK.sky),
-    deep: hexToBytes(DUSK.deepSky),
-  };
+  private sky = skyBytes(DEFAULT_SCENERY);
   private readonly duskUniform: IUniform<number>;
   private readonly nightUniform: IUniform<number>;
 
@@ -176,6 +172,11 @@ export class DaylightState {
   /** `uNight`: 0 in light mode, 1 in dark mode. */
   get night(): IUniform<number> {
     return this.nightUniform;
+  }
+
+  /** The sky at the horizon, and with it the fog, is that of the scenery; the next `update` writes it. */
+  setScenery(scenery: Scenery): void {
+    this.sky = skyBytes(scenery);
   }
 
   /** Returns true if something changed. `animate: false` jumps (hidden page, reduced motion, first frame). */
@@ -233,6 +234,12 @@ export class DaylightState {
     gl.setClearColor(this.clear.setRGB(r, g, b, SRGBColorSpace));
     return running;
   }
+}
+
+/** The sky at the horizon in a scenery by day and at night, and under a lens (the same in every scenery). */
+function skyBytes(scenery: Scenery) {
+  const sky = themePair("sky", scenery);
+  return { day: hexToBytes(sky.day), night: hexToBytes(sky.night), dusk: hexToBytes(DUSK.sky), deep: hexToBytes(DUSK.deepSky) };
 }
 
 /** 1 by day, `value` at night. */

@@ -6,12 +6,13 @@
  * URL parameters: `preset` (tiny | S | M | L), `seed`, `lod` (pixel threshold, 0 = off), `bench=1` (run the
  * benchmark after loading; `bench=sync` measures the cost per frame instead of displayed frames), `agents` (number
  * of agents that stand at the airport from the start), `detail` (graphics level 1 to 5), `trail` (buildings in the light
- * cone of a made-up agent's trail), `lit` (a lens that lights that many small buildings), `special=1` (the sample
+ * cone of a made-up agent's trail), `lit` (a lens that lights that many small buildings), `scenery` (woodland | winter |
+ * south: the landscape the land is shown as), `special=1` (the sample
  * projects that bring the special places: a shared kernel, benchmarks, a demo, integration tests).
  * Click selects, double click flies there, Home shows the land, F frames the selection, Esc clears it.
  */
 
-import { buildCity, NodeKind, type Arc, type CityPackage, type KnownEdgeKind } from "@codecivitas/core";
+import { buildCity, NodeKind, sceneryOf, type Arc, type CityPackage, type KnownEdgeKind } from "@codecivitas/core";
 import { generateModel, PRESETS, type PresetName } from "@codecivitas/sample";
 import {
   FlightInterrupted,
@@ -59,6 +60,8 @@ let benchText = "";
 try {
   renderer.mount(canvas);
   renderer.setDaylight(timeOfDay(appearance, "day"));
+  // `scenery=winter` or `scenery=south` shows the land in another landscape.
+  renderer.setScenery(sceneryOf(params.get("scenery")));
   renderer.load(city);
 } catch (error) {
   overlay.style.display = "flex";

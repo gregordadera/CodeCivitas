@@ -26,7 +26,21 @@ export { crashText, CRASH_EXIT_CODE, errorKind, installCrashNet, type CrashMode,
 export { findRecipe, RECIPES, recipeSkill, recipeText, recipeUri, type Recipe } from "./recipes.js";
 export { ViewHub, type ShowOutcome, type ViewConnection } from "./hub.js";
 export { DEFAULT_PORT, LocalEndpoint, type HttpOptions } from "./http.js";
-export { BookmarkStore, BookmarkError, bookmarkPathFor, BOOKMARKS_SCHEMA } from "./bookmarks.js";
+export { BookmarkStore, BookmarkError, bookmarkPathFor, BOOKMARKS_SCHEMA, cleanBookmark, type SharedBookmarks } from "./bookmarks.js";
+export {
+  BOOKMARK_FILE,
+  BOOKMARK_FILE_BYTES,
+  BookmarkFileError,
+  bookmarkFileOf,
+  bookmarkFileText,
+  readBookmarkFile,
+  readBookmarkText,
+  repositoryBookmarks,
+  writeBookmarkFile,
+  type BookmarkFileRead,
+  type BookmarkFileText,
+} from "./bookmark-file.js";
+export { bookmarkLookLines } from "./bookmark-look.js";
 export { planPathFor, readPlan, writePlan } from "./plans.js";
 export {
   ZoningStore,

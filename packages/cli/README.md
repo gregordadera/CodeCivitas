@@ -181,13 +181,15 @@ codecivitas tours check [solution|folder] [--model <file>] [--json | --github]
 Reads every curated tour in `.codecivitas/tours` and prints one line per tour: OK, OUTDATED (a station names a symbol
 the model no longer has), FORMAT, BROKEN or IGNORED. It ends with exit code 1 on any problem, so a team can run it in a
 pull request. Without a model it checks the format only and says so. Translations written before their station's text
-changed are named as "to check", without failing. Tours are edited, reviewed and saved in the window (panel Tours);
-only a person marks a tour as reviewed.
+changed are named as "to check", without failing. A model without member data (an export without members) cannot
+say whether a method is still there: such members are named "not checked", never outdated, and do not fail the check.
+Tours are edited, reviewed and saved in the window (panel Tours); only a person marks a tour as reviewed.
 
 - `--json` prints the same check as one JSON object (`"schema": "codecivitas.tours-check/0.1"`): `ok`, `folder`,
   `link`, `checked` (`symbols` or `format`), `model` or `noModel`, `tours` (each with `name`, `file`, `status` of `ok`,
-  `outdated`, `format` or `broken`, `title`, `stations`, `problems`, `outdated`, `staleTexts`, and `origin`, `author`,
-  `draftedBy` when the file names them), `ignored` and `summary`.
+  `outdated`, `format` or `broken`, `title`, `stations`, `problems`, `outdated`, `unchecked`, `staleTexts`, and
+  `origin`, `author`, `draftedBy` when the file names them), `ignored` and `summary`; `model.members` says whether the
+  model carries member data.
   Field names are stable and only grow; no field is `null`.
 - `--github` prints the lines and then GitHub Actions annotations (`::error file=…,line=…::…`, a warning for a
   translation to check), on the line where the station starts; a tour that cannot play points to the line of its
@@ -198,6 +200,20 @@ only a person marks a tour as reviewed.
 ```
 
 `tours` is a command word: to open a folder named `tours`, write `codecivitas ./tours`.
+
+## Read a tour without CodeCivitas
+
+```sh
+codecivitas tours markdown [solution|folder|file.tour.json] [--tour <name>] [--model <file>] [--lang <tag>] [--output <file>]
+```
+
+Writes the curated tours of a solution (or the one named with `--tour`, or one tour file) as a Markdown document: each
+station with its title, its text, what the city shows there in words, and the symbols it rests on with namespace, file
+and line from the last analysis in the CodeCivitas home (or the model named with `--model`). Without an analysis the
+symbols are listed as the tour names them. Files are named relative to the solution folder, never by an absolute path.
+`--lang de` takes the texts in that language where the tour has them. The document goes to stdout; with
+`--output docs/onboarding.md` it is written there, with links to the source files relative to it. Exit code 1 when a
+tour cannot be read (the others are still written) or there is none, 2 when the command cannot run.
 
 ## Share the planned city
 
@@ -215,6 +231,41 @@ as long as that user has no zoning of their own for the solution. What a user ch
 wins over the file; export again to share it. Exit code 1 when there is nothing to export or the file cannot be
 written, 2 when no solution is found. `zoning` is a command word: to open a folder named `zoning`, write
 `codecivitas ./zoning`.
+
+## Share bookmarks with your team
+
+```sh
+codecivitas bookmarks export [solution|folder] [--name <bookmark>]...
+```
+
+Puts your bookmarks of a solution (the views you saved in the window with B) from the CodeCivitas home into
+`.codecivitas/bookmarks.json` beside the solution: all of them, or only those named with `--name` (as often as you
+like). What the file holds already stays; a bookmark of yours with the same name replaces it. It leaves out the
+solution's path and the time of saving, and any bookmark whose name or IDs name an absolute path or that a clone would
+not read; the same bookmarks give the same bytes. It does not write over a file it cannot read in full (a broken file,
+or one with bookmarks of a newer CodeCivitas). Commit the file: whoever opens the solution then finds the bookmarks
+under "Shared in the repository", read-only, beside their own; saving one under its name keeps a copy of their own. To
+take one out, edit the file. Exit code 1 when there is nothing to export, a name is not one of yours, or the file
+cannot be used or written; 2 when no solution is found. `bookmarks` is a command word: to open a folder named
+`bookmarks`, write `codecivitas ./bookmarks`.
+
+## Share the city without CodeCivitas
+
+```sh
+codecivitas city export [solution|folder|model.json] [--sample] [--output <file.html>]
+```
+
+Writes the city of the last analysis in the CodeCivitas home (or of the model file named, or the sample city) as one
+HTML file that anyone can open in a browser, also straight from disk: no CodeCivitas, no server, no network. The city
+stands as in your window (your city plan, zoning, layer direction and landscape come along; bookmarks stay in the
+window) and the solution's own tours from `.codecivitas/tours` play in it. The file contains names from the code (projects, namespaces, types, members, files
+relative to the solution) with the numbers, relations and verdicts of the analysis; it contains no source code and no
+comments (documentation summaries, reasons of code notes, `<ai>` tag values and attribute arguments are left out).
+Share it only with whoever may read these names. Before writing, every part is checked for paths of this computer;
+one found writes nothing. Without `--output` the file is `<Solution>.city.html` here; a file that is not an earlier
+export is never written over. Exit code 1 when there is no analysis, the export would name this computer or the file
+cannot be written, 2 when the command cannot run. `city` is a command word: to open a folder named `city`, write
+`codecivitas ./city`.
 
 ## Formats
 

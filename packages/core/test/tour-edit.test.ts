@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   applyTourEdit,
   checkTourFile,
+  hasMemberData,
   modelRefExists,
   orderedTour,
   readTour,
@@ -156,6 +157,32 @@ describe("the check of a tour file", () => {
     const member = SHOP.members![0]!.id;
     expect(exists(member)).toBe(true);
     for (const ref of ["Nothing", "InvoiceService.Nothing", "Shop.Billing.Issue"]) expect(exists(ref), ref).toBe(false);
+  });
+
+  it("names members as not checked, never outdated, when the model carries no member data", () => {
+    const member = SHOP.members![0]!.id;
+    // An export without members (no list), and one cut short of them (an empty list, no part "members").
+    const { members: _, ...rest } = SHOP;
+    for (const model of [rest as Model, { ...SHOP, members: [] }]) {
+      expect(hasMemberData(model)).toBe(false);
+      const exists = modelRefExists(model);
+      for (const ref of ["InvoiceService.Issue", "InvoiceService.Nothing", "InvoiceService.Issue(int)", member]) expect(exists(ref), ref).toBe("unchecked");
+      // Types still resolve, and a member of a type that is gone is outdated.
+      expect(exists("Shop.Billing.InvoiceService")).toBe(true);
+      for (const ref of ["BillingService.Issue", "m:Gone|Shop.Gone.Type.Run()", "Nothing"]) expect(exists(ref), ref).toBe(false);
+      const c = checkTourFile("shop", readTour(structuredClone(EXAMPLE)), exists);
+      expect(c).toMatchObject({ ok: true, outdated: [] });
+      expect(c.unchecked!.length).toBeGreaterThan(0);
+      expect(c.unchecked!.flatMap((u) => u.members)).toContain("InvoiceService.Issue");
+      // A type renamed is still outdated without member data.
+      const stale = checkTourFile("stale", readTour(JSON.parse(JSON.stringify(EXAMPLE).replaceAll("InvoiceService", "BillingService"))), exists);
+      expect(stale.ok).toBe(false);
+      expect(stale.outdated[2]!.missing).toEqual(["Shop.Billing.BillingService", "BillingService.Issue"]);
+    }
+    // Members listed (or named in the parts with none) are member data: the check stays as it was.
+    expect(hasMemberData(SHOP)).toBe(true);
+    expect(hasMemberData({ ...SHOP, members: [], source: { ...SHOP.source, parts: ["members"] } })).toBe(true);
+    expect(checkTourFile("shop", readTour(structuredClone(EXAMPLE)), modelRefExists(SHOP))).not.toHaveProperty("unchecked");
   });
 });
 

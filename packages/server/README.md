@@ -7,7 +7,7 @@ agent uses all the time:
 |---|---|
 | `codecivitas_open` | Open a `.sln`, `.slnx`, `.slnf` or `.model.json`. Returns the window address and, if the model is missing, the exact `export_model` call to make. |
 | `codecivitas_show` | Apply a scene (selection, lens, focus, camera, code panel, marks), or a bookmark of the user by name. `clear` resets focus, camera or code panel; `panel` opens a panel of the window with it (`list`, `lenses`, `places`, `tours`, `agent`, `settings`). Returns what is now visible and whether the view confirmed. |
-| `codecivitas_look` | Read the current view: selection, lens, what is in view, recent user actions, bookmarks, the orders the user made in the city (code notes to write, with file, place and the exact line), and the user's to-do list (types remembered for later, e.g. to refactor). With `search`, list matching types. After a new analysis, what changed since the previous one; `changes: true` lists it all, by name and ID. |
+| `codecivitas_look` | Read the current view: selection, lens, what is in view, recent user actions, bookmarks, the orders the user made in the city (code notes to write, with file, place and the exact line), and the user's to-do list (types remembered for later, e.g. to refactor). With `search`, list matching types; with `selection: true`, only the selection (IDs, why it is used, its facts) and the code panel, for "this" or "here". After a new analysis, what changed since the previous one; `changes: true` lists it all, by name and ID. The lines about the land around the cities (abroad, landscape, harbour, special places, car parks) come in full the first time an agent session looks and whenever they change; otherwise one line says they are as before. |
 
 The other four have sections of their own below: `codecivitas_survey` and `codecivitas_zone` (City planning by the
 agent), `codecivitas_propose` (Proposals) and `codecivitas_tour` (Tours).
@@ -232,7 +232,8 @@ entries under one are marked and counted, and rank behind packages used without 
 is read, and folders beside the way up are never looked at. Project files outside the solution and assemblies named by
 a `HintPath` are never opened; the server only tests whether the file exists, so `found` is known for them too. The
 result is labelled as an approximation ("from the project files, approximate") and is replaced by exact data as soon as
-the provider delivers it. Every `codecivitas_look` carries one short line with the numbers. With `abroad: true` it
+the provider delivers it. `codecivitas_look` carries one short line with the numbers (named again only when it
+changed, with the rest of the land around the cities). With `abroad: true` it
 lists the packages most used, projects outside the solution (found, missing, not checked), unresolved references, what
 could not be read and up to which folder it read (the simulation: `GET /look?abroad=1`). Reading takes a few
 milliseconds for small solutions and about 0.35 s for 265 projects.
@@ -259,6 +260,22 @@ most 16 MB, schema `codecivitas.zoning/0.1` without a `solution` path and withou
 every entry checked (a reason or agent name with a control character or direction mark is left out). Its
 `solutionName` (the solution's file name without ending; for a filter, that of the solution it filters) keeps two
 solutions of one folder apart: a file of another solution is left aside; anything wrong leaves it aside with one line in the log (`zoning: … is not used: …`).
+
+The build mode says where the zoning comes from. When the user's own differs from the repository's, it offers "Adopt
+the repository's zoning…". The own zoning is then set aside in the home (`zoning/<name>-<hash>.set-aside.json`, one
+per solution), and the home follows the repository again as on a fresh clone; "Back to my zoning" brings it back (a
+zoning made since is set aside in its place). While the home follows the repository it also follows a change of the
+file, for example after a pull. `look` names the origin in one line; only the user adopts or goes back.
+
+### Bookmarks from the repository
+
+A repository may share bookmarks in `.codecivitas/bookmarks.json` beside the solution, written by `codecivitas bookmarks
+export`. The server lists them after the user's own, marked `fromRepository` and read-only; an own bookmark of the same
+name wins, deleting a shared one is refused (`bookmark-shared`). They are read when the solution opens and again with a
+new model when the file changed. The server never writes the file. It is foreign data, read like a tour file (plain
+folder and file, at most 16 MB, schema `codecivitas.bookmarks/0.1` without `solution`, no absolute path in a name or ID,
+`solutionName` of this solution, every bookmark checked; names and IDs with control or format characters are left out);
+anything wrong leaves it aside with one line in the log (`bookmarks: … is not used: …`).
 
 ### City planning by the agent (`codecivitas_survey`, `codecivitas_zone`)
 

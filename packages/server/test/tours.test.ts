@@ -352,4 +352,29 @@ describe("tours over MCP and the window", () => {
     expect(tourScenes(v).at(-1)!.scene).toMatchObject({ select: [], open: null });
     expect(existsSync(join(dir, "shop.tour.json"))).toBe(true);
   });
+
+  it("does not call stations outdated when the analysis carries no member data", async () => {
+    const { ws, app, v, call, write } = await setup();
+    const dir = join(ws.dir, ".codecivitas", "tours");
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, "shop.tour.json"), readFileSync(fileURLToPath(new URL("../../../schema/examples/shop-onboarding.tour.json", import.meta.url)), "utf8"));
+    // The same analysis cut short of its members, as a test model may be.
+    const model = structuredClone(app.hub.modelStore!.model);
+    model.members = [];
+    delete model.memberEdges;
+    await write(model);
+    await waitFor(() => v.messages.some((m) => m.type === "tours" && m.tours.some((t) => t.name === "shop")));
+    const started = await call("codecivitas_tour", { do: "start", name: "shop" });
+    expect(started.error).toBe(false);
+    expect(started.text).not.toMatch(/outdated station/);
+    expect(started.text).toMatch(/1 station names members the model has no data for \(an analysis without members\): it plays without those members; not outdated\./);
+    await expect.poll(() => lastTour(v)?.file).toBe("shop");
+    expect(lastTour(v)!.stations.every((s) => s.missing === undefined)).toBe(true);
+    const list = v.messages.filter((m): m is ServerMessage & { type: "tours" } => m.type === "tours").at(-1)!;
+    expect(list.tours.find((t) => t.name === "shop")).toMatchObject({ outdated: 0 });
+    expect(list.tours.find((t) => t.name === "shop")).not.toHaveProperty("missing");
+    // The member station plays with its type and no error.
+    expect((await call("codecivitas_tour", { do: "go", n: 4 })).error).toBe(false);
+    expect(tourScenes(v).at(-1)!.scene.select).toEqual([SERVICE]);
+  });
 });

@@ -7,11 +7,11 @@
  * Plain numbers and strings, no DOM, no three.js; tested in Node.
  */
 
-import { Flag } from "@codecivitas/core";
+import { DEFAULT_SCENERY, Flag, type Scenery } from "@codecivitas/core";
 import { daylightAxes, DEEP_DUSK } from "../daylight.js";
 import { Ground, SurfaceFlag } from "../landscape.js";
-import { DUSK, DUSK_LAND, deepDusk, THEME, THEME_NIGHT, type ThemeColor } from "../theme-data.js";
-import { LAND_COLORS, nightTone, TOWN, TOWN_DUSK, townRgb, type Rgb } from "../town-colors.js";
+import { DUSK, DUSK_LAND, deepDusk, THEME, themePair, type ThemeColor } from "../theme-data.js";
+import { landPair, nightTone, TOWN_DUSK, townRgb, type LAND_COLORS, type Rgb } from "../town-colors.js";
 import { NodeState, type Daylight } from "../types.js";
 import { LABEL_LOOKS, labelInks, LIT_CORE, thinLook } from "../label-look.js";
 import { LabelKind } from "../labels-layout.js";
@@ -24,11 +24,14 @@ export interface FlatLight {
   night: boolean;
   /** A lens asks a question: the city steps back, the data glows. */
   dusk: boolean;
+  /** The scenery the land is painted in; absent: the default scenery. */
+  scenery?: Scenery;
 }
 
-export function flatLight(daylight: Daylight): FlatLight {
+export function flatLight(daylight: Daylight, scenery: Scenery = DEFAULT_SCENERY): FlatLight {
   const a = daylightAxes(daylight);
-  return { night: a.night === 1, dusk: a.dusk === 1 };
+  const light = { night: a.night === 1, dusk: a.dusk === 1 };
+  return scenery === DEFAULT_SCENERY ? light : { ...light, scenery };
 }
 
 export function mixRgb(a: Rgb, b: Rgb, t: number): Rgb3 {
@@ -52,21 +55,25 @@ const grey = (c: Rgb): Rgb3 => {
 };
 const unit = (c: readonly number[]): Rgb3 => [c[0]! * 255, c[1]! * 255, c[2]! * 255];
 
-/** A colour of the theme for the appearance. */
-export function themeColor(key: ThemeColor, night: boolean): string {
-  return (night ? THEME_NIGHT[key] : undefined) ?? THEME[key];
+/** A colour of the theme for the appearance, in a scenery (the open land, the water and the sky follow it). */
+export function themeColor(key: ThemeColor, night: boolean, scenery: Scenery = DEFAULT_SCENERY): string {
+  const pair = themePair(key, scenery);
+  return night ? pair.night : pair.day;
 }
 
 /** Ground outside the land: the sky at the horizon of the 3D city, so the land lies where it lies in the city. */
 export function outsideColor(light: FlatLight): string {
   if (light.dusk) return light.night ? DUSK.deepSky : DUSK.sky;
-  return themeColor("sky", light.night);
+  return themeColor("sky", light.night, light.scenery);
 }
 
-/** The open land between the cities: a meadow; at dusk the blue hour, deeper in dark mode. */
+/**
+ * The open land between the cities: a meadow, or what the scenery makes of it; at dusk the blue hour, deeper in dark
+ * mode, the same in every scenery.
+ */
 export function landColor(light: FlatLight): string {
   if (light.dusk) return hexOf(scaleRgb(unit(light.night ? DUSK_LAND.deep : DUSK_LAND.hour), light.night ? DEEP_DUSK : 1));
-  return light.night ? (THEME_NIGHT.meadow ?? TOWN.meadow) : TOWN.meadow;
+  return themeColor("meadow", light.night, light.scenery);
 }
 
 /**
@@ -130,7 +137,10 @@ function muted(light: FlatLight): Rgb {
   return townRgb(themeColor("land", light.night));
 }
 
-const pair = (key: keyof typeof LAND_COLORS, night: boolean): Rgb => townRgb(night ? LAND_COLORS[key].night : LAND_COLORS[key].day);
+const landRgb = (key: keyof typeof LAND_COLORS, night: boolean, scenery: Scenery): Rgb => {
+  const p = landPair(key, scenery);
+  return townRgb(night ? p.night : p.day);
+};
 const duskOf = (hex: string, night: boolean): Rgb => townRgb(night ? deepDusk(hex) : hex);
 
 /**
@@ -142,6 +152,8 @@ const duskOf = (hex: string, night: boolean): Rgb => townRgb(night ? deepDusk(he
  */
 export function surfaceColor(kind: number, flags: number, light: FlatLight, dimmed = false, extra?: Rgb): Rgb3 | null {
   const n = light.night;
+  const scenery = light.scenery ?? DEFAULT_SCENERY;
+  const pair = (key: keyof typeof LAND_COLORS, night: boolean): Rgb => landRgb(key, night, scenery);
   let c: Rgb;
   let dark: Rgb = duskOf(TOWN_DUSK.stone, n);
   let keep = 0;
@@ -159,7 +171,7 @@ export function surfaceColor(kind: number, flags: number, light: FlatLight, dimm
       dark = scaleRgb(duskOf(TOWN_DUSK.green, n), 1.25);
       break;
     case Ground.Water:
-      c = townRgb(n ? (THEME_NIGHT.water ?? TOWN.water) : TOWN.water);
+      c = townRgb(themeColor("water", n, scenery));
       dark = duskOf(TOWN_DUSK.water, n);
       break;
     case Ground.Sea:
@@ -212,7 +224,7 @@ export function surfaceColor(kind: number, flags: number, light: FlatLight, dimm
       }
       break;
     case Ground.Meadow:
-      c = townRgb(n ? (THEME_NIGHT.meadow ?? TOWN.meadow) : TOWN.meadow);
+      c = townRgb(themeColor("meadow", n, scenery));
       break;
     default:
       return null;

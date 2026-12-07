@@ -1,0 +1,28 @@
+{
+  "schema": "codecivitas.bookmarks/0.1",
+  "solutionName": "ColorMixer.SelectionLab",
+  "bookmarks": [
+    {
+      "name": "Layers of the solution",
+      "select": [],
+      "lens": "layers",
+      "focus": null,
+      "frame": []
+    },
+    {
+      "name": "Mixing a color: the use case and its neighbours",
+      "select": [
+        "t:ColorMixer.SelectionLab.Application|ColorMixer.SelectionLab.Application.UseCases.MixColorUseCase"
+      ],
+      "lens": "relations",
+      "focus": {
+        "direction": "both",
+        "depth": 1,
+        "rest": "dim"
+      },
+      "frame": [
+        "t:ColorMixer.SelectionLab.Application|ColorMixer.SelectionLab.Application.UseCases.MixColorUseCase"
+      ]
+    }
+  ]
+}

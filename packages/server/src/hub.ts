@@ -249,7 +249,7 @@ export interface ViewConnection {
 }
 
 /** Messages of the build mode; the server answers them, the hub only routes them. */
-export type BuildMessage = Extract<ViewMessage, { type: "zoning.get" | "zoning.set" | "zoning.reset" | "lots.swap" | "lots.move" | "lots.free" }>;
+export type BuildMessage = Extract<ViewMessage, { type: "zoning.get" | "zoning.set" | "zoning.reset" | "zoning.origin" | "lots.swap" | "lots.move" | "lots.free" }>;
 
 /** Messages about proposals; the server answers them (it holds the model), the hub only routes them. */
 export type ProposalMessage = Extract<ViewMessage, { type: "proposal.create" | "proposal.order" | "proposal.withdraw" | "proposal.remove" | "proposal.refresh" }>;
@@ -392,6 +392,8 @@ export class ViewHub {
   resurveyHandler: ((message: Extract<ViewMessage, { type: "resurvey" | "resurveyUndo" }>, reply: (m: ServerMessage) => void) => void) | null = null;
   /** Answers the window's `layerStyle`. Set by the server; without it the hub refuses it. */
   layerStyleHandler: ((message: { requestId?: string; style: unknown }, reply: (m: ServerMessage) => void) => void) | null = null;
+  /** Answers the window's `scenery`. Set by the server; without it the hub refuses it. */
+  sceneryHandler: ((message: { requestId?: string; scenery: unknown }, reply: (m: ServerMessage) => void) => void) | null = null;
   /** Answers the window's `exportParts`. Set by the server; without it the hub refuses it. */
   exportPartsHandler: ((message: { requestId?: string; testedBy?: boolean; diagnostics?: boolean; memberEdges?: boolean; insights?: boolean }, reply: (m: ServerMessage) => void) => void) | null = null;
   /** Answers the window's `layerRules.preview` and `layerRules.write`. Without it the hub refuses them. */
@@ -399,7 +401,7 @@ export class ViewHub {
   /** Answers the window's `domainRules.preview` and `domainRules.write`. Without it the hub refuses them. */
   domainRulesHandler: ((message: { requestId: string; picks: DomainPick[]; write: boolean }, reply: (m: ServerMessage) => void) => void) | null = null;
   /**
-   * Adds what the server knows besides to every status before it goes out (`way`, `layerStyle`),
+   * Adds what the server knows besides to every status before it goes out (`way`, `layerStyle`, `scenery`),
    * so no status of the many places that make one lacks it.
    */
   statusDecor: ((status: ModelStatus) => ModelStatus) | null = null;
@@ -993,6 +995,15 @@ export class ViewHub {
         this.layerStyleHandler({ ...(requestId !== undefined ? { requestId } : {}), style: (message as { style?: unknown }).style }, (m) => view.send(m));
         return;
       }
+      case "scenery": {
+        const requestId = typeof message.requestId === "string" ? message.requestId.slice(0, 200) : undefined;
+        if (!this.sceneryHandler) {
+          view.send({ type: "error", ...(requestId !== undefined ? { requestId } : {}), code: "no-model", message: "No model is shown." });
+          return;
+        }
+        this.sceneryHandler({ ...(requestId !== undefined ? { requestId } : {}), scenery: (message as { scenery?: unknown }).scenery }, (m) => view.send(m));
+        return;
+      }
       case "codeFacts.request": {
         // The lens data of the model, built once per model; of a large model in the model worker,
         // which the request waits for, then answered for the model shown by then.
@@ -1252,6 +1263,7 @@ export class ViewHub {
       case "zoning.get":
       case "zoning.set":
       case "zoning.reset":
+      case "zoning.origin":
       case "lots.swap":
       case "lots.move":
       case "lots.free": {

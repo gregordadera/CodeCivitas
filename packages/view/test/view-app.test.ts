@@ -4,6 +4,7 @@ import {
   buildCity,
   NodeKind,
   churnState,
+  memberSignature,
   encodeChurn,
   encodeCity,
   PROTOCOL,
@@ -17,9 +18,12 @@ import {
   type ConstructionInfo,
   type MemberRelations,
   type Model,
+  type Scenery,
   type ServerMessage,
   type SourceText,
+  type TimelineWire,
   type TourInfo,
+  type TrailWire,
   type TypeDetails,
   type ViewCapabilities,
   type ViewMessage,
@@ -34,6 +38,7 @@ import { RELATION_COLORS } from "../src/app/relations.js";
 import { IMPACT_COLORS } from "../src/app/impact.js";
 import { FLIGHT_REPORT_MS, ViewApp, type ViewAppEvent, type ViewAppOptions } from "../src/app/view-app.js";
 import { ARC_DAY_INK, ARC_NIGHT_INK } from "../src/render/arc-style.js";
+import { activeScenery, setActiveScenery } from "../src/render/scenery.js";
 import {
   NodeState,
   type ArcLabel,
@@ -43,6 +48,7 @@ import {
   type Daylight,
   type FrameRequest,
   type RenderArc,
+  type TrailPicture,
 } from "../src/render/types.js";
 
 const SERVICE = "t:Shop.Core|Shop.Billing.InvoiceService";
@@ -115,8 +121,14 @@ class FakeRenderer implements CityRenderer {
   holdFlights = false;
   private waiting: (() => void)[] = [];
   mount() {}
+  /** What the renderer was told about the land, in order: "scenery:<name>" and "load". */
+  land: string[] = [];
   load(c: CityPackage) {
     this.loaded = c;
+    this.land.push("load");
+  }
+  setScenery(scenery: Scenery) {
+    this.land.push(`scenery:${scenery}`);
   }
   setStates(s: Uint8Array) {
     this.states = new Uint8Array(s);
@@ -1103,6 +1115,74 @@ describe("a server that is gone for more than a moment (final check before 0.1)"
     bridge.lost(null);
     bridge.connection(false);
     expect(app.serverLost).toBeNull();
+  });
+});
+
+describe("ViewApp: the landscape of the solution", () => {
+  afterEach(() => setActiveScenery("woodland"));
+
+  function open(status: Record<string, unknown> = {}, options: Partial<ViewAppOptions> = {}, limits?: Bridge["limits"]) {
+    const bridge = new FakeBridge();
+    if (limits) (bridge as { limits?: Bridge["limits"] }).limits = limits;
+    const renderer = new FakeRenderer();
+    const app = new ViewApp(bridge, renderer, { ackWaitMs: 3000, ...options });
+    const events: ViewAppEvent[] = [];
+    app.subscribe((e) => void events.push(e));
+    void app.start();
+    bridge.receive({ type: "hello", protocol: PROTOCOL, serverVersion: "test", viewId: "v1", generation: 1 });
+    bridge.receive({ type: "model.status", status: { state: "ready", solution: "Shop.sln", ...status } } as ServerMessage);
+    bridge.receive({ type: "city", city: encodeCity(city) });
+    return { bridge, renderer, app, events };
+  }
+
+  it("shows a solution nobody chose for as before: the renderer is told nothing, the choice is open", () => {
+    const { renderer, app } = open();
+    expect(renderer.land).toEqual(["load"]);
+    expect(app.sceneries.scenery).toBe("woodland");
+    expect(app.sceneries.chosen).toBe(false);
+    expect(app.sceneries.offerable).toBe(true);
+    expect(activeScenery()).toBe("woodland");
+  });
+
+  it("tells the renderer the scenery of the status before the city, so no other land shows first", () => {
+    const { renderer, app, events } = open({ scenery: "winter" });
+    expect(renderer.land).toEqual(["scenery:winter", "load"]);
+    expect(app.sceneries.chosen).toBe(true);
+    expect(activeScenery()).toBe("winter");
+    expect(events.some((e) => e.type === "scenery")).toBe(true);
+  });
+
+  it("asks the server on a pick, changes the land with its status, and loads no city for it", () => {
+    const { bridge, renderer, app, events } = open();
+    expect(app.sceneries.choose("south")).toBe(true);
+    expect(bridge.last("scenery")).toMatchObject({ type: "scenery", scenery: "south" });
+    expect(renderer.land).toEqual(["load"]);
+    bridge.receive({ type: "model.status", status: { state: "ready", solution: "Shop.sln", scenery: "south" } } as ServerMessage);
+    expect(renderer.land).toEqual(["load", "scenery:south"]);
+    expect(activeScenery()).toBe("south");
+    const said = events.filter((e) => e.type === "scenery").at(-1) as Extract<ViewAppEvent, { type: "scenery" }>;
+    expect(said.note).toMatchObject({ kind: "set", scenery: "south" });
+    // A refusal goes to the choice, not to the list of errors of the window.
+    app.sceneries.choose("winter");
+    const errors: ViewAppEvent[] = [];
+    app.subscribe((e) => e.type === "error" && errors.push(e));
+    bridge.receive({ type: "error", requestId: bridge.last("scenery")!.requestId!, code: "failed", message: "no" });
+    expect(errors).toEqual([]);
+    expect((events.filter((e) => e.type === "scenery").at(-1) as Extract<ViewAppEvent, { type: "scenery" }>).note).toMatchObject({ kind: "refused" });
+    expect(renderer.land).toEqual(["load", "scenery:south"]);
+  });
+
+  it("keeps the choice in the browser where the host saves nothing, and sends nothing", () => {
+    const values: Record<string, string> = { codecivitas_scenery: "winter" };
+    const sceneryStorage = { getItem: (k: string) => values[k] ?? null, setItem: (k: string, v: string) => void (values[k] = v) };
+    const limits = { lacks: new Set(["save"]), note: () => "" } as unknown as Bridge["limits"];
+    const { bridge, renderer, app } = open({}, { sceneryStorage }, limits);
+    expect(renderer.land).toEqual(["scenery:winter", "load"]);
+    expect(app.sceneries.keptHere).toBe(true);
+    app.sceneries.choose("south");
+    expect(values.codecivitas_scenery).toBe("south");
+    expect(renderer.land).toEqual(["scenery:winter", "load", "scenery:south"]);
+    expect(bridge.all("scenery")).toEqual([]);
   });
 });
 
@@ -2402,6 +2482,22 @@ describe("ViewApp: the lens Hotspots", () => {
     app.restoreView({ select: [], lens: "hotspots", metric: "lines", focus: null });
     expect(app.metric).toBe("lines");
   });
+
+  it("counts every message of the history and a history carried over to a new city, for the keys of the window", () => {
+    const { bridge, app } = setup();
+    const version = app.churnVersion;
+    bridge.receive({ type: "churn", churn: churnOf(city, {}, "pending") });
+    expect(app.churnVersion).toBe(version + 1);
+    bridge.receive({ type: "churn", churn: churnOf(city, { [SERVICE]: 30 }) });
+    expect(app.churnVersion).toBe(version + 2);
+    bridge.receive({ type: "churn", churn: null });
+    expect(app.churnVersion).toBe(version + 3);
+    bridge.receive({ type: "churn", churn: churnOf(city, { [SERVICE]: 30 }) });
+    // The same city laid out again takes the history over by ID until its own comes.
+    bridge.receive({ type: "city", city: encodeCity(city) });
+    expect(app.churnVersion).toBe(version + 5);
+    expect(app.hotspotHistory.carried).toBe(true);
+  });
 });
 
 describe("ViewApp: key F in the lens Path", () => {
@@ -2678,5 +2774,466 @@ describe("ViewApp: changed together", () => {
     // Never the one without the other.
     expect(seen.filter(([on, arcs]) => on !== arcs)).toEqual([]);
     expect(app.togetherShown).toBe(true);
+  });
+});
+
+/**
+ * Members of the surface no other test reached (counted with marks in every member before `view-app.ts` was split into
+ * its parts): what each sends, paints, reports and answers, so the parts are held to it.
+ */
+describe("ViewApp: the rest of its surface", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    setLocale("en");
+  });
+
+  /** A renderer that draws footprints and knows how much of the selection is in the free part of the city. */
+  class FullRenderer extends FakeRenderer {
+    trails: (TrailPicture | null)[] = [];
+    setTrail(trail: TrailPicture | null) {
+      this.trails.push(trail);
+    }
+    /** The shares `framedShare` answers, one per call; 1 when none is left. */
+    shares: number[] = [];
+    framedShare() {
+      return this.shares.shift() ?? 1;
+    }
+    glides: number[][] = [];
+    glideIntoFree(nodes: readonly number[]) {
+      this.glides.push([...nodes]);
+      return Promise.resolve();
+    }
+    flying = false;
+  }
+
+  function full(options: Pick<ViewAppOptions, "now"> = {}) {
+    const bridge = new FakeBridge();
+    const renderer = new FullRenderer();
+    const app = new ViewApp(bridge, renderer, { ackWaitMs: 3000, ...options });
+    void app.start();
+    bridge.connection(true);
+    bridge.receive({ type: "hello", protocol: PROTOCOL, serverVersion: "test", viewId: "v1", generation: 1 });
+    bridge.receive({ type: "model.status", status: { state: "ready", solution: "Shop.sln" } });
+    bridge.receive({ type: "city", city: encodeCity(city) });
+    const events: ViewAppEvent[] = [];
+    app.subscribe((e) => events.push(e));
+    return { bridge, renderer, app, events, index: (id: string) => app.indexOf(id)! };
+  }
+
+  const AT = Date.parse("2026-11-28T18:00:00.000Z");
+  const trailWire = (at = AT): TrailWire =>
+    ({
+      view: {
+        at,
+        agents: [{ key: "s1", label: "Claude", client: "s1", session: "s1", last: at, age: "fresh", calls: 2, lastRead: [SERVICE], lastTool: "review_context" }],
+        buildings: [{ type: SERVICE, agents: ["s1"], count: 2, last: at, age: "fresh", floors: [] }],
+        counts: { calls: 2, failed: 0, otherSolution: 0 },
+      },
+      cone: { seeds: [SERVICE], buildings: [{ type: SERVICE, distance: 0 }] },
+      names: { [SERVICE]: "InvoiceService" },
+      tools: { [SERVICE]: ["review_context"] },
+      floors: {},
+    }) as unknown as TrailWire;
+  const timelineWire = (at = AT): TimelineWire => ({
+    at,
+    horizonMs: 8 * 3_600_000,
+    lanes: [{ key: "s1", label: "Claude", trailKey: "s1", sources: ["aicb"], first: at - 60_000, last: at }],
+    entries: [{ id: "1", lane: "s1", source: "aicb", tool: "find_symbol", start: at - 30_000, end: at - 29_000, ms: 1000, state: "done", ids: [SERVICE] }],
+    has: { aicbEvents: true, agentEvents: false, footprints: false },
+    counts: { calls: 1, otherSolution: 0 },
+    names: { [SERVICE]: "InvoiceService" },
+  });
+
+  it("sends the orders, the start check, the local notes and the to-do list as they are", () => {
+    const { bridge, app } = full();
+    const before = bridge.sent.length;
+    app.sendOrder("add", "keep", SERVICE, "used by reflection");
+    app.withdrawOrder(4);
+    app.startCheckLater();
+    app.startCheckAsk("planning");
+    app.saveLocalNote(SERVICE, "keep", "a plug-in");
+    app.deleteLocalNote(SERVICE, "keep");
+    app.setTodoDone(7, true);
+    app.deleteTodo(8);
+    expect(bridge.sent.slice(before)).toEqual([
+      { type: "order.create", order: { action: "add", kind: "keep", target: SERVICE, reason: "used by reflection" } },
+      { type: "order.withdraw", id: 4 },
+      { type: "startCheck.later" },
+      { type: "startCheck.ask", step: "planning" },
+      { type: "note.save", note: { target: SERVICE, kind: "keep", reason: "a plug-in" } },
+      { type: "note.delete", target: SERVICE, kind: "keep" },
+      { type: "todo.done", id: 7, done: true },
+      { type: "todo.delete", id: 8 },
+    ]);
+  });
+
+  it("takes a suggestion away without applying it", async () => {
+    let now = 10_000;
+    const { bridge, app, index, events } = full({ now: () => now });
+    app.select(index(CONTROLLER));
+    now += 1000;
+    bridge.receive({ type: "scene", seq: 4, scene: { select: [SERVICE] }, origin: "llm", timeoutMs: 4000 });
+    expect(app.pendingSuggestion).toBe(true);
+    const sent = bridge.sent.length;
+    events.length = 0;
+    app.dismissSuggestion();
+    expect(app.pendingSuggestion).toBe(false);
+    expect(events).toEqual([{ type: "suggestion", text: null }]);
+    expect(app.scene.select).toEqual([CONTROLLER]);
+    // Nothing goes out, and a second call has nothing to take away.
+    expect(bridge.sent.length).toBe(sent);
+    app.dismissSuggestion();
+    expect(events).toHaveLength(1);
+    app.acceptSuggestion();
+    await flush();
+    expect(app.scene.select).toEqual([CONTROLLER]);
+  });
+
+  it("forgets the hovered node with a new city", () => {
+    const { bridge, renderer, app, index } = full();
+    app.hover(index(SERVICE));
+    expect(renderer.states[index(SERVICE)]! & NodeState.Hovered).toBeTruthy();
+    bridge.receive({ type: "city", city: encodeCity(city) });
+    expect(renderer.states[index(SERVICE)]! & NodeState.Hovered).toBeFalsy();
+    // The same node again is a new hover.
+    app.hover(index(SERVICE));
+    expect(renderer.states[index(SERVICE)]! & NodeState.Hovered).toBeTruthy();
+  });
+
+  it("names the ancestors of a node, land first", () => {
+    const { app, index } = full();
+    expect(app.path(index(SERVICE))).toMatchInlineSnapshot(`
+      [
+        "Shop",
+        "src",
+        "Shop.Core",
+        "Billing",
+      ]
+    `);
+    expect(app.path(0)).toEqual([]);
+  });
+
+  it("frames nodes without selecting them, and flies to a station of the lens Path", () => {
+    const { bridge, renderer, app, index } = full();
+    app.select(index(STORE));
+    renderer.frames.length = 0;
+    app.frameNodes([index(SERVICE), index(CONTROLLER)]);
+    expect(renderer.frames).toEqual([{ nodes: [index(SERVICE), index(CONTROLLER)], transition: "fly" }]);
+    expect(app.scene.select).toEqual([STORE]);
+    app.lookAt(index(CONTROLLER));
+    expect(renderer.frames.at(-1)).toEqual({ nodes: [index(CONTROLLER)], transition: "fly", distance: "building" });
+    expect(app.scene.select).toEqual([STORE]);
+    expect(bridge.last("state")!.state.lastActions[0]).toMatchObject({ action: "camera" });
+    // The land and a node out of the city are no station.
+    const frames = renderer.frames.length;
+    app.lookAt(0);
+    app.lookAt(city.nodeCount);
+    expect(renderer.frames.length).toBe(frames);
+  });
+
+  it("brings a covered selection back into the free part, and leaves it where nothing needs it", () => {
+    const { renderer, app, index } = full();
+    app.select(index(SERVICE));
+    renderer.shares = [1];
+    const before = app.framedNow();
+    expect(before).toEqual({ nodes: [index(SERVICE)], share: 1 });
+    renderer.shares = [0.5];
+    expect(app.keepFramed(before)).toBe(true);
+    expect(renderer.glides).toEqual([[index(SERVICE)]]);
+    // Still free, nothing to keep, another selection, a flight under way: nothing moves.
+    renderer.shares = [0.95];
+    expect(app.keepFramed(before)).toBe(false);
+    expect(app.keepFramed(null)).toBe(false);
+    app.select(index(STORE));
+    renderer.shares = [0.5];
+    expect(app.keepFramed(before)).toBe(false);
+    app.select(index(SERVICE));
+    renderer.flying = true;
+    expect(app.keepFramed(before)).toBe(false);
+    expect(app.framedNow()).toBeNull();
+    expect(renderer.glides).toHaveLength(1);
+  });
+
+  it("draws the footprints of a trail message, switches them off and on, and stops ageing them without any", () => {
+    vi.useFakeTimers();
+    const { bridge, renderer, app, events } = full({ now: () => AT });
+    const ageing = () => vi.mocked(setInterval).mock.calls.filter(([, ms]) => ms === 5000).length;
+    vi.spyOn(globalThis, "setInterval");
+    vi.spyOn(globalThis, "clearInterval");
+    const version = app.trailVersion;
+    bridge.receive({ type: "trail", trail: trailWire() });
+    expect(app.trailVersion).toBe(version + 1);
+    expect(app.trailPrints.map((p) => [p.node, p.age])).toEqual([[app.indexOf(SERVICE), "fresh"]]);
+    expect(app.trailShown).toEqual({ prints: 1, glows: true, stale: false });
+    expect(renderer.trails.at(-1)?.prints).toHaveLength(1);
+    expect(app.trailAgentRows.map((r) => r.label)).toEqual(["Claude"]);
+    expect(app.trailCard(SERVICE)).not.toBeNull();
+    expect(events.at(-1)).toEqual({ type: "changed" });
+    // Off: nothing drawn, nothing in the mini map; the same switch again changes nothing.
+    app.setFootprints(false);
+    expect(app.footprints).toBe(false);
+    expect(renderer.trails.at(-1)).toBeNull();
+    expect(app.trailPrints).toEqual([]);
+    expect(app.trailVersion).toBe(version + 2);
+    app.setFootprints(false);
+    expect(app.trailVersion).toBe(version + 2);
+    app.setFootprints(true);
+    expect(renderer.trails.at(-1)?.prints).toHaveLength(1);
+    expect(app.trailVersion).toBe(version + 3);
+    // Nothing aged: the timer draws nothing new.
+    const drawn = renderer.trails.length;
+    vi.advanceTimersByTime(5000);
+    expect(renderer.trails.length).toBe(drawn);
+    expect(ageing()).toBe(1);
+    expect(clearInterval).not.toHaveBeenCalled();
+    bridge.receive({ type: "trail", trail: { ...trailWire(), view: { ...trailWire().view, buildings: [] } } as TrailWire });
+    expect(clearInterval).toHaveBeenCalledTimes(1);
+    bridge.receive({ type: "trail", trail: trailWire() });
+    expect(ageing()).toBe(2);
+    bridge.receive({ type: "trail", trail: null });
+    expect(app.trailSetup).toBeNull();
+    expect(app.trailPrints).toEqual([]);
+  });
+
+  it("ages the footprints by the server's clock and stops the timer with the app", () => {
+    vi.useFakeTimers();
+    let now = AT;
+    const { bridge, renderer, app, events } = full({ now: () => now });
+    vi.spyOn(globalThis, "clearInterval");
+    // The server's clock is a minute ahead: the ages count from it.
+    bridge.receive({ type: "trail", trail: trailWire(AT + 60_000) });
+    expect(app.trailPrints[0]?.age).toBe("fresh");
+    const version = app.trailVersion;
+    events.length = 0;
+    now += 3 * 60_000;
+    vi.advanceTimersByTime(5000);
+    expect(app.trailPrints[0]?.age).toBe("recent");
+    expect(renderer.trails.at(-1)?.prints[0]?.age).toBe("recent");
+    expect(app.trailVersion).toBe(version + 1);
+    expect(events).toEqual([{ type: "changed" }]);
+    expect(clearInterval).not.toHaveBeenCalled();
+    app.stop();
+    expect(clearInterval).toHaveBeenCalledTimes(1);
+    // Stopped: the footprints age no more.
+    now += 60 * 60_000;
+    vi.advanceTimersByTime(5000);
+    expect(app.trailPrints[0]?.age).toBe("recent");
+  });
+
+  it("shows the timeline of the server in its panel, with the colours of the footprints", () => {
+    const { bridge, app } = full({ now: () => AT + 1000 });
+    expect(app.hasTimeline).toBe(false);
+    expect(app.timelinePanel({ lane: null, source: null })).toBeNull();
+    const version = app.timelineVersion;
+    bridge.receive({ type: "timeline", timeline: timelineWire(AT + 5000) });
+    expect(app.hasTimeline).toBe(true);
+    expect(app.timelineVersion).toBe(version + 1);
+    const panel = app.timelinePanel({ lane: null, source: null })!;
+    expect(panel.rows.map((r) => [r.tool, r.state, r.target, r.duration])).toEqual([["find_symbol", "done", SERVICE, "1.0 s"]]);
+    expect(panel.lanes.map((l) => l.label)).toEqual(["Claude"]);
+    expect(app.timelinePanel({ lane: "nobody", source: null })!.rows).toEqual([]);
+  });
+
+  it("narrows the lenses Unused, Impact and Architecture and paints again only in that lens", () => {
+    const { app, events } = full();
+    const lenses = [
+      ["unused", (f: object) => app.setUnusedFilter(f as never), () => app.unusedFilter],
+      ["impact", (f: object) => app.setImpactFilter(f as never), () => app.impactFilter],
+      ["architecture", (f: object) => app.setArchitectureFilter(f as never), () => app.architectureFilter],
+    ] as const;
+    for (const [lens, set, get] of lenses) {
+      app.setLens("overview");
+      const filter = { ...get(), probe: lens };
+      let version = app.lensPaint.version;
+      events.length = 0;
+      set(filter);
+      expect(get()).toEqual(filter);
+      expect(get()).not.toBe(filter);
+      expect(app.lensPaint.version).toBe(version);
+      expect(events).toEqual([{ type: "changed" }]);
+      app.setLens(lens);
+      version = app.lensPaint.version;
+      set({ ...filter });
+      expect(app.lensPaint.version).toBe(version + 1);
+    }
+  });
+
+  it("counts what the user keeps outside the model for the lens Unused, in the language of the window", () => {
+    const { bridge, app } = full();
+    expect(app.keptElsewhere.size).toBe(0);
+    bridge.receive({ type: "orders", orders: [], localNotes: [{ target: SERVICE, kind: "keep", reason: "a plug-in", at: "2026-11-29T10:00:00Z" }], spelling: {}, notNeeded: [] } as unknown as ServerMessage);
+    const kept = app.keptElsewhere;
+    expect([...kept.keys()]).toEqual([SERVICE]);
+    expect(app.keptElsewhere).toBe(kept);
+    setLocale("de");
+    expect(app.keptElsewhere).not.toBe(kept);
+    expect([...app.keptElsewhere.keys()]).toEqual([SERVICE]);
+    expect([kept.get(SERVICE), app.keptElsewhere.get(SERVICE)]).toMatchInlineSnapshot(`
+      [
+        "a plug-in (local note)",
+        "a plug-in (lokale Notiz)",
+      ]
+    `);
+  });
+
+  it("lights what is not marked yet, and sends a mark only with the marks of the server and a connection", () => {
+    const { bridge, app, renderer } = full();
+    expect(app.changeUnderstood(SERVICE, "mark")).toBe(false);
+    bridge.receive({ type: "understood", basis: 3, types: [{ id: CONTROLLER, state: "understood", at: "2026-11-29T10:00:00Z" }], missing: 0, undo: [] } as unknown as ServerMessage);
+    app.setLens("relations");
+    const version = app.understoodVersion;
+    app.setUnderstoodShown(true);
+    expect(app.scene.lens).toBe("overview");
+    expect(app.understoodShown).toBe(true);
+    expect(app.understoodVersion).toBe(version + 1);
+    expect(renderer.colors).not.toBeNull();
+    expect(bridge.last("state")?.state.lastActions[0]).toMatchObject({ action: "lens" });
+    const sent = bridge.sent.length;
+    app.setUnderstoodShown(true);
+    expect(bridge.sent.length).toBe(sent);
+    const marks = app.understoodVersion;
+    expect(app.changeUnderstood(SERVICE, "mark")).toBe(true);
+    expect(app.understoodVersion).toBe(marks + 1);
+    expect(bridge.last("understood.set")).toEqual({ type: "understood.set", id: SERVICE, on: true, basis: 3 });
+    expect(app.changeUnderstood(SERVICE, "unmark")).toBe(true);
+    expect(bridge.last("understood.set")).toEqual({ type: "understood.set", id: SERVICE, on: false, basis: 3 });
+    expect(app.changeUnderstood(SERVICE, "undo")).toBe(true);
+    expect(bridge.last("understood.undo")).toEqual({ type: "understood.undo", id: SERVICE });
+    app.setUnderstoodShown(false);
+    expect(app.understoodShown).toBe(false);
+    expect(renderer.colors).toBeNull();
+    bridge.connection(false);
+    expect(app.changeUnderstood(SERVICE, "mark")).toBe(false);
+  });
+
+  it("shows the preview of the domain map only while the build plan edits domains", () => {
+    const { bridge, app, events } = full();
+    expect(app.domainPreview).toBeNull();
+    events.length = 0;
+    app.setDomainPreview(false);
+    expect(events).toEqual([]);
+    app.setLens("domain");
+    const version = app.lensPaint.version;
+    app.setDomainPreview(true);
+    expect(app.domainPreview).toBeNull();
+    expect(app.lensPaint.version).toBe(version + 1);
+    expect(events.at(-1)).toEqual({ type: "changed" });
+    const sent = bridge.sent.length;
+    events.length = 0;
+    app.setDomainPreview(false);
+    // Off again: the preview of the lens data is dropped (it tells the view, which paints anew), and nothing goes out.
+    expect(bridge.sent.length).toBe(sent);
+    expect(events).toMatchInlineSnapshot(`
+      [
+        {
+          "type": "changed",
+        },
+        {
+          "type": "changed",
+        },
+      ]
+    `);
+    expect(app.lensPaint.version - version).toMatchInlineSnapshot(`3`);
+  });
+
+  describe("the floors of the opened building", () => {
+    const ISSUE = "m:Shop.Core|Shop.Billing.InvoiceService.Issue(Shop.Billing.Invoice)";
+    const EXPORT = "m:Shop.Core|Shop.Billing.InvoiceService.Export(System.IO.Stream)";
+    const member = { kind: "method" as const, access: "public" as const };
+    const details = {
+      id: SERVICE,
+      qualifiedName: "Shop.Billing.InvoiceService",
+      kind: "class",
+      access: "public",
+      modifiers: [],
+      files: [{ path: "src/Shop.Core/Billing/InvoiceService.cs", start: 12, end: 310 }],
+      metrics: { loc: 412, members: 2 },
+      members: [
+        { ...member, id: ISSUE, name: "Issue", file: 0, start: 88, end: 131, loc: 44, complexity: 12, returnsSemantic: "command" },
+        { ...member, id: EXPORT, name: "Export", file: 0, start: 140, end: 184, loc: 45 },
+      ],
+      counts: { incoming: 3, outgoing: 2 },
+    } as unknown as TypeDetails;
+    function opened() {
+      const s = full();
+      s.app.openCode(SERVICE);
+      s.bridge.receive({ type: "source", requestId: s.bridge.last("source.request")!.requestId, source: { path: "src/Shop.Core/Billing/InvoiceService.cs", language: "csharp", startLine: 1, text: "class A {}", type: SERVICE, file: 0, files: 1 } });
+      s.bridge.receive({ type: "details", requestId: s.bridge.last("details.request")!.requestId, details });
+      return s;
+    }
+
+    it("say in the lens Complexity which floors have no value", () => {
+      const { app } = opened();
+      app.setLens("complexity");
+      expect(app.floors).toMatchObject({ lens: "complexity" });
+      expect([app.floors?.complexityUnknown, app.floors?.complexityNone]).toMatchInlineSnapshot(`
+        [
+          true,
+          false,
+        ]
+      `);
+      app.setLens("overview");
+      expect(app.floors).not.toHaveProperty("complexityUnknown");
+    });
+
+    it("show the changes of their members in the lens Changes, and say them under the pointer", () => {
+      const { bridge, app } = opened();
+      const changes = {
+        since: "2026-11-26T10:00:00.000Z",
+        types: [{ id: SERVICE, kind: "changed", members: [1, 0], memberChanges: { added: [memberSignature(ISSUE, SERVICE, "Issue")], removed: ["Shop.Billing.InvoiceService.Archive()"] } }],
+        gone: [],
+        counts: { added: 0, moved: 0, renamed: 0, changed: 1, relations: 0, weak: 0, removed: 0, ambiguous: 0 },
+        members: true,
+      } as unknown as CityChanges;
+      bridge.receive({ type: "changes", changes });
+      app.setLens("changes");
+      const floors = app.floors!;
+      expect(floors.lens).toBe("changes");
+      expect(floors.changeItems).toMatchInlineSnapshot(`
+        [
+          {
+            "color": "#4fd68b",
+            "swatch": "box",
+            "text": "floor: new member",
+          },
+          {
+            "color": "#2c3746",
+            "swatch": "box",
+            "text": "unchanged",
+          },
+          {
+            "swatch": "none",
+            "text": "1 member removed: Shop.Billing.InvoiceService.Archive()",
+          },
+        ]
+      `);
+      expect([app.floorTitle(0), app.floorTitle(1)]).toMatchInlineSnapshot(`
+        [
+          "Issue · public method · 44 lines · new member",
+          "Export · public method · 45 lines · unchanged",
+        ]
+      `);
+      expect(app.floors!.changeItems).toEqual(floors.changeItems);
+    });
+
+    it("name the kind of each method where they would show visibility, while the switch is on", () => {
+      const { app, renderer, events } = opened();
+      expect(app.floorKinds).toBe(false);
+      const cuts = renderer.cuts;
+      events.length = 0;
+      app.setFloorKinds(true);
+      expect(app.floorKinds).toBe(true);
+      expect(events).toEqual([{ type: "changed" }]);
+      expect([app.floors?.lens, renderer.cuts - cuts]).toMatchInlineSnapshot(`
+        [
+          "fact",
+          1,
+        ]
+      `);
+      app.setFloorKinds(true);
+      expect(events).toHaveLength(1);
+      app.setFloorKinds(false);
+      expect(app.floors?.lens).toBe("visibility");
+    });
   });
 });

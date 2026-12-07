@@ -2,6 +2,10 @@
  * Bookmarks of one solution, kept by the server in a file of their own under the CodeCivitas home
  * (`bookmarks/<name>-<hash>.json`), so they outlast the browser, its port and the window. Nothing is written into
  * the solution.
+ *
+ * Beside them the store lists the bookmarks the repository shares (`.codecivitas/bookmarks.json`, read by
+ * `bookmark-file.ts`), marked `fromRepository`: read-only here, held in memory, read again with `refreshShared`. An own
+ * bookmark of the same name wins over a shared one.
  */
 
 import { createHash } from "node:crypto";
@@ -54,23 +58,55 @@ export function sameName(a: string, b: string): boolean {
   return a.trim().toLowerCase() === b.trim().toLowerCase();
 }
 
+/**
+ * Reads the bookmarks a repository shares (`repositoryBookmarks` in `bookmark-file.ts`): [] when there are none or the
+ * file is not used, `undefined` when the file is as it was at the last call.
+ */
+export type SharedBookmarks = () => readonly Bookmark[] | undefined;
+
 export class BookmarkStore {
   private items: Bookmark[] = [];
+  /** The bookmarks the repository shares, as last read; never written. */
+  private sharedItems: Bookmark[] = [];
   /** The file, which another CodeCivitas on the same home may write too (`home-file.ts`). */
   private readonly file: HomeFile;
 
   private constructor(
     readonly path: string,
     readonly solution: string,
+    private readonly shared: SharedBookmarks | null,
   ) {
     this.file = new HomeFile(path);
   }
 
-  /** The bookmarks of a solution; an unreadable file counts as none and is left untouched until the next save. */
-  static open(home: string, solution: string): BookmarkStore {
-    const store = new BookmarkStore(bookmarkPathFor(home, solution), solution);
+  /**
+   * The bookmarks of a solution; an unreadable file counts as none and is left untouched until the next save.
+   * `shared` reads the bookmarks the repository shares (`repositoryBookmarks`); they are read now and on `refreshShared`.
+   */
+  static open(home: string, solution: string, options: { shared?: SharedBookmarks | null } = {}): BookmarkStore {
+    const store = new BookmarkStore(bookmarkPathFor(home, solution), solution, options.shared ?? null);
     store.load();
+    store.refreshShared();
     return store;
+  }
+
+  /**
+   * Reads the shared bookmarks again. True when what is listed changed. A reader that answers `undefined` (the file is
+   * as it was) leaves them as they are, with the IDs `follow` changed since.
+   */
+  refreshShared(): boolean {
+    if (!this.shared) return false;
+    const read = this.shared();
+    if (read === undefined) return false;
+    const next = read.map((b): Bookmark => ({ ...copy(b), fromRepository: true }));
+    const changed = JSON.stringify(next) !== JSON.stringify(this.sharedItems);
+    this.sharedItems = next;
+    return changed;
+  }
+
+  /** The shared bookmarks no own one of the same name hides. */
+  private sharedShown(): Bookmark[] {
+    return this.sharedItems.filter((s) => !this.items.some((b) => sameName(b.name, s.name)));
   }
 
   private load(): void {
@@ -105,14 +141,23 @@ export class BookmarkStore {
     });
   }
 
+  /** The user's own bookmarks, then the shared ones no own one hides. */
   list(): Bookmark[] {
     this.fresh();
-    return this.items.map((b) => ({ ...b, select: [...b.select], frame: [...b.frame] }));
+    return [...this.items, ...this.sharedShown()].map(copy);
   }
 
+  /** The user's own bookmarks only: what `codecivitas bookmarks export` writes. */
+  own(): Bookmark[] {
+    this.fresh();
+    return this.items.map(copy);
+  }
+
+  /** An own bookmark of that name, else a shared one. */
   find(name: string): Bookmark | undefined {
     this.fresh();
-    return this.items.find((b) => sameName(b.name, name));
+    const b = this.items.find((x) => sameName(x.name, name)) ?? this.sharedItems.find((x) => sameName(x.name, name));
+    return b ? copy(b) : undefined;
   }
 
   /** Saves (or replaces one of the same name; `replaces` renames). Throws `BookmarkError` on bad input. */
@@ -141,41 +186,35 @@ export class BookmarkStore {
    * has, as before. Returns the number of bookmarks changed; writes the file when there are any.
    */
   follow(succession: (id: string) => string | null | undefined): number {
-    return this.change(() => this.followNow(succession));
+    const own = this.change(() => this.followNow(succession));
+    // The shared ones follow in memory only: the file is the repository's.
+    const shared = followIds(this.sharedItems, succession);
+    this.sharedItems = shared.items;
+    return own + shared.changed;
   }
 
   private followNow(succession: (id: string) => string | null | undefined): number {
-    let changed = 0;
-    const map = (ids: string[]): string[] | null => {
-      let any = false;
-      const out = ids.map((id) => {
-        const next = succession(id);
-        if (typeof next !== "string" || next === id) return id;
-        any = true;
-        return next;
-      });
-      // A selection of an old and a new ID that are now one names it once.
-      return any ? [...new Set(out)] : null;
-    };
-    this.items = this.items.map((b) => {
-      const select = map(b.select);
-      const frame = map(b.frame);
-      if (!select && !frame) return b;
-      changed++;
-      return { ...b, select: select ?? b.select, frame: frame ?? b.frame };
-    });
+    const { items, changed } = followIds(this.items, succession);
+    this.items = items;
     if (changed > 0) this.write();
     return changed;
   }
 
+  /**
+   * Deletes an own bookmark. False when there is none of that name; a name only the repository shares is refused
+   * (`BookmarkError`, reason `bookmark-shared`): that file is changed in the repository, not here.
+   */
   remove(name: string): boolean {
-    return this.change(() => {
+    const removed = this.change(() => {
       const keep = this.items.filter((b) => !sameName(b.name, name));
       if (keep.length === this.items.length) return false;
       this.items = keep;
       this.write();
       return true;
     });
+    const shared = removed ? undefined : this.sharedItems.find((b) => sameName(b.name, name));
+    if (shared) throw withReason(new BookmarkError(`"${shared.name}" is shared in the repository (${SHARED_FILE}): it is changed there, not here. Save it under its name to keep a copy of your own.`), "bookmark-shared", { name: shared.name });
+    return removed;
   }
 
   private write(): void {
@@ -185,7 +224,46 @@ export class BookmarkStore {
   }
 }
 
-/** Checks and copies a bookmark from outside (a view, a file). Null if it is not usable. */
+/** Where a repository shares bookmarks (`BOOKMARK_FILE` of `bookmark-file.ts`), named in the refusal. */
+const SHARED_FILE = ".codecivitas/bookmarks.json";
+
+/** A copy whose lists are its own. */
+function copy(b: Bookmark): Bookmark {
+  return { ...b, select: [...b.select], frame: [...b.frame] };
+}
+
+/** Replaces renamed and moved IDs in selection and frame (`BookmarkStore.follow`); `changed` counts the bookmarks changed. */
+function followIds(list: readonly Bookmark[], succession: (id: string) => string | null | undefined): { items: Bookmark[]; changed: number } {
+  let changed = 0;
+  const map = (ids: string[]): string[] | null => {
+    let any = false;
+    const out = ids.map((id) => {
+      const next = succession(id);
+      if (typeof next !== "string" || next === id) return id;
+      any = true;
+      return next;
+    });
+    // A selection of an old and a new ID that are now one names it once.
+    return any ? [...new Set(out)] : null;
+  };
+  const items = list.map((b) => {
+    const select = map(b.select);
+    const frame = map(b.frame);
+    if (!select && !frame) return b;
+    changed++;
+    return { ...b, select: select ?? b.select, frame: frame ?? b.frame };
+  });
+  return { items, changed };
+}
+
+/**
+ * Checks and copies a bookmark from outside (a view, a file). Null if it is not usable. Fields it does not know
+ * (`savedAt`, `fromRepository`, anything newer) are not copied.
+ */
+export function cleanBookmark(raw: unknown): Omit<Bookmark, "savedAt"> | null {
+  return clean(raw);
+}
+
 function clean(raw: unknown): Omit<Bookmark, "savedAt"> | null {
   if (!raw || typeof raw !== "object") return null;
   const r = raw as Record<string, unknown>;
@@ -220,8 +298,9 @@ function cleanFocus(raw: unknown): Focus | null | undefined {
   if (f.rest !== "dim" && f.rest !== "isolate") return undefined;
   const focus: Focus = { direction: f.direction, depth: f.depth, rest: f.rest };
   if (f.kinds !== undefined) {
-    if (!Array.isArray(f.kinds) || !f.kinds.every((k) => (EDGE_KINDS as readonly unknown[]).includes(k))) return undefined;
-    focus.kinds = [...(f.kinds as NonNullable<Focus["kinds"]>)];
+    // Each kind once: a list longer than all kinds twice over is no focus of a window.
+    if (!Array.isArray(f.kinds) || f.kinds.length > 2 * EDGE_KINDS.length || !f.kinds.every((k) => (EDGE_KINDS as readonly unknown[]).includes(k))) return undefined;
+    focus.kinds = [...new Set(f.kinds as NonNullable<Focus["kinds"]>)];
   }
   return focus;
 }

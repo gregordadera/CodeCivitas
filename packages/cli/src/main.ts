@@ -5,6 +5,9 @@
  *   codecivitas --sample                  The sample city, without AICB.
  *   codecivitas mcp                       MCP server over stdio for an agent (way 1).
  *   codecivitas zoning export [solution]  The user's zoning into .codecivitas/zoning.json, for the repository.
+ *   codecivitas tours markdown [solution] The curated tours as a Markdown document, for readers without CodeCivitas.
+ *   codecivitas bookmarks export [solution] [--name <bookmark>]  The user's bookmarks into .codecivitas/bookmarks.json.
+ *   codecivitas city export [solution]    The city as one HTML file without source code, for readers without CodeCivitas.
  *
  * `bin/codecivitas.mjs` checks the Node version first and then loads this module (bundled as `dist/cli.js`).
  * Standalone, what the user reads goes to stdout and errors to stderr; under MCP stdout belongs to the protocol and
@@ -15,17 +18,23 @@
  * second window start on it brings up that window and ends.
  */
 
-import { existsSync, lstatSync, readFileSync, statSync } from "node:fs";
-import { homedir } from "node:os";
+import { existsSync, lstatSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { styleText } from "node:util";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
-import { modelRefExists, TOUR_FILE_SUFFIX, TOURS_DIR, type Model, type ModelStatus } from "@codecivitas/core";
+import { BOOKMARKS_MAX, hasMemberData, modelRefExists, TOUR_FILE_SUFFIX, TOURS_DIR, tourSymbolLookup, type Model, type ModelStatus, type TourMarkdownOptions } from "@codecivitas/core";
 import { AicbProvider, DEFAULT_AICB_LAUNCH, findExecutable, SHARED_VARIABLE } from "@codecivitas/provider-aicb";
 import {
+  BOOKMARK_FILE_BYTES,
+  bookmarkFileOf,
+  bookmarkFileText,
+  BookmarkStore,
   checkTourFolder,
   CodeCivitasServer,
+  readBookmarkFile,
+  writeBookmarkFile,
   createMcpServer,
   DEFAULT_PORT,
   findRecipe,
@@ -37,6 +46,7 @@ import {
   recipeText,
   modelOfBytes,
   modelPathIn,
+  readTourFile,
   solutionDirOf,
   TOUR_FILE_BYTES,
   toursDirOf,
@@ -48,8 +58,12 @@ import {
   ZoningStore,
   type ServerOptions,
 } from "@codecivitas/server";
-import { tourFileLines, toursCheckAnnotations, toursCheckJson, toursCheckText } from "./tours-check.js";
+import { tourFileLines, toursCheckAnnotations, toursCheckJson, toursCheckText, toursFolderShown } from "./tours-check.js";
+import { markdownLinkBase, noToursText, pickTour, tourLeftOutText, tourNotFoundText, toursMarkdownDocument, toursMarkdownWrittenText, type NamedTour } from "./tours-markdown.js";
 import { zoningExportNothingText, zoningExportText } from "./zoning-export.js";
+import { bookmarkFileShown, bookmarksExportNothingText, bookmarksExportText, bookmarksMissingText, bookmarksUnreadableText } from "./bookmarks-export.js";
+import { cityExportText, cityPage, defaultCityFile, findTraces, isCityPage, isPageName, machineNames, noAnalysisText, notACityPageText, tracesText } from "./city-export.js";
+import { collectCity, exportHome } from "./city-data.js";
 import { parseArgs, targetKind, type RunOptions } from "./args.js";
 import { findSolutions } from "./find.js";
 import { acquireLock, lockKey, type AskHandler, type HeldLock } from "./lock.js";
@@ -188,8 +202,14 @@ async function main(): Promise<void> {
       return runWindow(resolveTarget(command.target), command.options);
     case "tours-check":
       return runToursCheck(command.target, command.model, command.format);
+    case "tours-markdown":
+      return runToursMarkdown(command);
     case "zoning-export":
       return runZoningExport(command.target);
+    case "bookmarks-export":
+      return runBookmarksExport(command.target, command.names);
+    case "city-export":
+      return runCityExport(command);
     case "recipes-list":
       say(recipeListText());
       if (isFolder("recipes")) say("\nTo open the folder named recipes, write: codecivitas ./recipes");
@@ -250,6 +270,167 @@ function runZoningExport(typed: string | null): void {
   for (const line of zoningExportText({ shown: where.shown, districts: zoning.districts, types: zoning.types, lost: zoning.lost, pathsLeftOut: zoning.pathsLeftOut, unreadable: zoning.unreadable, changed })) say(line);
 }
 
+// --- bookmarks export ------------------------------------------------------------------------------
+
+/**
+ * `codecivitas bookmarks export [solution|folder] [--name <bookmark>]...`: puts the user's own bookmarks of a solution,
+ * as the window left them in the CodeCivitas home, into `.codecivitas/bookmarks.json` beside the solution (for a
+ * solution filter, beside the solution it filters), without paths; `names` picks some of them. What the file holds
+ * already stays, an own bookmark of the same name replaces it. Whoever opens the solution then finds them as shared
+ * bookmarks. Exit code 1 when there is nothing to export, a name is not one of the user's, or the file cannot be
+ * used or written; 2 when the command cannot run (no such folder, no solution).
+ */
+function runBookmarksExport(typed: string | null, names: readonly string[] | undefined): void {
+  const where = locateSolution(typed);
+  if (!where.solution) fail(`No .sln, .slnx or .slnf was found ${typed === null ? "here" : `in ${quote(typed)}`} (or one level down): bookmarks belong to a solution.\n  Name it: codecivitas bookmarks export path/to/App.sln`, 2);
+  const solution = where.solution;
+  // Only the home: the file of the repository is what is written here, never a source of own bookmarks.
+  const own = BookmarkStore.open(homeDir(), solution).own();
+  if (own.length === 0) fail(bookmarksExportNothingText(basename(solution), where.shown, existsSync(bookmarkFileOf(where.dir))), 1);
+  const same = (a: string, b: string) => a.replace(/\s+/g, " ").trim().toLowerCase() === b.replace(/\s+/g, " ").trim().toLowerCase();
+  if (names) {
+    const missing = names.filter((n) => !own.some((b) => same(b.name, n)));
+    if (missing.length > 0) fail(bookmarksMissingText(missing, basename(solution), own.map((b) => b.name)), 1);
+  }
+  const chosen = names ? own.filter((b) => names.some((n) => same(b.name, n))) : own;
+  const solutionName = zoningSolutionName(solution);
+  const existing = readBookmarkFile(where.dir, solutionName);
+  // A file the reader leaves aside is the team's: it is not overwritten in passing.
+  if (existing.problem) fail(`${bookmarkFileShown(where.shown)} is there but cannot be used: ${existing.problem}\n  Fix or remove it first; it is not overwritten.`, 1);
+  // Nor is one with bookmarks this version cannot read (written by hand, or by a newer CodeCivitas): they would be lost.
+  if (existing.skipped > 0) fail(bookmarksUnreadableText(bookmarkFileShown(where.shown), existing.skipped), 1);
+  const file = bookmarkFileText(chosen, existing.bookmarks ?? [], solutionName, existing.raw);
+  if (file.added.length + file.replaced.length + file.same.length === 0) {
+    fail(`None of your bookmarks can go into the repository: ${file.pathsLeftOut > 0 ? "they name an absolute path of this machine" : "a clone would not read them (a control character in the name or an ID)"}. Nothing was written.`, 1);
+  }
+  if (file.tooLarge) fail(`The file would hold more than ${BOOKMARKS_MAX} bookmarks or ${BOOKMARK_FILE_BYTES / 1024 / 1024} MB, more than a clone would read; it is not written.`, 1);
+  let changed: boolean;
+  try {
+    changed = writeBookmarkFile(where.dir, file.text).changed;
+  } catch (e) {
+    const code = (e as NodeJS.ErrnoException).code;
+    fail(code ? `The bookmarks cannot be written (${code}).` : (e as Error).message, 1);
+  }
+  for (const line of bookmarksExportText({ shown: where.shown, count: file.count, added: file.added, replaced: file.replaced, same: file.same, kept: file.kept, pathsLeftOut: file.pathsLeftOut, unreadable: file.unreadable, changed })) say(line);
+}
+
+// --- city export -----------------------------------------------------------------------------------
+
+/**
+ * `codecivitas city export [solution|folder|model.json] [--sample] [--output <file.html>]`: the city of the last
+ * analysis in the home (or of the model file named, or the sample city) as one HTML file without source code
+ * (`city-export.ts`, `city-data.ts`), with the solution's own tours. The city plan, zoning and settings come from the
+ * home, so the city stands as in the window; nothing of the home or the solution is written. Exit code 1 when there is
+ * no analysis to export, the export would name this machine or the file cannot be written; 2 when the command cannot
+ * run (no such solution or file, an output name that is no page, a file in the way the export did not write).
+ */
+async function runCityExport(command: Extract<ReturnType<typeof parseArgs>, { kind: "city-export" }>): Promise<void> {
+  const home = homeDir();
+  const template = cityTemplate();
+  if (template === null) fail("The page template of this CodeCivitas is missing (city.html beside the command); reinstall it.", 2);
+  const temp = mkdtempSync(join(tmpdir(), "codecivitas-city-"));
+  // Gone however the command ends, `fail` included.
+  process.once("exit", () => rmSync(temp, { recursive: true, force: true }));
+
+  let modelFile: string;
+  let userHome: string | null = home;
+  if (command.sample) {
+    // Generated in the export's own folder: the sample in the home stays as it is.
+    modelFile = ensureSample(join(temp, "sample"), VERSION).model;
+    userHome = null;
+  } else if (command.target !== null && targetKind(command.target) === "model" && !isFolder(command.target)) {
+    modelFile = resolve(command.target);
+    if (!existsSync(modelFile)) fail(notFoundText(command.target), 2);
+  } else {
+    const where = locateSolution(command.target);
+    if (!where.solution) fail(`No .sln, .slnx or .slnf was found ${command.target === null ? "here" : `in ${quote(command.target)}`} (or one level down).\n  Name it: codecivitas city export path/to/App.sln`, 2);
+    modelFile = modelPathIn(home, where.solution);
+    if (!existsSync(modelFile)) fail(noAnalysisText(basename(where.solution), quote(command.target ?? (relative(process.cwd(), where.solution) || "."))), 1);
+  }
+
+  let prepared: ReturnType<typeof exportHome>;
+  try {
+    prepared = exportHome(temp, userHome, modelFile);
+  } catch (e) {
+    fail(`${command.target !== null ? quote(command.target) : "The analysis"} cannot be read as a model: ${(e as Error).message}`, command.sample ? 1 : 2);
+  }
+  const solutionPath = typeof prepared.parsed.source?.solution === "string" ? prepared.parsed.source.solution : null;
+  const solution = command.sample ? "Sample.slnx" : basename(solutionPath ?? modelFile);
+  const solutionDir = !command.sample && solutionPath ? solutionDirOf(solutionPath) : null;
+
+  const output = command.output ?? defaultCityFile(solution);
+  const file = resolve(output);
+  if (!isPageName(output)) fail(`${quote(output)} would be no web page; name a .html file, such as ${quote(defaultCityFile(solution))}.`, 2);
+  if (isFolder(file)) fail(`${quote(output)} is a folder; name the file to write, such as ${quote(join(output, defaultCityFile(solution)))}.`, 2);
+  if (!isFolder(dirname(file))) fail(`The folder of ${quote(output)} does not exist.`, 2);
+  if (existsSync(file) && !isCityPage(readHead(file))) fail(notACityPageText(quote(output)), 2);
+
+  // What no part of the page may name: this machine's paths, user and computer.
+  const names = machineNames([home, temp, dirname(modelFile), ...(solutionDir ? [solutionDir] : []), process.cwd()]);
+
+  // The solution's own tours, read as the window reads them; one that names this machine stays out.
+  const tours: NamedTour[] = [];
+  if (solutionDir && isFolder(solutionDir)) {
+    const check = checkTourFolder(solutionDir, null);
+    for (const f of check.link ? [] : check.files) {
+      const read = readTourFile(join(toursDirOf(solutionDir), `${f.name}${TOUR_FILE_SUFFIX}`));
+      if (!read.tour) note(tourLeftOutText(f.name, read.problems[read.problems.length - 1] ?? "it cannot play"));
+      else if (findTraces(read.tour, names, 1).length > 0) note(`Left out ${f.name}${TOUR_FILE_SUFFIX}: its text names a path of this computer.`);
+      else tours.push({ name: f.name, tour: read.tour });
+    }
+  }
+
+  // In a terminal only: piped, stdout carries the lines about the file alone.
+  if (tty) progress(`Exporting the city of ${command.sample ? "the sample" : solution} …`);
+  const { city, outdated } = await collectCity({ home: prepared.home, model: prepared.model, solution, example: command.sample, version: VERSION, tours });
+  clearProgress();
+  for (const t of outdated) note(`The tour ${t.name}${TOUR_FILE_SUFFIX} names what is gone from the code at ${t.stations === 1 ? "1 station" : `${t.stations} stations`}; they show less (codecivitas tours check says more).`);
+
+  const traces = findTraces(city, names);
+  const page = cityPage(template!, city);
+  if (traces.length === 0) {
+    const lower = page.toLowerCase();
+    for (const n of names) if (lower.includes(n)) traces.push(`the page: ${n}`);
+  }
+  if (traces.length > 0) fail(tracesText(traces), 1);
+
+  try {
+    writeFileSync(file, page);
+  } catch (e) {
+    const code = (e as NodeJS.ErrnoException).code;
+    fail(code ? `${quote(output)} cannot be written (${code}).` : (e as Error).message, 1);
+  }
+  for (const line of cityExportText({
+    file: output,
+    bytes: Buffer.byteLength(page),
+    solution,
+    types: city.model.types.length,
+    projects: city.model.projects.length,
+    tours: tours.map((t) => t.tour.title),
+    example: command.sample,
+    left: prepared.left,
+    plan: prepared.plan,
+  })) say(line);
+}
+
+/** The page template: beside the bundle in the package, or the view package's build in the repository. */
+function cityTemplate(): string | null {
+  for (const at of ["./city.html", "../../view/dist/city/city.html"]) {
+    const path = fileURLToPath(new URL(at, import.meta.url));
+    if (existsSync(path)) return readFileSync(path, "utf8");
+  }
+  return null;
+}
+
+/** The first bytes of a file, where a page names what made it. */
+function readHead(file: string): string {
+  try {
+    return readFileSync(file).subarray(0, 4096).toString("utf8");
+  } catch {
+    return "";
+  }
+}
+
 // --- tours check ------------------------------------------------------------------------------------
 
 /**
@@ -258,24 +439,40 @@ function runZoningExport(typed: string | null): void {
  * problem, 2 when the command cannot run (no such folder, the model named cannot be read). `format`: `json` prints one
  * JSON object (`toursCheckJson`), `github` the lines and then annotations for GitHub Actions.
  */
-function runToursCheck(typed: string | null, modelTyped: string | undefined, format: "json" | "github" | undefined): void {
-  const where = locateSolution(typed);
+/** The model a tour command looks symbols up in, and why there is none. */
+interface ToursModel {
+  model: Model | null;
+  modelInfo: { shown: string; analyzedAt?: string | undefined; types: number; file?: string; members: boolean } | null;
+  noModel?: string;
+}
+
+/**
+ * The model named with `--model` (exit 2 when it cannot be read), else the last analysis of the solution in the home
+ * (none when it cannot be read, with the reason).
+ */
+function readToursModel(modelTyped: string | undefined, solution: string | null): ToursModel {
   let model: Model | null = null;
-  let modelInfo: { shown: string; analyzedAt?: string | undefined; types: number; file?: string } | null = null;
+  let modelInfo: ToursModel["modelInfo"] = null;
   let noModel: string | undefined;
-  const modelFile = modelTyped !== undefined ? resolve(modelTyped) : where.solution ? modelPathIn(homeDir(), where.solution) : null;
+  const modelFile = modelTyped !== undefined ? resolve(modelTyped) : solution ? modelPathIn(homeDir(), solution) : null;
   if (modelTyped !== undefined && !existsSync(modelFile!)) fail(notFoundText(modelTyped), 2);
   if (modelFile && existsSync(modelFile)) {
     try {
       model = modelOfBytes(readFileSync(modelFile));
-      modelInfo = { shown: modelTyped !== undefined ? quote(modelTyped) : "the last analysis in the CodeCivitas home", analyzedAt: model.source?.analyzedAt, types: Array.isArray(model.types) ? model.types.length : 0, ...(modelTyped !== undefined ? { file: modelTyped } : {}) };
+      modelInfo = { shown: modelTyped !== undefined ? quote(modelTyped) : "the last analysis in the CodeCivitas home", analyzedAt: model.source?.analyzedAt, types: Array.isArray(model.types) ? model.types.length : 0, members: hasMemberData(model), ...(modelTyped !== undefined ? { file: modelTyped } : {}) };
     } catch (e) {
       if (modelTyped !== undefined) fail(`${quote(modelTyped)} cannot be read as a model: ${(e as Error).message}`, 2);
       noModel = `The last analysis of this solution cannot be read (${(e as Error).message}).`;
       model = null;
     }
-  } else if (!where.solution) noModel = "No .sln, .slnx or .slnf was found here, so there is no model to check against.";
+  } else if (!solution) noModel = "No .sln, .slnx or .slnf was found here, so there is no model to check against.";
   else noModel = "This solution was not analysed yet.";
+  return noModel !== undefined ? { model, modelInfo, noModel } : { model, modelInfo };
+}
+
+function runToursCheck(typed: string | null, modelTyped: string | undefined, format: "json" | "github" | undefined): void {
+  const where = locateSolution(typed);
+  const { model, modelInfo, noModel } = readToursModel(modelTyped, where.solution);
   const check = checkTourFolder(where.dir, model ? modelRefExists(model) : null);
   const input = { shown: where.shown, link: check.link, files: check.files, unlisted: check.unlisted, model: modelInfo, noModel };
   const out = toursCheckText(input);
@@ -306,6 +503,88 @@ function runToursCheck(typed: string | null, modelTyped: string | undefined, for
     for (const a of toursCheckAnnotations(input, folder, lines)) say(a);
   }
   process.exitCode = out.failed ? 1 : 0;
+}
+
+// --- tours markdown ---------------------------------------------------------------------------------
+
+/**
+ * `codecivitas tours markdown [solution|folder|file.tour.json] [--tour <name>] [--model <file>] [--lang <tag>]
+ * [--output <file>]`: the curated tours of a solution (all, or the one named) or one tour file, read with the reader
+ * of the window, as a Markdown document (`tours-markdown.ts`). Symbols get their files and lines from the model named
+ * or the last analysis in the home; without one they are listed as the tours name them. The document goes to stdout,
+ * or into `--output` (then with links to the files). Exit code 1 when a tour cannot be read (the others are written)
+ * or there is none, or the file cannot be written; 2 when the command cannot run.
+ */
+function runToursMarkdown(command: Extract<ReturnType<typeof parseArgs>, { kind: "tours-markdown" }>): void {
+  const typed = command.target;
+  const leftOut: string[] = [];
+  let tours: NamedTour[] = [];
+  let where: { dir: string; solution: string | null };
+  if (typed !== null && typed.toLowerCase().endsWith(TOUR_FILE_SUFFIX) && !isFolder(typed)) {
+    // One tour file, named by the user: read as the window reads one (no link, at most TOUR_FILE_BYTES).
+    if (command.tour !== undefined) fail(`--tour picks one of the tours of a solution; ${quote(typed)} is one tour already.`, 2);
+    const full = resolve(typed);
+    if (!existsSync(full)) fail(notFoundText(typed), 2);
+    const read = readTourFile(full);
+    if (!read.tour) fail(tourLeftOutText(basename(full).slice(0, -TOUR_FILE_SUFFIX.length), read.problems[read.problems.length - 1] ?? "it cannot play"), 1);
+    tours = [{ name: basename(full).slice(0, -TOUR_FILE_SUFFIX.length), tour: read.tour }];
+    // In the tours folder of a solution: that solution's analysis.
+    const toursDir = dirname(full);
+    const inSolution = basename(toursDir) === "tours" && basename(dirname(toursDir)) === ".codecivitas";
+    const dir = inSolution ? dirname(dirname(toursDir)) : toursDir;
+    const found = inSolution ? findSolutions(dir) : null;
+    where = { dir, solution: found?.kind === "one" ? resolve(dir, found.path) : null };
+  } else {
+    const at = locateSolution(typed);
+    const folder = toursFolderShown(at.shown);
+    const check = checkTourFolder(at.dir, null);
+    if (check.link) fail(`${folder} is a link or not a folder; tours are read only from a plain folder there.`, 1);
+    const names = check.files.map((f) => f.name);
+    const picked = command.tour !== undefined ? pickTour(names, command.tour) : null;
+    if (command.tour !== undefined && picked === null) fail(tourNotFoundText(command.tour, names), 2);
+    for (const name of picked !== null ? [picked] : names) {
+      const read = readTourFile(join(toursDirOf(at.dir), `${name}${TOUR_FILE_SUFFIX}`));
+      if (read.tour) tours.push({ name, tour: read.tour });
+      else leftOut.push(tourLeftOutText(name, read.problems[read.problems.length - 1] ?? "it cannot play"));
+    }
+    if (tours.length === 0 && leftOut.length === 0) fail(noToursText(folder), 1);
+    for (const u of picked === null ? check.unlisted : []) note(`Not in the document: ${u}, the window does not list it (codecivitas tours check says why).`);
+    where = { dir: at.dir, solution: at.solution };
+  }
+  for (const line of leftOut) note(line);
+  if (tours.length === 0) fail("No tour could be read: nothing to write.", 1);
+
+  const { model, noModel } = readToursModel(command.model, where.solution);
+  if (!model) note(`${noModel ?? "No model."} The symbols are listed as the tours name them; --model <file> names an analysis.`);
+  const options: TourMarkdownOptions = { lookup: model ? tourSymbolLookup(model) : null };
+  if (model) options.analysis = { analyzedAt: model.source?.analyzedAt, types: Array.isArray(model.types) ? model.types.length : 0 };
+  if (where.solution) options.solution = basename(where.solution).replace(/\.sln[xf]?$/i, "");
+  if (command.lang !== undefined) options.lang = command.lang;
+
+  if (command.output === undefined) {
+    process.stdout.write(toursMarkdownDocument(tours, options));
+  } else {
+    const file = resolve(command.output);
+    if (command.output.toLowerCase().endsWith(".json")) fail(`${quote(command.output)} would be a JSON file; name a .md file for the document.`, 2);
+    if (isFolder(file)) fail(`${quote(command.output)} is a folder; name the file to write, such as ${quote(join(command.output, "tour.md"))}.`, 2);
+    if (!isFolder(dirname(file))) fail(`The folder of ${quote(command.output)} does not exist.`, 2);
+    const linkBase = markdownLinkBase(dirname(file), where.dir);
+    if (linkBase !== undefined) options.linkBase = linkBase;
+    try {
+      writeFileSync(file, toursMarkdownDocument(tours, options));
+    } catch (e) {
+      const code = (e as NodeJS.ErrnoException).code;
+      fail(code ? `${quote(command.output)} cannot be written (${code}).` : (e as Error).message, 1);
+    }
+    say(toursMarkdownWrittenText({ file: command.output, tours, model: model !== null, linked: linkBase !== undefined }));
+  }
+  process.exitCode = leftOut.length > 0 ? 1 : 0;
+}
+
+/** A line beside the document: stderr, so that stdout carries the document alone. */
+function note(line: string): void {
+  clearProgress();
+  process.stderr.write(`${paint("yellow", line, process.stderr)}\n`);
 }
 
 /**

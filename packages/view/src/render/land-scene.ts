@@ -7,7 +7,7 @@
  * gives null: the renderer then draws the ground as it did before.
  */
 
-import { abroadBounds, hasAbroad, hasLandscape, Landscape, landscapeAreas, type CityPackage } from "@codecivitas/core";
+import { abroadBounds, DEFAULT_SCENERY, hasAbroad, hasLandscape, Landscape, landscapeAreas, type CityPackage, type Scenery } from "@codecivitas/core";
 import {
   abroadProps,
   abroadSurfaces,
@@ -33,6 +33,7 @@ import { MeshBuild, meshBounds, type LandMesh } from "./land-mesh.js";
 import { BoxIndex, boxOf, type Box, type Interval } from "./land-rects.js";
 import { rayBox, type GroundBox, type Ray } from "./math.js";
 import { Collector, seeded, CarVariant, type Scatter } from "./scatter.js";
+import { SCENERY_LOOKS, type BeltTrees } from "./scenery.js";
 import { carHash, carLook } from "./life-motion.js";
 import { CAR_COLORS } from "./town-colors.js";
 import { wayBands, type WayBands } from "./way-bands.js";
@@ -62,6 +63,8 @@ export interface LandScene {
   fog: FogBank[];
   /** Trees of the forests, and cars on roads and bridges, as instances like the life of the city. */
   forest: Scatter;
+  /** What the trees of the forests are in the scenery the scene was built for: the shapes of their crowns. */
+  trees: BeltTrees;
   cars: Scatter;
   tags: LandTag[];
   ways: Way[];
@@ -172,9 +175,10 @@ function carScatter(city: CityPackage, ways: readonly Way[], index: BoxIndex<Way
 
 /**
  * Everything of the landscape and of abroad for a package, or null if it carries neither. `cellSize` is the edge of
- * the cells the trees are sorted into (the tiles of the buildings, or a multiple).
+ * the cells the trees are sorted into (the tiles of the buildings, or a multiple). The scenery colours the mountains
+ * and decides what the trees are; surfaces, ways and everything the pointer can meet are the same in every scenery.
  */
-export function buildLandScene(city: CityPackage, cellSize = 240): LandScene | null {
+export function buildLandScene(city: CityPackage, cellSize = 240, scenery: Scenery = DEFAULT_SCENERY): LandScene | null {
   if (!hasLandscape(city) && !hasAbroad(city)) return null;
   const ways = cityWays(city);
   const list = new SurfaceList();
@@ -185,7 +189,7 @@ export function buildLandScene(city: CityPackage, cellSize = 240): LandScene | n
   waySurfaces(ways, bands, list);
 
   const mesh = new MeshBuild();
-  mountainMesh(city, mesh);
+  mountainMesh(city, mesh, scenery);
   const boats = wayProps(ways, wayIndex, mesh, bands);
   abroadProps(city, mesh);
   const built = mesh.finish();
@@ -202,7 +206,8 @@ export function buildLandScene(city: CityPackage, cellSize = 240): LandScene | n
     mesh: built,
     meshBox: meshBounds(built),
     fog: fogBanks(city),
-    forest: scatterForest(city, (x, z) => blocked.has(x, z), cellSize),
+    forest: scatterForest(city, (x, z) => blocked.has(x, z), cellSize, scenery),
+    trees: SCENERY_LOOKS[scenery].trees,
     cars: carScatter(city, ways, wayIndex, cellSize),
     tags: abroadTags(city),
     ways,

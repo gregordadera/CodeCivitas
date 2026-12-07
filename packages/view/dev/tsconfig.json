@@ -14,5 +14,5 @@
       "@codecivitas/sample": ["../../sample/src/index.ts"]
     }
   },
-  "include": ["main.ts", "../demo/main.ts", "../window/main.ts", "../window/practice.ts"]
+  "include": ["main.ts", "../demo/main.ts", "../demo/city.ts", "../demo/chip.ts", "../window/main.ts", "../window/practice.ts"]
 }

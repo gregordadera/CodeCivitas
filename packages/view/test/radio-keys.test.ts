@@ -1,6 +1,6 @@
-import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { radioStep, tabStopOf } from "../src/ui/radio-keys.js";
+import { readWindowSource } from "./window-source.js";
 
 describe("arrow keys in a choice group", () => {
   it("go to the next and the previous entry, round at both ends", () => {
@@ -39,7 +39,7 @@ describe("the Tab stop of a choice group", () => {
   });
 
   it("is kept by the window for every group of the page", () => {
-    const windowTs = readFileSync(new URL("../src/app/window.ts", import.meta.url), "utf8");
+    const windowTs = readWindowSource();
     expect(windowTs).toContain("attachRadioGroups(doc);");
   });
 });

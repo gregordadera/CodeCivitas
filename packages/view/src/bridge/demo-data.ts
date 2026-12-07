@@ -32,6 +32,11 @@ export interface DemoSession {
   messages: ServerMessage[];
   /** How many files `data/types/<n>.json` there are. */
   chunks: number;
+  /**
+   * How many tours of the solution's own `data/curated-tours.json` holds (`NamedDemoTour[]`, an exported city). Absent:
+   * none, and there is no such file.
+   */
+  curated?: number;
 }
 
 /** `data/types/<n>.json`: per type ID its card and the source text per file. */
@@ -84,10 +89,11 @@ export function demoMembers(model: Model): DemoMembers {
   };
 }
 
-export function demoGraph(model: Model): DemoGraph {
+/** The model without its members; `solution` names it in place of the path it was analysed at. */
+export function demoGraph(model: Model, solution = "Sample.slnx"): DemoGraph {
   const { members: _members, memberEdges: _memberEdges, warnings: _warnings, ...rest } = model;
   // The folder the sample was written to at build time is no part of the demo.
-  return { ...rest, source: { ...model.source, solution: "Sample.slnx" } };
+  return { ...rest, source: { ...model.source, solution } };
 }
 
 /** The two indexes over `members.json` that the member search and the relations need. */

@@ -14,7 +14,7 @@
     "serve:demo": "node packages/view/scripts/demo.mjs --serve",
     "pack:cli": "pnpm build && cd packages/cli && npm pack",
     "typecheck": "tsc -b && tsc -p packages/view/dev/tsconfig.json",
-    "test": "vitest run",
+    "test": "vitest run --maxWorkers=3",
     "validate": "node packages/core/scripts/validate.mjs",
     "bench": "node packages/server/scripts/bench.mjs",
     "test:stability": "node packages/sample/scripts/stability.mjs",

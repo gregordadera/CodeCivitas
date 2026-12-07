@@ -1,7 +1,8 @@
 /**
- * The guided tour of the static online demo, made at build time from the sample model. Every number and name in it is
- * read from the model or from what the server computed of it; the texts say that the solution is a generated example.
- * English, with German beside it (`texts`), so the tour bar speaks the language of the window.
+ * The guided tour of the static online demo, made at build time from the sample model, and of a city exported as one
+ * page (`codecivitas city export`), made in that page from the city it carries. Every number and name in it is read
+ * from the model or from what the server computed of it; for the sample the texts say that the solution is a generated
+ * example. English, with German beside it (`texts`), so the tour bar speaks the language of the window.
  *
  * No DOM, tested in Node.
  */
@@ -26,11 +27,29 @@ export interface DemoTour {
   labels: Record<string, string>;
 }
 
+/**
+ * A tour of the solution's own (`.codecivitas/tours`) as an exported city carries it: its refs resolved to IDs when
+ * the city was exported, so the page plays it without a server; `name` is its file name without `.tour.json`.
+ */
+export interface NamedDemoTour extends DemoTour {
+  name: string;
+}
+
 /** What the tour needs beside the model. */
 export interface DemoTourFacts {
   facts: CodeFacts;
   /** The most central type and how many types depend on it (`ModelStatus.facts.central`). */
   central?: { id: string; dependents: number };
+}
+
+/** Whose city the tour shows. Absent fields: the online demo (the generated sample, with its source text). */
+export interface DemoTourOptions {
+  /** The city is the generated sample (default true); false: a real solution, named by `solution`. */
+  example?: boolean;
+  /** The page can show the source text (default true); false: the tour does not offer to read the code. */
+  code?: boolean;
+  /** The name of the solution as the page shows it, e.g. "Shop.sln". */
+  solution?: string;
 }
 
 const en = (n: number) => n.toLocaleString("en-US");
@@ -42,7 +61,10 @@ const CYCLE_SHOWN = 12;
 /** The name of the tour in the list and in the bar. */
 const TITLE = { en: "Show me around", de: "Führ mich herum" };
 
-export function demoTour(model: Model, input: DemoTourFacts): DemoTour {
+export function demoTour(model: Model, input: DemoTourFacts, options: DemoTourOptions = {}): DemoTour {
+  const example = options.example !== false;
+  const code = options.code !== false;
+  const solution = options.solution ? `**${options.solution.replace(/[*_`\\[\]]/g, "")}**` : "";
   const types = new Map(model.types.map((t) => [t.id, t]));
   const tests = new Set(model.projects.filter((p) => p.isTest).map((p) => p.id));
   const labels: Record<string, string> = {};
@@ -57,10 +79,15 @@ export function demoTour(model: Model, input: DemoTourFacts): DemoTour {
   station(
     whole,
     ["The whole city", "Die ganze Stadt"],
-    [
-      `This is a **generated example**, not a real program: ${en(model.types.length)} types in ${en(model.projects.length)} projects. Each building is a type, each district a namespace, each city on the land a project.\n\nHeight shows the lines of code, the footprint the number of members.`,
-      `Das ist ein **erzeugtes Beispiel**, kein echtes Programm: ${de(model.types.length)} Typen in ${de(model.projects.length)} Projekten. Jedes Gebäude ist ein Typ, jedes Viertel ein Namespace, jede Stadt im Land ein Projekt.\n\nDie Höhe zeigt die Codezeilen, die Grundfläche die Zahl der Member.`,
-    ],
+    example
+      ? [
+          `This is a **generated example**, not a real program: ${en(model.types.length)} types in ${en(model.projects.length)} projects. Each building is a type, each district a namespace, each city on the land a project.\n\nHeight shows the lines of code, the footprint the number of members.`,
+          `Das ist ein **erzeugtes Beispiel**, kein echtes Programm: ${de(model.types.length)} Typen in ${de(model.projects.length)} Projekten. Jedes Gebäude ist ein Typ, jedes Viertel ein Namespace, jede Stadt im Land ein Projekt.\n\nDie Höhe zeigt die Codezeilen, die Grundfläche die Zahl der Member.`,
+        ]
+      : [
+          `This is ${solution || "the solution"} as a city: ${en(model.types.length)} types in ${en(model.projects.length)} projects. Each building is a type, each district a namespace, each city on the land a project.\n\nHeight shows the lines of code, the footprint the number of members.`,
+          `Das ist ${solution || "die Solution"} als Stadt: ${de(model.types.length)} Typen in ${de(model.projects.length)} Projekten. Jedes Gebäude ist ein Typ, jedes Viertel ein Namespace, jede Stadt im Land ein Projekt.\n\nDie Höhe zeigt die Codezeilen, die Grundfläche die Zahl der Member.`,
+        ],
   );
 
   const central = input.central && types.has(input.central.id) ? input.central : undefined;
@@ -87,8 +114,8 @@ export function demoTour(model: Model, input: DemoTourFacts): DemoTour {
       { lens: "complexity", select: [complex.id], camera: { frame: [complex.id], distance: "district" } },
       ["Where the code is complex", "Wo der Code verwickelt ist"],
       [
-        `The lens **Complexity** colours every type by how many paths run through its code. \`${n}\` has the highest sum outside the tests: ${en(value)}.\n\nPress \`C\` to read its code next to the city.`,
-        `Die Linse **Komplexität** färbt jeden Typ danach, wie viele Wege durch seinen Code führen. \`${n}\` hat außerhalb der Tests die höchste Summe: ${de(value)}.\n\nMit \`C\` liest du seinen Code neben der Stadt.`,
+        `The lens **Complexity** colours every type by how many paths run through its code. \`${n}\` has the highest sum outside the tests: ${en(value)}.${code ? "\n\nPress `C` to read its code next to the city." : ""}`,
+        `Die Linse **Komplexität** färbt jeden Typ danach, wie viele Wege durch seinen Code führen. \`${n}\` hat außerhalb der Tests die höchste Summe: ${de(value)}.${code ? "\n\nMit `C` liest du seinen Code neben der Stadt." : ""}`,
       ],
       [complex.id],
     );
@@ -116,20 +143,30 @@ export function demoTour(model: Model, input: DemoTourFacts): DemoTour {
     station(
       { lens: "unused", camera: { frame: [] } },
       ["What nothing uses", "Was niemand benutzt"],
-      [
-        `The lens **Unused** shows what nothing reaches: ${en(unused)} types here. In a real solution these verdicts come from the analysis; in this example the generator made them up together with the code.`,
-        `Die Linse **Ungenutzt** zeigt, was nichts erreicht: hier ${de(unused)} Typen. In einer echten Solution stammen diese Urteile aus der Analyse; in diesem Beispiel hat der Generator sie zusammen mit dem Code erfunden.`,
-      ],
+      example
+        ? [
+            `The lens **Unused** shows what nothing reaches: ${en(unused)} types here. In a real solution these verdicts come from the analysis; in this example the generator made them up together with the code.`,
+            `Die Linse **Ungenutzt** zeigt, was nichts erreicht: hier ${de(unused)} Typen. In einer echten Solution stammen diese Urteile aus der Analyse; in diesem Beispiel hat der Generator sie zusammen mit dem Code erfunden.`,
+          ]
+        : [
+            `The lens **Unused** shows what nothing reaches: ${en(unused)} types here, as the analysis judged them. Each is a candidate for a closer look, not a proof that it can go.`,
+            `Die Linse **Ungenutzt** zeigt, was nichts erreicht: hier ${de(unused)} Typen, so wie die Analyse sie beurteilt hat. Jeder ist ein Kandidat zum genaueren Hinsehen, kein Beweis, dass er weg kann.`,
+          ],
     );
   }
 
   station(
     whole,
     ["Now look around", "Jetzt selbst umsehen"],
-    [
-      "Search with `Ctrl+K`, click a building, try the lenses in the bar at the left.\n\nInstalled, CodeCivitas shows **your** solution, and your AI assistant can steer the same city.",
-      "Suche mit `Strg+K`, klicke ein Gebäude an, probiere die Linsen in der Leiste links.\n\nInstalliert zeigt CodeCivitas **deine** Solution, und dein KI-Assistent kann dieselbe Stadt steuern.",
-    ],
+    code
+      ? [
+          "Search with `Ctrl+K`, click a building, try the lenses in the bar at the left.\n\nInstalled, CodeCivitas shows **your** solution, and your AI assistant can steer the same city.",
+          "Suche mit `Strg+K`, klicke ein Gebäude an, probiere die Linsen in der Leiste links.\n\nInstalliert zeigt CodeCivitas **deine** Solution, und dein KI-Assistent kann dieselbe Stadt steuern.",
+        ]
+      : [
+          "Search with `Ctrl+K`, click a building, try the lenses in the bar at the left.\n\nThis page carries the city without its source code. Installed, CodeCivitas shows a solution with its code, and your AI assistant can steer the same city.",
+          "Suche mit `Strg+K`, klicke ein Gebäude an, probiere die Linsen in der Leiste links.\n\nDiese Seite trägt die Stadt ohne ihren Quelltext. Installiert zeigt CodeCivitas eine Solution mit ihrem Code, und dein KI-Assistent kann dieselbe Stadt steuern.",
+        ],
   );
 
   const tour: Tour = { schema: TOUR_SCHEMA, title: TITLE.en, titles: [{ lang: "de", title: TITLE.de }], lang: "en", level: "developer", origin: "generated", stations };

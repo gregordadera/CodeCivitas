@@ -58,6 +58,8 @@ describe("MCP tools", () => {
     // to ask the user, and do not hand them to the model, so they cost no tokens of the model (about 120 characters in
     // the listing each). Everything the model reads keeps the limit. focus names its depth 1-5 in words, since Codex
     // drops minimum and maximum from the schema (2,189 now); the other bounds are named by the error when one is missed.
+    // `selection` on look (the selection alone, for "this"), a plain boolean whose words are in the text of look;
+    // paid for by shorter words in that text (2,189 still).
     const forModel = tools.map(({ annotations: _annotations, ...rest }) => rest);
     const tokens = JSON.stringify(forModel).length / 4;
     console.log(`tool definitions ≈ ${Math.round(tokens)} tokens (annotations not counted)`);

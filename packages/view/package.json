@@ -17,7 +17,7 @@
   ],
   "scripts": {
     "dev": "vite",
-    "bundle": "vite build -c vite.window.config.ts && node scripts/practice.mjs",
+    "bundle": "vite build -c vite.window.config.ts && vite build -c vite.city.config.ts && node scripts/practice.mjs",
     "build:dev": "vite build",
     "typecheck:dev": "tsc -p dev/tsconfig.json"
   },
@@ -37,6 +37,7 @@
   "devDependencies": {
     "@codecivitas/sample": "workspace:*",
     "@types/three": "0.187.0",
+    "happy-dom": "21.0.4",
     "vite": "8.3.8"
   }
 }

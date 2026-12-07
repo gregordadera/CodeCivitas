@@ -1,9 +1,12 @@
 import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { typeFingerprint, type Model } from "@codecivitas/core";
 import { ensureSample } from "../src/sample.js";
+
+// Each test writes the sample city (more than a thousand files) once or several times: real disk work.
+vi.setConfig({ testTimeout: 30_000 });
 
 const homes: string[] = [];
 afterEach(() => {

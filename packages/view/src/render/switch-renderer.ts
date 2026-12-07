@@ -14,7 +14,7 @@
  * itself, the map on one laid over it), so no listener of the window has to move.
  */
 
-import type { CityPackage } from "@codecivitas/core";
+import type { CityPackage, Scenery } from "@codecivitas/core";
 import type { AgentCall, AgentPresence } from "./airport.js";
 import type { ConstructionSites } from "./construction.js";
 import type { Cutaway } from "./cutaway.js";
@@ -90,6 +90,7 @@ export class SwitchingRenderer implements CityRenderer {
   private keepOut: ReadonlyArray<{ x: number; y: number; width: number; height: number }> = [];
   private frameCover: (() => readonly CoverRect[]) | null = null;
   private daylight: Daylight | null = null;
+  private scenery: Scenery | null = null;
   private map = false;
   private cut: Cutaway | null = null;
   private agents: readonly AgentPresence[] | null = null;
@@ -206,6 +207,11 @@ export class SwitchingRenderer implements CityRenderer {
   setDaylight(daylight: Daylight): void {
     this.daylight = daylight;
     this.current.setDaylight(daylight);
+  }
+
+  setScenery(scenery: Scenery): void {
+    this.scenery = scenery;
+    this.current.setScenery?.(scenery);
   }
 
   frame(request: FrameRequest): Promise<void> {
@@ -417,6 +423,7 @@ export class SwitchingRenderer implements CityRenderer {
     this.subscribe();
     if (this.detail) next.setDetail(this.detail.setting, this.detail.autoLevel);
     if (this.daylight) next.setDaylight(this.daylight);
+    if (this.scenery) next.setScenery?.(this.scenery);
     next.setMapView(this.map, "cut");
     next.setLabelKeepOut?.(this.keepOut);
     next.setFrameCover?.(this.frameCover);

@@ -5,8 +5,12 @@
  * into the solution.
  *
  * A repository may bring a zoning (`.codecivitas/zoning.json`, `zoning-file.ts`): while the home has no zoning of this
- * solution, the store starts from it (`seed`). It is held in memory only; the first change of the user or an agent
+ * solution, the store starts from it (`seed`), and follows a change of that file (`repository`, looked at once a second
+ * at most). It is held in memory only; the first change of the user or an agent
  * writes the whole zoning into the home, which wins from then on. The file in the repository is never written here.
+ * The user may adopt the repository's plan later (`adoptRepository`: the own plan is set aside in the home and the home
+ * follows the repository again, as on a clone) and bring the set-aside plan back (`bringBack`); `origin` says which
+ * plan the city follows and whether the repository's differs (`zoning-origin.ts`).
  *
  * Every entry has two layers, one per author: what the user chose and what an agent suggested, each with its time and
  * reason. Per field the user's layer wins. An agent only ever writes its own layer, so it never overwrites what the
@@ -23,8 +27,11 @@
  */
 
 import { createHash } from "node:crypto";
+import { readFileSync, rmSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
-import { HomeFile } from "./home-file.js";
+import { fileStamp, HomeFile } from "./home-file.js";
+import { withReason } from "./refusal.js";
+import { FOLLOWS_REPOSITORY, planKey, samePlan, setAsidePathOf, stageFile } from "./zoning-origin.js";
 import {
   BUILDING_FORMS,
   formOfKey,
@@ -38,12 +45,15 @@ import {
   type ZonePlace,
   type ZoneRing,
   type ZoningChoice,
+  type ZoningOrigin,
 } from "@codecivitas/core";
 
 export const ZONING_SCHEMA = "codecivitas.zoning/0.1";
 /** Entries kept per solution: enough for every type of a large solution. */
 export const ZONING_MAX = 50_000;
 export const ZONING_REASON_MAX = 200;
+/** While the home follows the repository, its zoning file is looked at once in this long at most (`ZoningStore`). */
+export const REPOSITORY_LOOK_MS = 1_000;
 
 /** What one author chose for an entry. */
 export interface ZoningLayer {
@@ -88,7 +98,50 @@ export interface ZoningEntry {
 interface ZoningFile {
   schema: typeof ZONING_SCHEMA;
   solution: string;
+  /**
+   * `"repository"`: the home has no plan of its own and follows the one the repository brings (after an adoption,
+   * `ZoningStore.adoptRepository`); `entries` is then a copy of it for an older CodeCivitas only.
+   */
+  from?: typeof FOLLOWS_REPOSITORY;
   entries: ZoningEntry[];
+}
+
+/** The own plan an adoption set aside (`<name>-<hash>.set-aside.json` beside the zoning file). */
+interface SetAsideFile {
+  schema: typeof ZONING_SCHEMA;
+  solution: string;
+  /** When it was set aside (ISO). */
+  setAsideAt: string;
+  entries: ZoningEntry[];
+}
+
+/** A plan set aside: when, and its entries. */
+export interface SetAsidePlan {
+  at: string;
+  entries: ZoningEntry[];
+}
+
+/** The plan set aside in a file, or null when there is none or it cannot be read. */
+export function readSetAside(path: string): SetAsidePlan | null {
+  let text: string;
+  try {
+    text = readFileSync(path, "utf8");
+  } catch {
+    return null;
+  }
+  try {
+    const file = JSON.parse(text) as Partial<SetAsideFile>;
+    if (file.schema !== ZONING_SCHEMA || !Array.isArray(file.entries)) return null;
+    const at = typeof file.setAsideAt === "string" && !Number.isNaN(Date.parse(file.setAsideAt)) ? file.setAsideAt : new Date(0).toISOString();
+    return { at, entries: zoningEntriesOf(file.entries).entries };
+  } catch {
+    return null;
+  }
+}
+
+function setAsideText(solution: string, entries: readonly ZoningEntry[], at: Date): string {
+  const file: SetAsideFile = { schema: ZONING_SCHEMA, solution, setAsideAt: at.toISOString(), entries: entries.map(copy) };
+  return `${JSON.stringify(file, null, 2)}\n`;
 }
 
 export class ZoningError extends Error {
@@ -255,6 +308,20 @@ export interface ZoningOpenOptions {
    * (`repositoryZoningSeed`, `zoning-file.ts`). Called each time the store finds no file in the home; null: none.
    */
   seed?: (() => ZoningEntry[] | null) | null;
+  /**
+   * The entries of the plan the repository brings, read quietly and again only when its file changed
+   * (`repositoryZoningReader`, `zoning-file.ts`): for `origin` (does it differ from the own plan?) and
+   * `adoptRepository`. Null: none, or one that is not used.
+   */
+  repository?: (() => ZoningEntry[] | null) | null;
+}
+
+/** What `adoptRepository` and `bringBack` did. */
+export interface ZoningSwitch {
+  /** Entries of the plan the city follows now. */
+  entries: number;
+  /** Entries of the plan set aside now; null when nothing is set aside any more. */
+  setAside: number | null;
 }
 
 export class ZoningStore {
@@ -267,16 +334,34 @@ export class ZoningStore {
    * change of the user or an agent; following renamed types (`follow`) alone does not write them.
    */
   private seeded = false;
+  /**
+   * The home has no plan of its own: no zoning file, or one that follows the repository (`from: "repository"`, after
+   * an adoption). The entries are then the repository's (`seeded`), or none when it brings none.
+   */
+  private following = false;
+  /** Counts what the entries went through (read, written), so `origin` compares again only after a change. */
+  private version = 0;
+  /** The last comparison of the own plan with the repository's: for which version and which entries of the repository. */
+  private compared: { version: number; repository: ZoningEntry[]; same: boolean } | null = null;
+  /** The plan set aside by the last adoption, as last read, and the stamp of its file. */
+  private aside: { stamp: string | null; plan: SetAsidePlan | null } | null = null;
+  /** While following: the entries of the repository the plan was taken from, and when the repository was last looked at. */
+  private followed: ZoningEntry[] | null = null;
+  private repositoryLooked = 0;
 
   /** The file, which another CodeCivitas on the same home may write too (`home-file.ts`). */
   private readonly file: HomeFile;
+  /** Where the own plan an adoption sets aside is kept (`zoning-origin.ts`). */
+  readonly setAsidePath: string;
 
   private constructor(
     readonly path: string,
     readonly solution: string,
     private readonly seed: (() => ZoningEntry[] | null) | null,
+    private readonly repository: (() => ZoningEntry[] | null) | null,
   ) {
     this.file = new HomeFile(path);
+    this.setAsidePath = setAsidePathOf(path);
   }
 
   /**
@@ -284,7 +369,7 @@ export class ZoningStore {
    * the home, the zoning of `options.seed` (the repository's) is shown until the first change.
    */
   static open(home: string, solution: string, options: ZoningOpenOptions = {}): ZoningStore {
-    const store = new ZoningStore(zoningPathFor(home, solution), solution, options.seed ?? null);
+    const store = new ZoningStore(zoningPathFor(home, solution), solution, options.seed ?? null, options.repository ?? null);
     store.load();
     return store;
   }
@@ -300,7 +385,19 @@ export class ZoningStore {
    * yet (it reads once, when it begins).
    */
   private fresh(): void {
-    if (this.batching === 0 && !this.dirty && this.file.changed()) this.load();
+    if (this.batching === 0 && !this.dirty && (this.file.changed() || this.repositoryChanged())) this.load();
+  }
+
+  /**
+   * While the home follows the repository: its file changed since the plan was taken from it (a pull, another branch),
+   * looked at once in `REPOSITORY_LOOK_MS` at most. The plan follows it, as a clone opened anew would.
+   */
+  private repositoryChanged(): boolean {
+    if (!this.following || !this.repository) return false;
+    const now = Date.now();
+    if (now - this.repositoryLooked < REPOSITORY_LOOK_MS) return false;
+    this.repositoryLooked = now;
+    return this.repository() !== this.followed;
   }
 
   /** A change on the file as it is now, under its lock. */
@@ -315,10 +412,25 @@ export class ZoningStore {
     const text = this.file.read();
     // There but not readable now: what this process holds stays (`HomeFile.read`).
     if (text === undefined) return;
+    this.version++;
     this.items = [];
     this.seeded = false;
-    if (text === null) {
-      // No zoning in the home (and there never was one in this run): the repository's, if it brings one.
+    this.following = false;
+    let file: Partial<ZoningFile> | null = null;
+    if (text !== null) {
+      try {
+        file = JSON.parse(text) as Partial<ZoningFile>;
+      } catch {
+        // A broken file shows as no zoning; the next change writes a fresh one.
+        return;
+      }
+    }
+    if (file === null || file.from === FOLLOWS_REPOSITORY) {
+      // No zoning in the home (and there never was one in this run), or one that follows the repository since an
+      // adoption: the repository's, if it brings one.
+      this.following = true;
+      this.followed = this.repository?.() ?? null;
+      this.repositoryLooked = Date.now();
       const seed = this.seed?.() ?? null;
       if (seed && seed.length > 0) {
         this.items = seed.map(copy);
@@ -326,12 +438,134 @@ export class ZoningStore {
       }
       return;
     }
-    try {
-      const file = JSON.parse(text) as Partial<ZoningFile>;
-      this.items = zoningEntriesOf(file.entries).entries;
-    } catch {
-      // A broken file shows as no zoning; the next change writes a fresh one.
+    this.items = zoningEntriesOf(file.entries).entries;
+  }
+
+  /**
+   * Which plan the city follows, whether the repository brings another one, and the plan set aside; null when there is
+   * nothing to say (the user's own plan, none in the repository, nothing set aside). Compares again only after a
+   * change of either plan.
+   */
+  origin(): ZoningOrigin | null {
+    this.fresh();
+    const repository = this.repository?.() ?? null;
+    const out: ZoningOrigin = { plan: this.seeded ? "repository" : "own" };
+    if (this.seeded) out.repositoryEntries = this.items.length;
+    else if (repository && repository.length > 0) {
+      out.repositoryEntries = repository.length;
+      const known = this.compared;
+      const same = known && known.version === this.version && known.repository === repository ? known.same : samePlan(this.items, repository);
+      this.compared = { version: this.version, repository, same };
+      if (!same) out.differs = true;
     }
+    const aside = this.setAside();
+    if (aside) out.setAside = { at: aside.at, entries: aside.entries.length };
+    return out.plan === "own" && out.repositoryEntries === undefined && !out.setAside ? null : out;
+  }
+
+  /** The plan the last adoption set aside, read again only when its file changed. */
+  private setAside(): SetAsidePlan | null {
+    const stamp = fileStamp(this.setAsidePath);
+    if (!this.aside || this.aside.stamp !== stamp) this.aside = { stamp, plan: stamp === null ? null : readSetAside(this.setAsidePath) };
+    return this.aside.plan;
+  }
+
+  /**
+   * The city follows the plan the repository brings: the user's own plan is set aside beside the zoning file (replacing
+   * one set aside before, unless the own plan is empty or decides the city as the repository's does), and the zoning
+   * file says that the home follows the repository. The first change of the user or an agent makes the plan the user's
+   * own again. While the home has no plan of its own, nothing is set aside.
+   * Throws `ZoningError` (reason `zoning-no-repository-plan`) when the repository brings no plan to use or the city
+   * follows it already.
+   */
+  adoptRepository(now: Date = new Date()): ZoningSwitch {
+    return this.change(() => {
+      const none = (text: string) => withReason(new ZoningError(text), "zoning-no-repository-plan");
+      if (this.seeded) throw none("The city follows the zoning of the repository already.");
+      const repository = this.repository?.() ?? null;
+      if (!repository || repository.length === 0) throw none("The repository brings no zoning to adopt (.codecivitas/zoning.json beside the solution).");
+      if (!this.following) {
+        // The own plan goes aside first; only then does the zoning file say that the home follows the repository, so a
+        // failure in between leaves the own plan in both files. An own plan that is empty or the repository's says
+        // nothing the repository does not: the plan set aside before stays then.
+        const key = planKey(this.items);
+        if (key !== "" && key !== planKey(repository)) {
+          const staged = stageFile(this.setAsidePath, setAsideText(this.solution, this.items, now));
+          try {
+            staged.commit();
+          } catch (e) {
+            staged.drop();
+            throw e;
+          }
+        }
+        this.file.write(followsText(this.solution, repository));
+      }
+      this.version++;
+      this.dirty = false;
+      this.items = repository.map(copy);
+      this.seeded = true;
+      this.following = true;
+      this.followed = repository;
+      this.repositoryLooked = Date.now();
+      const aside = this.setAside();
+      return { entries: this.items.length, setAside: aside ? aside.entries.length : null };
+    });
+  }
+
+  /**
+   * The plan the last adoption set aside is the user's own again. An own plan made since is set aside in its place, so
+   * neither is lost; otherwise the set-aside file goes. Throws `ZoningError` (reason `zoning-nothing-set-aside`) when
+   * nothing is set aside.
+   */
+  bringBack(now: Date = new Date()): ZoningSwitch {
+    return this.change(() => {
+      const aside = readSetAside(this.setAsidePath);
+      if (!aside) throw withReason(new ZoningError("No zoning of yours is set aside."), "zoning-nothing-set-aside");
+      // An own plan made since the adoption goes aside in its place: written beside it first, renamed once the zoning
+      // file holds the plan that comes back.
+      const staged = this.following ? null : stageFile(this.setAsidePath, setAsideText(this.solution, this.items, now));
+      const before = { items: this.items, seeded: this.seeded, following: this.following };
+      const restore = () => {
+        this.items = before.items;
+        this.seeded = before.seeded;
+        this.following = before.following;
+      };
+      this.items = aside.entries.map(copy);
+      try {
+        this.write();
+      } catch (e) {
+        staged?.drop();
+        restore();
+        throw e;
+      }
+      if (staged) {
+        try {
+          staged.commit();
+        } catch (e) {
+          // The plan made since is in the temporary file only: the zoning file gets it back, and the plan that was to
+          // come back stays set aside. Should that fail too, the temporary file stays, so the plan is not lost.
+          const back = this.items;
+          restore();
+          try {
+            this.write();
+            staged.drop();
+          } catch {
+            this.items = back;
+            this.seeded = false;
+            this.following = false;
+          }
+          throw e;
+        }
+      } else {
+        try {
+          rmSync(this.setAsidePath, { force: true });
+        } catch {
+          // Still there: it offers to come back once more, which changes nothing.
+        }
+      }
+      const left = this.setAside();
+      return { entries: this.items.length, setAside: left ? left.entries.length : null };
+    });
   }
 
   get size(): number {
@@ -554,17 +788,26 @@ export class ZoningStore {
    * the zoning is the repository's, which stays in memory until the first change of the user or an agent.
    */
   private write(auto = false): void {
-    if (auto && this.seeded) return;
+    if (auto && this.following) return;
     if (this.batching > 0) {
       this.dirty = true;
       return;
     }
     this.dirty = false;
-    this.seeded = false;
     const file: ZoningFile = { schema: ZONING_SCHEMA, solution: this.solution, entries: this.items };
     // Written next to it, then renamed: a crash never leaves half a file.
     this.file.write(JSON.stringify(file, null, 2) + "\n");
+    // The plan is the user's own from now on, also when it came from the repository.
+    this.seeded = false;
+    this.following = false;
+    this.version++;
   }
+}
+
+/** The zoning file of a home that follows the repository: the mark and, for an older CodeCivitas, a copy. */
+function followsText(solution: string, entries: readonly ZoningEntry[]): string {
+  const file: ZoningFile = { schema: ZONING_SCHEMA, solution, from: FOLLOWS_REPOSITORY, entries: entries.map(copy) };
+  return `${JSON.stringify(file, null, 2)}\n`;
 }
 
 /** What the store of a model takes from the zoning: the input of the layout and the card per type. */

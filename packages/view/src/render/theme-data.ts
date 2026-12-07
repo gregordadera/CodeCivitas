@@ -6,6 +6,7 @@
 
 import { CUTAWAY_MARK_COLOR } from "./cutaway.js";
 import { DEEP_DUSK } from "./daylight.js";
+import { activeScenery, SCENERY_LOOKS, type ColorPair, type Scenery } from "./scenery.js";
 import { TOWN, TOWN_NIGHT } from "./town-colors.js";
 
 export const THEME = {
@@ -67,6 +68,15 @@ export const THEME_NIGHT: Partial<Record<ThemeColor, string>> = {
   labelSign: "#e3e9f0",
   labelSelected: "#ffa552",
 };
+
+/**
+ * A colour of the theme by day and at night in a scenery: the scenery's own for the open land, the water and the sky,
+ * else `THEME` and `THEME_NIGHT` (a colour without a night of its own is the same by day and at night).
+ */
+export function themePair(key: ThemeColor, scenery: Scenery = activeScenery()): ColorPair {
+  const scenic = (SCENERY_LOOKS[scenery].theme as Partial<Record<string, ColorPair>>)[key];
+  return scenic ?? { day: THEME[key], night: THEME_NIGHT[key] ?? THEME[key] };
+}
 
 /**
  * A colour of the dusk as the deep dusk of dark mode shows it: most of its hue gone (the blue hour of light mode

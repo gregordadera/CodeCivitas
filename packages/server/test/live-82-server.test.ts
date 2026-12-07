@@ -226,6 +226,19 @@ describe("the provider's runtime calls in the server", () => {
     await live(view, (l) => l.review?.outdated === true);
   });
 
+  it("starts the review when the agent asks for its tour before one ran, and does not ask again once it is there", async () => {
+    const { app, view, provider } = await setup();
+    const first = await app.tour({ do: "start", name: "builtin:changed-by-risk" });
+    expect(first.text).toBe("Asking the provider about the changed places now (it may take a while). look says when it is done; then start builtin:changed-by-risk again.");
+    // The review ends, however it ends; then the tour asks for nothing more.
+    await live(view, (l) => l.review !== undefined && l.review !== null && !l.running.some((r) => r.kind === "review"));
+    const asked = provider.asked.length;
+    const second = await app.tour({ do: "start", name: "builtin:changed-by-risk" });
+    expect(second.text).not.toContain("Asking the provider");
+    expect(second.text).not.toContain("The review of the changed places runs");
+    expect(provider.asked.length).toBe(asked);
+  });
+
   it("compiles a proposal and lays the new errors on the building", async () => {
     const { view, provider } = await setup();
     const created = (await view.request({ type: "proposal.create", requestId: "p", proposal: { title: "Remove Issue", steps: [{ op: "remove", target: ISSUE }] } })) as ServerMessage & { type: "proposals" };

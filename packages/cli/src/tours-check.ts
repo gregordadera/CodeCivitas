@@ -12,6 +12,10 @@
  * `--json` prints the same check as one object (`toursCheckJson`, stable field names, no null); `--github` prints the
  * lines and then GitHub Actions annotations (`::error file=…,line=…::…`, `toursCheckAnnotations`), on the line of the
  * station where it is known. The exit code is the same in every format.
+ *
+ * A model that carries no member data (an export without them, as the test model of the repository) cannot say
+ * whether a member a station names is still there. Such members are named as not checked, with the reason, never as
+ * outdated, and are no problem: the head line says the model has no member data, and the stations follow the tour.
  */
 
 import { TOUR_FILE_SUFFIX, TOURS_DIR, type TourFileCheck } from "@codecivitas/core";
@@ -27,7 +31,7 @@ export interface ToursCheckInput {
    * The model checked against: how it is named and when it was analysed; null: none, so only the format was checked
    * (`why` says why).
    */
-  model: { shown: string; analyzedAt?: string | undefined; types: number; file?: string | undefined } | null;
+  model: { shown: string; analyzedAt?: string | undefined; types: number; file?: string | undefined; members?: boolean | undefined } | null;
   /** Why no model was used: none found, or it could not be read. */
   noModel?: string | undefined;
 }
@@ -74,13 +78,15 @@ export function toursCheckText(input: ToursCheckInput): ToursCheckOutput {
   if (input.model) {
     // Local time, as `look` and the window name the time of an analysis.
     const when = input.model.analyzedAt && !Number.isNaN(Date.parse(input.model.analyzedAt)) ? ` of ${localTime(input.model.analyzedAt)}` : "";
-    lines.push(`Checking ${count(input.files.length, "tour")} in ${where} against the analysis${when} (${count(input.model.types, "type")}, ${input.model.shown}).`);
+    const noMembers = input.model.members === false ? " It has no member data, so members are not checked." : "";
+    lines.push(`Checking ${count(input.files.length, "tour")} in ${where} against the analysis${when} (${count(input.model.types, "type")}, ${input.model.shown}).${noMembers}`);
   } else {
     lines.push(`Checking ${count(input.files.length, "tour")} in ${where}: the format only. ${input.noModel ?? "No model of this solution was found."}`);
     lines.push("  Outdated stations need a model: analyse the solution once (codecivitas <solution>), or pass --model <file>.");
   }
   let problems = 0;
   let stale = 0;
+  let unchecked = 0;
   const width = Math.min(30, Math.max(8, ...input.files.map((f) => f.name.length)));
   for (const f of input.files) {
     const label = f.name.padEnd(width);
@@ -92,6 +98,14 @@ export function toursCheckText(input: ToursCheckInput): ToursCheckOutput {
       const list = s.slice(0, 6).map((t) => `station ${t.station} ${name(t.lang)}${t.level ? ` ${t.level}` : ""}`).join(", ");
       lines.push(`          ${"".padEnd(width)}  ${count(s.length, "translation")} to check (the station's text changed since): ${list}${s.length > 6 ? ` and ${s.length - 6} more` : ""}`);
     };
+    // Members the model cannot answer for: named, never a problem.
+    const uncheckedLine = () => {
+      const u = f.unchecked ?? [];
+      if (u.length === 0) return;
+      unchecked += u.length;
+      const list = u.slice(0, 6).map((x) => `station ${x.station}: ${x.members.slice(0, 3).map(name).join(", ")}${x.members.length > 3 ? ` and ${x.members.length - 3} more` : ""}`).join("; ");
+      lines.push(`          ${"".padEnd(width)}  ${count(u.length, "station")} not checked, the model has no member data: ${list}${u.length > 6 ? `; and ${u.length - 6} more` : ""}`);
+    };
     if (f.title === null) {
       problems++;
       // Why it cannot play first (the reader names it last), then what it corrected on the way.
@@ -102,6 +116,7 @@ export function toursCheckText(input: ToursCheckInput): ToursCheckOutput {
     const head = `${label}  "${name(f.title)}" (${count(f.stations, "station")})`;
     if (f.ok) {
       lines.push(`OK        ${head}`);
+      uncheckedLine();
       staleLine();
       continue;
     }
@@ -116,6 +131,7 @@ export function toursCheckText(input: ToursCheckInput): ToursCheckOutput {
       for (const p of f.problems.slice(0, 5)) lines.push(`          ${"".padEnd(width)}  ${p}`);
       if (f.problems.length > 5) lines.push(`          ${"".padEnd(width)}  and ${f.problems.length - 5} more`);
     }
+    uncheckedLine();
     staleLine();
   }
   for (const u of input.unlisted) {
@@ -123,7 +139,7 @@ export function toursCheckText(input: ToursCheckInput): ToursCheckOutput {
     lines.push(`IGNORED   ${name(u)}: ${IGNORED_WHY}`);
   }
   const total = input.files.length + input.unlisted.length;
-  const check = stale > 0 ? ` ${count(stale, "translation")} to check.` : "";
+  const check = `${unchecked > 0 ? ` ${count(unchecked, "station")} not checked (no member data).` : ""}${stale > 0 ? ` ${count(stale, "translation")} to check.` : ""}`;
   lines.push(`${summaryLine(problems, total)}${check}`);
   return { lines, failed: problems > 0 };
 }
@@ -151,8 +167,11 @@ export interface ToursCheckJson {
   link: boolean;
   /** What was checked: the symbols against a model, or the format only. */
   checked: "symbols" | "format";
-  /** The model checked against: the last analysis in the CodeCivitas home or the file named with --model. */
-  model?: { from: "home" | "file"; file?: string; analyzedAt?: string; types: number };
+  /**
+   * The model checked against: the last analysis in the CodeCivitas home or the file named with --model. `members`:
+   * whether it carries member data; without it members are not checked (`unchecked` of a tour).
+   */
+  model?: { from: "home" | "file"; file?: string; analyzedAt?: string; types: number; members: boolean };
   /** Why only the format was checked. */
   noModel?: string;
   tours: {
@@ -168,6 +187,8 @@ export interface ToursCheckJson {
     problems: string[];
     /** Stations (1-based) naming symbols the model lacks. */
     outdated: { station: number; missing: string[] }[];
+    /** Stations (1-based) naming members the model cannot answer for (it has no member data); no problem. */
+    unchecked: { station: number; members: string[] }[];
     /** Translations to check (the station's text changed since); no problem. */
     staleTexts: { station: number; lang: string; level?: string }[];
     /**
@@ -181,7 +202,7 @@ export interface ToursCheckJson {
   }[];
   /** Files ending in `.tour.json` the window does not list. */
   ignored: { file: string; reason: string }[];
-  summary: { tours: number; problems: number; staleTexts: number };
+  summary: { tours: number; problems: number; staleTexts: number; unchecked: number };
 }
 
 const statusOf = (f: TourFileCheck): TourCheckStatus => (f.title === null ? "broken" : f.outdated.length > 0 ? "outdated" : f.problems.length > 0 ? "format" : "ok");
@@ -195,7 +216,7 @@ export function toursFolderShown(shown: string): string {
 export function toursCheckJson(input: ToursCheckInput): ToursCheckJson {
   const folder = toursFolderShown(input.shown);
   const tours = input.files.map((f) => {
-    const t: ToursCheckJson["tours"][number] = { name: f.name, file: `${folder}/${f.name}${TOUR_FILE_SUFFIX}`, status: statusOf(f), stations: f.stations, problems: [...f.problems], outdated: f.outdated.map((o) => ({ station: o.station, missing: [...o.missing] })), staleTexts: (f.staleTexts ?? []).map((s) => ({ ...s })) };
+    const t: ToursCheckJson["tours"][number] = { name: f.name, file: `${folder}/${f.name}${TOUR_FILE_SUFFIX}`, status: statusOf(f), stations: f.stations, problems: [...f.problems], outdated: f.outdated.map((o) => ({ station: o.station, missing: [...o.missing] })), unchecked: (f.unchecked ?? []).map((u) => ({ station: u.station, members: [...u.members] })), staleTexts: (f.staleTexts ?? []).map((s) => ({ ...s })) };
     if (f.title !== null) t.title = f.title;
     if (f.origin) t.origin = f.origin;
     if (f.author) t.author = f.author;
@@ -212,10 +233,10 @@ export function toursCheckJson(input: ToursCheckInput): ToursCheckJson {
     checked: input.model ? "symbols" : "format",
     tours,
     ignored,
-    summary: { tours: tours.length + ignored.length, problems, staleTexts: tours.reduce((n, t) => n + t.staleTexts.length, 0) },
+    summary: { tours: tours.length + ignored.length, problems, staleTexts: tours.reduce((n, t) => n + t.staleTexts.length, 0), unchecked: tours.reduce((n, t) => n + t.unchecked.length, 0) },
   };
   if (input.model) {
-    out.model = { from: input.model.file !== undefined ? "file" : "home", types: input.model.types };
+    out.model = { from: input.model.file !== undefined ? "file" : "home", types: input.model.types, members: input.model.members !== false };
     if (input.model.file !== undefined) out.model.file = input.model.file;
     if (input.model.analyzedAt) out.model.analyzedAt = input.model.analyzedAt;
   } else out.noModel = input.noModel ?? "No model of this solution was found.";
@@ -350,6 +371,9 @@ export function toursCheckAnnotations(input: ToursCheckInput, folder: string, li
       out.push(annotation("error", `Station ${o.station} names symbols the model lacks: ${o.missing.slice(0, 10).map(name).join(", ")}${o.missing.length > 10 ? ` and ${o.missing.length - 10} more` : ""}.`, { ...where(o.station), title: "Outdated tour station" }));
     }
     for (const p of f.problems) out.push(annotation("error", `Reading the tour changed it: ${p}`, { ...where(problemStation(p)), title: "Tour format" }));
+    for (const u of f.unchecked ?? []) {
+      out.push(annotation("warning", `Station ${u.station}: the model has no member data, so ${u.members.slice(0, 10).map(name).join(", ")}${u.members.length > 10 ? ` and ${u.members.length - 10} more` : ""} ${u.members.length === 1 ? "is" : "are"} not checked.`, { ...where(u.station), title: "Members not checked" }));
+    }
     for (const s of f.staleTexts ?? []) {
       out.push(annotation("warning", `Station ${s.station}: the ${s.lang}${s.level ? ` ${s.level}` : ""} translation was written before the station's text changed; check it.`, { ...where(s.station), title: "Translation to check" }));
     }

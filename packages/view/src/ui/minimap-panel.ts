@@ -35,6 +35,7 @@ import {
   type MinimapPrint,
   type MinimapSite,
 } from "./minimap.js";
+import { activeScenery } from "../render/scenery.js";
 
 export interface MinimapHost {
   /** The city to show; null or building land shows nothing. */
@@ -119,7 +120,7 @@ export class MinimapPanel {
     const frame = (this.frame = minimapFrame(landBounds(city), size.width, size.height));
     const ratio = Math.min(MAX_PIXEL_RATIO, this.doc.defaultView?.devicePixelRatio || 1);
     const paint = this.host.paint();
-    const key = [city, paint.version, paint.dusk, paint.night === true, frame.width, frame.height, ratio];
+    const key = [city, paint.version, paint.dusk, paint.night === true, paint.scenery ?? activeScenery(), frame.width, frame.height, ratio];
     if (key.some((v, i) => v !== this.landKey[i])) {
       this.landKey = key;
       this.paintLand(city, paint, frame, ratio);
@@ -147,7 +148,7 @@ export class MinimapPanel {
     const ctx = land.getContext("2d");
     if (!ctx) return;
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
-    ctx.fillStyle = minimapBackground(paint.dusk, paint.night);
+    ctx.fillStyle = minimapBackground(paint.dusk, paint.night, paint.scenery ?? activeScenery());
     ctx.fillRect(0, 0, frame.width, frame.height);
     const fill = (x: number, y: number, w: number, h: number, color: string) => {
       ctx.fillStyle = color;

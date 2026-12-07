@@ -1,6 +1,7 @@
 /**
  * The example solution in `examples/ColorMixer.SelectionLab`: what a clone of the repository opens. Its plan (layer
- * rules and domain map in `ColorMixer.SelectionLab.aicb.json`) and its zoning (`.codecivitas/zoning.json`) must read
+ * rules and domain map in `ColorMixer.SelectionLab.aicb.json`), its zoning (`.codecivitas/zoning.json`) and the
+ * bookmarks it shares (`.codecivitas/bookmarks.json`) must read
  * as the real readers read them, its tour must be one the server takes, and nothing in it may name a machine: no
  * absolute paths, user folders or e-mail addresses.
  */
@@ -10,26 +11,33 @@ import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { matchDomainRule, matchLayerRule, readLayerRules, type DomainRule, type Model } from "@codecivitas/core";
+import { matchDomainRule, matchLayerRule, modelRefExists, readLayerRules, type DomainRule, type Model } from "@codecivitas/core";
 import { readLayerRulesFile, sidecarPathOf } from "@codecivitas/provider-aicb";
 import { CityPlanning } from "../src/planning.js";
 import { ModelStore } from "../src/store.js";
 import { candidatesOf } from "../src/survey.js";
-import { readTourFile } from "../src/tour-files.js";
+import { checkTourFolder, readTourFile } from "../src/tour-files.js";
 import { readZoningFile, repositoryZoningSeed, zoningFileText } from "../src/zoning-file.js";
+import { bookmarkFileText, readBookmarkFile, repositoryBookmarks } from "../src/bookmark-file.js";
+import { BookmarkStore } from "../src/bookmarks.js";
 import { zoningSnapshot, ZoningStore } from "../src/zoning.js";
 import { validators } from "../../core/test/helpers.js";
 
 const folder = fileURLToPath(new URL("../../../examples/ColorMixer.SelectionLab/", import.meta.url));
 const solution = join(folder, "ColorMixer.SelectionLab.sln");
 const P = "ColorMixer.SelectionLab";
+const fixtureModel = fileURLToPath(new URL("./fixtures/colormixer/ColorMixer.SelectionLab.model.json", import.meta.url));
 
-/** Every file of the example as a clone holds it: build output and IDE folders left out. */
+/**
+ * Every file of the example as a clone holds it: build output, IDE folders and the agent's own worktrees
+ * (`.claude/worktrees`, ignored by Git) left out.
+ */
 function filesOf(dir: string): string[] {
   const out: string[] = [];
   for (const name of readdirSync(dir)) {
     if (name === "bin" || name === "obj" || name === ".vs") continue;
     const full = join(dir, name);
+    if (relative(folder, full).replace(/\\/g, "/") === ".claude/worktrees") continue;
     if (statSync(full).isDirectory()) out.push(...filesOf(full));
     else out.push(full);
   }
@@ -47,6 +55,7 @@ describe("example ColorMixer.SelectionLab", () => {
       "ColorMixer.SelectionLab.aicb.json",
       ".codecivitas/tours/how-a-color-is-mixed.tour.json",
       ".codecivitas/zoning.json",
+      ".codecivitas/bookmarks.json",
       ".mcp.json",
       ".codex/config.toml",
       "opencode.json",
@@ -148,6 +157,20 @@ describe("example ColorMixer.SelectionLab", () => {
   });
 
   /**
+   * The fixture model carries no members: `tours check` against it names the member stations as not checked, never as
+   * outdated (the methods are still in the code, e.g. ColorBlendCalculator.Blend).
+   */
+  it("passes the tour check against the fixture model, which has no member data", () => {
+    const model = JSON.parse(readFileSync(fixtureModel, "utf8")) as Model;
+    const check = checkTourFolder(folder, modelRefExists(model));
+    expect(check.files).toHaveLength(1);
+    const tour = check.files[0]!;
+    expect(tour).toMatchObject({ name: "how-a-color-is-mixed", ok: true, outdated: [] });
+    expect(tour.unchecked!.map((u) => u.station)).toEqual([2, 3, 4, 5, 6, 7]);
+    expect(tour.unchecked!.find((u) => u.station === 6)!.members).toContain("ColorBlendCalculator.Blend");
+  });
+
+  /**
    * The zoning: what the start check would otherwise offer to plan. `fixtures/colormixer` holds the example's model as
    * AICB 0.5.600.1 exported it (members, analyses and the absolute solution path left out), so the candidates of the
    * planning come from the real reader.
@@ -177,5 +200,25 @@ describe("example ColorMixer.SelectionLab", () => {
     const snapshot = zoningSnapshot(zoning, model.types.map((t) => ({ id: t.id, name: t.name, qualifiedName: t.qualifiedName, kind: t.kind })))!;
     expect(snapshot.layout.types.get(`t:${P}.Application|${P}.Application.UseCases.MixColorUseCase`)).toMatchObject({ place: "square" });
     expect(snapshot.layout.districts.get(`~n:p:${P}.Core|${P}.Core.Models`)).toBe("core");
+  });
+
+  /** The bookmarks it shares: what a clone lists beside its own, as the server's reader reads them. */
+  it("shares two bookmarks: the server's reader takes them, they name types of the model, and the store lists them", () => {
+    const read = readBookmarkFile(folder, P);
+    expect(read.problem).toBeUndefined();
+    expect(read.skipped).toBe(0);
+    const bookmarks = read.bookmarks!;
+    expect(bookmarks.map((b) => [b.name, b.lens])).toEqual([
+      ["Layers of the solution", "layers"],
+      ["Mixing a color: the use case and its neighbours", "relations"],
+    ]);
+    // It is what the export writes, byte for byte: no path, no time, fields in their order.
+    expect(readFileSync(join(folder, ".codecivitas/bookmarks.json"), "utf8")).toBe(bookmarkFileText([], bookmarks, P).text);
+    const model = JSON.parse(readFileSync(fixtureModel, "utf8")) as Model;
+    const ids = new Set(model.types.map((t) => t.id));
+    expect(bookmarks.flatMap((b) => [...b.select, ...b.frame]).filter((id) => !ids.has(id))).toEqual([]);
+    const store = BookmarkStore.open(mkdtempSync(join(tmpdir(), "codecivitas-example-")), solution, { shared: repositoryBookmarks(solution) });
+    expect(store.list().map((b) => b.fromRepository)).toEqual([true, true]);
+    expect(store.own()).toEqual([]);
   });
 });

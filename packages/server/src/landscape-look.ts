@@ -10,11 +10,16 @@
 import {
   cityCrossings,
   Crossing,
-  CROSSING_TEXT,
   CrossingFlag,
+  crossingText,
+  DEFAULT_SCENERY,
   hasLandscape,
+  Landscape,
+  landscapeText,
+  SCENERY_TEXT,
   summarizeLandscape,
   type CityPackage,
+  type Scenery,
 } from "@codecivitas/core";
 
 /** At most this many names per list. */
@@ -29,22 +34,29 @@ const more = (total: number) => (total > LISTED ? ` and ${number(total - LISTED)
  *   Landscape: forest around 22 cities, water around 16 folders, mountains on three sides, coast in the south.
  *   Crossings: 8 roads, 191 bridges, 3 ferries, 3 footbridges (InternalsVisibleTo); 3 against the flow: A → B, …
  *   No bridge, so independent of each other: Billing – Media, Orders – Search (2 pairs of neighbours); Legacy has no bridge to any neighbour.
+ *
+ * `scenery` is the landscape the user chose for the solution: the borders are then named as the window shows them
+ * ("pine forest around 22 cities"), and the first line says which landscape it is and that it means the same as any.
+ * The default scenery reads as it always did.
  */
-export function landscapeLook(city: CityPackage | null): string[] {
+export function landscapeLook(city: CityPackage | null, scenery: Scenery = DEFAULT_SCENERY): string[] {
   if (!hasLandscape(city)) return [];
+  const land = landscapeText(scenery);
+  const ways = crossingText(scenery);
   const label = (i: number) => city.strings[city.labelRef[i]!] ?? String(i);
   const s = summarizeLandscape(city);
   const borders: string[] = [];
-  if (s.forests > 0) borders.push(`forest around ${count(s.forests, "city", "cities")}`);
-  if (s.waters > 0) borders.push(`water around ${count(s.waters, "folder")}`);
-  if (s.mountains) borders.push("mountains on three sides");
-  if (s.coast) borders.push(`coast in the ${s.coast}`);
-  const out = [`Landscape: ${borders.length > 0 ? borders.join(", ") : "none"}.`];
+  if (s.forests > 0) borders.push(`${land[Landscape.Forest].word} around ${count(s.forests, "city", "cities")}`);
+  if (s.waters > 0) borders.push(`${land[Landscape.Water].word} around ${count(s.waters, "folder")}`);
+  if (s.mountains) borders.push(`${land[Landscape.Mountains].word} on three sides`);
+  if (s.coast) borders.push(`${land[Landscape.Coast].word} in the ${s.coast}`);
+  const head = scenery === DEFAULT_SCENERY ? "Landscape" : `Landscape "${SCENERY_TEXT[scenery].name}" (the user's choice; the borders mean the same in every landscape)`;
+  const out = [`${head}: ${borders.length > 0 ? borders.join(", ") : "none"}.`];
   if (!city.crossings) return out;
 
   const kinds: string[] = [];
   const kind = (n: number, k: Crossing, note = "") => {
-    if (n > 0) kinds.push(`${number(n)} ${n === 1 ? CROSSING_TEXT[k].word : CROSSING_TEXT[k].many}${note}`);
+    if (n > 0) kinds.push(`${number(n)} ${n === 1 ? ways[k].word : ways[k].many}${note}`);
   };
   kind(s.roads, Crossing.Road);
   kind(s.bridges, Crossing.Bridge);

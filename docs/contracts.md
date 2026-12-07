@@ -341,7 +341,11 @@ createdAt, updatedAt, stations) so diffs in pull requests stay quiet. `codecivit
 [--model <file>]` reads every tour in `.codecivitas/tours` with the server's reader and prints one line per tour: OK,
 OUTDATED (station and missing symbols), FORMAT (read corrections), BROKEN; IGNORED for files the window does not list;
 a linked tours folder is BROKEN. Exit 1 on any problem, exit 2 when the command cannot run. Without a model (none in
-the home and no `--model`) it checks the format only and says so.
+the home and no `--model`) it checks the format only and says so. A model without member data (`members` absent, or
+empty while the model has types and `source.parts` does not name `members`) cannot say whether a member is still
+there: a member of a type the model has is then named "not checked", never outdated, and is no problem; the head line
+says the model has no member data. The window plays such a station without those members and does not count it
+outdated either.
 
 **New tour from the window.** `TourEdit` gains `{ op: "new", title, scene, text, stationTitle?,
 level?, lang? }` (`TOUR_EDIT_OPS` gains `"new"`; additive). A person starts a tour in the window: one station from the
@@ -397,10 +401,12 @@ list numbers by place.
 - On saving, project IDs (`p:…`) become project names, like type IDs become qualified names, only where the name
   resolves back to the same project. Namespace and member IDs stay.
 - `codecivitas tours check --json` prints one object, `schema: "codecivitas.tours-check/0.1"`, with `ok`, `folder`,
-  `link`, `checked` (`symbols`|`format`), `model` (`from` `home`|`file`, `file`, `analyzedAt`, `types`) or `noModel`,
-  `tours[]` (`name`, `file`, `status` `ok`|`outdated`|`format`|`broken`, `title`, `stations`, `problems[]`,
-  `outdated[]` of `{ station, missing[] }`, `staleTexts[]` of `{ station, lang, level? }`), `ignored[]` of `{ file,
-  reason }` and `summary` (`tours`, `problems`, `staleTexts`); field names are stable and only grow, no field is null.
+  `link`, `checked` (`symbols`|`format`), `model` (`from` `home`|`file`, `file`, `analyzedAt`, `types`, `members`:
+  whether it carries member data) or `noModel`, `tours[]` (`name`, `file`, `status` `ok`|`outdated`|`format`|`broken`,
+  `title`, `stations`, `problems[]`, `outdated[]` of `{ station, missing[] }`, `unchecked[]` of `{ station, members[] }`
+  (members a model without member data cannot check; no problem), `staleTexts[]` of `{ station, lang, level? }`),
+  `ignored[]` of `{ file, reason }` and `summary` (`tours`, `problems`, `staleTexts`, `unchecked`); field names are
+  stable and only grow, no field is null. `--github` adds a `::warning` per station with members not checked.
   `--github` prints the lines, then GitHub Actions workflow commands (`::error` per problem, `::warning` per
   translation to check, `file` relative to the working folder, `line` where the station starts when known; values
   escaped). The exit code is the same in every format (0 OK, 1 a problem, 2 cannot run). `tours` is a command word: a
@@ -984,6 +990,20 @@ known. Present only on way 2 and only when shared; read anew on every start of t
 and when AICB works alone. The window keeps it only with `shared === true` and a `pid` only as a positive whole number,
 and shows it as one quiet line in the details of the analysis (popup of the data state, panel Settings) and in the data
 state's tooltip. Additive.
+
+**A tour as Markdown, additive.** `tourMarkdown(tour, options)` (core, pure) writes a tour as a CommonMark/GitHub
+document: title, who wrote it (`origin`, `author`, `draftedBy`), the stations with text (`code`, `**emphasis**`,
+paragraphs), the view in words and the symbols. `tourSymbolLookup(model)` resolves each symbol as the window does
+(types, namespaces, projects, simple names, members by ID or `Type.Member`) and gives its kind, namespace, project and
+file and line; a file is named only relative to the solution folder (`relativeSourcePath`: no absolute path, drive,
+`..` or control character). Everything from the tour or the model is escaped: names and paths are code spans with a
+fence longer than any backtick run inside, plain text gets backslashes before every character that could start markup,
+web and mail addresses become code spans, emphasis is written only where it opens and closes. No HTML is ever produced;
+links are made only to source files, relative, when asked (`linkBase`). The same tour gives the same bytes.
+`codecivitas tours markdown [solution|folder|file.tour.json] [--tour <name>] [--model <file>] [--lang <tag>]
+[--output <file>]` reads the tours with the server's reader and writes the document to stdout (notes on stderr) or into
+a file (then with links from its folder). Exit 1 when a tour cannot be read (the others are written), there is none, or
+the file cannot be written; 2 when the command cannot run.
 
 ## Proposal
 
@@ -1610,6 +1630,10 @@ for them at most 5 s, else the main thread computes them.
 ### Lens Path and city gates (on demand)
 
 Computed on demand in core from the package columns and the type relations of `cityGraph`; nothing new in the package.
+The lens lives in `core/src/lens-path.ts`, which gives every name; its parts are `lens-path-types.ts`, `-graph.ts`,
+`-search.ts`, `-ways.ts`, `-from-gates.ts`, `-onward.ts` and `-text.ts`. `core/test/lens-path-fingerprint.test.ts` pins
+the answers byte for byte; a change on purpose rewrites `fixtures/lens-path-fingerprint.json` with
+`CODECIVITAS_FINGERPRINT=write`.
 
 `gatesOf(city)` (`core/src/lens-gates.ts`) gives, per city, the starts with kind and source. Kinds `entry`, `request`,
 `message`, `background`, `page`, `framework` are gates; `publicApi`, `declared` and `generated` are other roots (they
@@ -1649,6 +1673,23 @@ from `pathTour`: tour ids from 1,000,000,000, no `scene.ack` for its stations, c
 agent action pauses it, a tour of the server replaces it. Bookmarks carry `path`. Renderer additions:
 `RenderArc.pattern: "dotted"` (dispatch), `ArcLabel.at` (a sign on the ground), `setLabelKeepOut` (parts of the window
 over the city where no label goes); a label that would reach over the edge of the view is left out.
+
+### Copy as diagram (core and view)
+
+`core/src/mermaid.ts` (additive, no DOM) turns a part of the city into a Mermaid `flowchart LR`:
+`neighbourhoodDiagram(city, select, {kinds, maxNodes})` (the selected types, districts or cities with their direct
+neighbours, both directions; relations between two neighbours are left out; an empty selection or the land gives
+`projectsDiagram`), `wayDiagram(city, way)` (a way of the lens Path; arrows follow the way, `dispatch` from an
+interface or base type to its implementation) and `mermaidFlowchart(diagram)`. All read the relations through
+`cityGraph`; without them the builders return null. Arrows point from the dependant to its dependency, dotted when
+every relation behind them is uncertain, labelled with the kinds. Boxes (`subgraph`) by project and namespace; a box
+holding only one other box becomes one. IDs `n_<name>`: ASCII, unique, never a keyword, the same for the same input.
+Labels are quoted; the characters `" # & < > | [ ] { } ( ) : ;` and the backtick are written as Mermaid entity codes.
+`MERMAID_LIMITS`: 40 nodes (the strongest types stay themselves, the rest is drawn together by namespace, then
+project, and only then left out as "… n more types"; a long way keeps its ends around "… n more stations") and 100
+arrows (the weakest go, counted in a comment). The window copies the result in a Markdown block fenced as `mermaid`:
+*Copy as diagram* on the card and in the search (Ctrl+K); under the lens Path the way in front. The note comes after
+`navigator.clipboard.writeText` is fulfilled; a refusal says that it could not copy. Nothing goes to the server.
 
 ### Git trust
 
@@ -1884,6 +1925,9 @@ model → normalizeModel → deriveModel → layoutCity → { city, plan }      
 ```
 
 All of it lives in `core` (`normalize.ts`, `derive.ts`, `arcs.ts`, `layout/`), without DOM or Node APIs.
+The layout (`layout/layout.ts` and its parts `layout/layout-*.ts`) is pinned byte for byte by
+`core/test/layout-fingerprint.test.ts`; a deliberate change of the layout rewrites its hashes
+(`CODECIVITAS_FINGERPRINT=write`).
 
 In the server, `ModelStore` builds its symbol index (`index`) and its lookups of the model on first use and shares them
 with the stores laid out again from it (`relaid`); the server builds the index a second after a new analysis. The
@@ -2090,6 +2134,7 @@ View → server:
 | `startCheck.later`, `startCheck.ask` | The start check: close the prompt for this start, or ask the agent for the model or the city plan. |
 | `resurvey`, `resurveyUndo` | Lays the city out anew, or puts the plan before back (`resurveyed`). |
 | `layerStyle` | Sets the layer direction of the solution (answered with `model.status`). |
+| `scenery` | Sets the landscape of the solution (answered with `model.status`). |
 | `codeFacts.request` | Asks for the data of the lenses Domain, Security and Health (`codeFacts`). |
 | `domainRules.preview`, `domainRules.write` | Shows or writes the domain map from the user's picks (`domainRules`). |
 | `layerRules.preview`, `layerRules.write` | Shows or writes the layer rules from the user's picks (`layerRules`). |
@@ -2362,6 +2407,7 @@ View → server:
   is the selection, or the district or city in the middle of the view when nothing is selected. At most 200 per
   solution, names up to 80 characters. The LLM reads the names in `look` and shows one with
   `codecivitas_show { bookmark }`; other fields of that call apply on top, symbols that are gone are left out.
+  A repository may share bookmarks in `.codecivitas/bookmarks.json` (see "Bookmarks from the repository").
 - `ViewState.mapView` (optional, `true` only): the view shows the map from above instead of the city in
   perspective. It is a state of the view, not part of the scene, so it travels with `state`. `look` then adds a line
   ("View: map from above (2D, north up) …"). A scene with a `camera` from the LLM or a tour leads the view back
@@ -2496,6 +2542,12 @@ Additions for the relations lens (all optional, older views and servers keep wor
 - `setArcs(arcs, labels)` replaces all arcs. An arc is a pair of node indices plus the aggregated relation; colour,
   width and opacity follow from kind, count and distance unless the lens overrides them. `labels` puts a text at
   a node, used for the focus, for related buildings and for collapsed ends.
+- `setScenery?(scenery)` (optional): which landscape the land between the cities is drawn as. It changes colours and
+  the shape of the trees of the belts, nothing a lens means and nothing inside a city; the dusk of a lens is the same
+  in every scenery. It holds across `load` and may be called before it; a renderer without it draws the default. The
+  3D renderer builds its scene again from the same package, the 2D map repaints; the camera stays. Palettes live in
+  `view/src/render/scenery.ts` (`SCENERY_LOOKS`); a new scenery is an entry there, its names in core `scenery.ts` and
+  in `view/src/i18n/core/landscape.ts`, and `view/test/scenery.test.ts` checks its colours against the limits.
 
 The townscape (building forms, windows, doors, parks, people, cars, signs) needs nothing from a lens: the
 renderer draws it from the package alone. `setStates`, `setColors` and `setDaylight` reach all of it, so what a lens
@@ -2742,6 +2794,23 @@ Impact names them in its direct stage (`ImpactResult.ownNested`). `TourInfo.agen
   layers. With `classic`, Infrastructure → Application/Domain is against the layers. Presentation above Application
   above Domain holds in all three, and so do the rules for tests, project references and same-layer names. `look`
   names the direction in one sentence.
+- **Landscape (`scenery`).** `type Scenery = "woodland" | "winter" | "south"`; `woodland` is the default and the
+  landscape of everything stored before there was a choice. A scenery is a picture of the same land: the layout
+  does not know it, and the city package and the city plan carry nothing about it. The view sends
+  `{ type: "scenery", requestId?, scenery }`. The server keeps the choice per solution in the home directory
+  (`settings/<name>-<hash>.json`, field `scenery`: absent or unknown means none chosen) and answers with a
+  `model.status` carrying `scenery`; no `city` message follows, because nothing was planned. Errors: `invalid` for an
+  unknown value, `no-model` without a model, `failed` when the setting cannot be written. `ModelStatus.scenery` is
+  absent while nobody chose one for the solution (the view shows the default and may offer the choice) and is sent in
+  every state of the status, so a window never shows another landscape first. An older server does not answer the
+  message; the view says so after 10 s and stops offering the choice. Both additions are optional; the protocol stays
+  `codecivitas.ws/0.1`. The static demo keeps the choice in the cookie `codecivitas_scenery`.
+- core: `SCENERIES`, `Scenery`, `DEFAULT_SCENERY`, `isScenery`, `sceneryOf`, `SCENERY_TEXT`, `landscapeText(scenery)`
+  and `crossingText(scenery)` (the words of the four borders and of the ways in a scenery; for the default the
+  objects `LANDSCAPE_TEXT` and `CROSSING_TEXT` themselves). The meaning of a border is the same sentence in every
+  scenery; only its name differs.
+- `look` names the landscape when it is not the default: `Landscape "Winter" (the user's choice; the borders mean
+  the same in every landscape): pine forest around 3 cities, …`. With the default the line is unchanged.
 - core: `architectureOf(city, graph?, options: LayerStyle | { layerStyle? } = "auto")`, `architectureInput(city,
   style = "auto")` (the input carries `layerStyle` only when it is not `auto`), `architectureKnown(city, style)`;
   `rememberArchitecture` keeps a result per `result.layerStyle`. `LAYER_STYLES`, `isLayerStyle`, `styleBreach`. An
@@ -2855,7 +2924,7 @@ once its port is bound and never hands off; a window start hands off to it. A re
 - Files: `<home>/plans/<name>-<hash>.before-resurvey.plan.json` (the plan before, copied byte for byte) and
   `.before-resurvey.json` (schema `codecivitas.resurvey/0.1`, SHA-256 of the plan made, the `ResurveyInfo`); written in
   two steps (`.pending`) and put in place only when the city is shown and something moved.
-- Small renames (`core/src/compare.ts`, `smallRename`): a type with 1–2 members whose signatures are the same and
+- Small renames (`core/src/compare-matcher.ts`, `smallRename`): a type with 1–2 members whose signatures are the same and
   unique on both sides is paired when its relations are the same or its file was renamed with it (and a signature has
   parameters); `high` only with both, the same namespace and project. A comparison of one kind only says "1 type
   changed." (`countedChanges`).
@@ -3044,13 +3113,13 @@ it does not know the reason or a value it needs; `code` keeps its meaning, so a 
 before, and a server may leave them out. Reasons are stable: a reason keeps its sentence and its values, a new sentence
 gets a new reason.
 
-- Values by reason: `bookmark-invalid` nameMax, symbolsMax; `bookmark-limit`, `note-reason-long`, `note-limit`,
-  `todo-full` max; `todo-unknown` id; `tour-name-taken` name; `tour-no-station` station (from 1), total; `tour-unknown`
+- Values by reason: `bookmark-invalid` nameMax, symbolsMax; `bookmark-shared` name; `bookmark-limit`,
+  `note-reason-long`, `note-limit`, `todo-full` max; `todo-unknown` id; `tour-name-taken` name; `tour-no-station` station (from 1), total; `tour-unknown`
   name, and saved (the saved tours, as a list) when there are any; `tour-disk-changed`, `tour-disk-removed` file.
 - Reasons without values: `bookmark-no-solution`, `note-no-target`, `note-no-spelling`, `note-reason-empty`,
   `note-no-solution`, `todo-not-type`, `todo-no-model`, `todo-no-solution`, `tour-not-running`,
   `tour-question-empty`, `tour-edit-none`, `tour-save-none`, `tour-save-no-folder`, `tour-list-no-folder`,
-  `tour-name-empty`, `tour-no-file`, `tour-no-stations`.
+  `tour-name-empty`, `tour-no-file`, `tour-no-stations`, `zoning-no-repository-plan`, `zoning-nothing-set-aside`.
 - The view's texts live in `view/src/ui/server-error-text.ts` (en, de). Refusals without a reason so far: the checks of
   a tour edit in `core/src/tour-edit.ts`, proposals and zoning, `understood-refused`, `coverage-refused`, a setting that
   cannot be saved.
@@ -3139,6 +3208,25 @@ renderer that does not know it narrows the arc.
   `n = FNV-1a32(typeId) % chunks`; `members.json`; `graph.json` (model without members, member edges and warnings);
   `code-facts.json`; `tour.json` `{ tour, labels }`.
 
+## City exported as one page
+
+Additive, no protocol change.
+- `codecivitas city export` writes `packages/view/dist/city/city.html` (built by `vite.city.config.ts`, shipped as
+  `dist/city.html` in the package) with the city in `<script type="application/gzip" id="codecivitas-city"
+  data-encoding="base64">`: gzip of the JSON `CityFile` (`view/src/bridge/city-file.ts`, format 1): `{ format,
+  version, serverVersion, exportedAt, solution, example, messages, facts, files, model, details, tours }`. `model`
+  has its members, no warnings, `source.solution` = the file name. `tours[]` are `{ name, tour, labels }` with refs as
+  IDs. Written and read by the same version; no public interface.
+- One file: the module script, the worker of the lens Architecture (`?worker&inline`) and the license texts inline;
+  CSP `default-src 'none'`, scripts by hash, `worker-src blob: data:`, `connect-src 'none'`; the inline script must
+  leave the HTML tokenizer outside its double escaped state (`endsInScriptData`), else the build fails.
+- `CityBridge extends DemoBridge`: `source.request` gets `error` `no-source` with the page's sentence; `limits.note`
+  speaks of "this page". `DemoSession.curated?` counts the tours of `data/curated-tours.json` (`NamedDemoTour[]`);
+  `tour.control start` takes any listed name. `demoTour(model, facts, { example?, code?, solution? })`,
+  `demoGraph(model, solution?)`.
+- The model is read without comments (`withoutComments`: `summary`, `aiTags`, `notes[].text`, `attributes[].args`)
+  before the server builds anything of it.
+
 ## Selection in look, coverage across checkouts, titles of built-in tours
 
 Additive.
@@ -3209,10 +3297,83 @@ Additive; no change to `codecivitas.ws/0.1`, core types or `CityRenderer`.
   planning). It is held in memory; following renamed types writes nothing. The first change of the user or an agent
   writes the whole zoning, with that change, into the home; from then on the home is read, also when the file changes.
   An empty zoning in the home also wins.
+  Adopting the repository's zoning later and going back: see "Origin of the zoning". While the home follows the
+  repository, a change of the file is followed.
 - Server: `ZoningStore.open(home, solution, { seed? })`, `ZoningStore.fromRepository`; `zoning-file.ts`:
   `readZoningFile(dir, solutionName?)`, `readZoningText`, `zoningFileText(entries, solutionName)`,
   `writeZoningFile`, `repositoryZoningSeed(solutionKey, log?)`, `zoningFolderOf`, `zoningSolutionName`,
   `namesAbsolutePath`, `ZONING_FILE`, `ZONING_FILE_BYTES`; `zoning.ts`: `zoningEntriesOf(raw, strict?)`.
+
+## Origin of the zoning
+
+Additive: `ModelStatus.zoningOrigin?: ZoningOrigin`, the view message `zoning.origin` with its answer
+`zoning.switched`, and the error reasons `zoning-no-repository-plan` and `zoning-nothing-set-aside` (code `bad-zoning`,
+no values). The protocol stays `codecivitas.ws/0.1`.
+
+- **Status.** `zoningOrigin` is set with `ready` while a solution is open and there is something to say:
+  `{ plan: "repository" | "own", repositoryEntries?, differs?: true, setAside?: { at, entries }, switchedAt? }`. `plan`
+  is "repository" while the home has no zoning of its own and the repository's is shown. `differs` (own only) means the
+  repository's decides the city otherwise: per target, kind plus form, place, ring and keep of both layers; reasons,
+  times, names, agent names and `lost` entries do not count. `switchedAt` is the last switch by a window of this
+  server; views drop their undo steps when it changes.
+- **Adopt** (`{ type: "zoning.origin", requestId, action: "adopt" }`). The own zoning is written to
+  `<home>/zoning/<name>-<hash>.set-aside.json` (`{ schema, solution, setAsideAt, entries }`), replacing an earlier one
+  unless the own zoning is empty or the same as the repository's. Then the home's zoning file becomes `{ schema,
+  solution, from: "repository", entries: <copy> }`. A server reads that mark as "no zoning of the user's" and shows the
+  repository's (the copy is for older versions; a store without the repository, as `codecivitas zoning export` opens
+  it, finds nothing to export). The first change of the user or an agent writes the zoning as the user's own again.
+  Refused when the repository brings no usable zoning or the city follows it already.
+- **Back** (`action: "back"`). The set-aside zoning is written as the user's own. An own zoning made since the adoption
+  is set aside in its place; otherwise the set-aside file is removed. Refused when nothing is set aside.
+- Writes run under the zoning file's lock. The set-aside file is written under a temporary name and renamed: adopt
+  renames it before marking the zoning file; back writes the zoning file first and, if the rename fails, writes the
+  previous own zoning back. A home that follows the repository also follows a change of `.codecivitas/zoning.json`
+  (looked at at most once a second).
+- `look` names the origin in one line; adopting and going back are the user's only (no tool).
+- Server: `ZoningStore.origin()`, `adoptRepository()`, `bringBack()`, `setAsidePath`, `ZoningOpenOptions.repository`,
+  `readSetAside`, `REPOSITORY_LOOK_MS`; `zoning-origin.ts`: `planKey`, `samePlan`, `setAsidePathOf`, `stageFile`,
+  `FOLLOWS_REPOSITORY`; `zoning-file.ts`: `repositoryZoningReader`; `zoning-look.ts`: `zoningOriginLook`. View:
+  `app/zoning-origin.ts` (`ZoningOriginRequests`, `zoningOriginLine`, `adoptQuestion`).
+
+## Bookmarks from the repository
+
+Additive: `Bookmark.fromRepository?: true` and the error reason `bookmark-shared` (value `name`); the protocol stays
+`codecivitas.ws/0.1`.
+
+- **File.** `.codecivitas/bookmarks.json` in the folder of the solution (for a solution filter, the folder of the
+  solution it filters). Schema `codecivitas.bookmarks/0.1`, as the home's bookmark file but without `solution`:
+  `{ schema, solutionName?, bookmarks: Bookmark[] }`, each without `savedAt` (read when there, else 1970) and without
+  `fromRepository`. IDs are the provider's (`t:<project>|<type>`), which hold names, not paths.
+- **Reading.** Foreign data, read like a tour file: only from a plain `.codecivitas` folder inside the solution folder
+  (no symbolic link or junction), only a plain file of at most 16 MB (`BOOKMARK_FILE_BYTES`), read from the opened
+  handle and never past the limit, never from a network share, never for a model file opened on its own. The whole file
+  is left aside when it is not JSON, has another schema, a `solution` field, a `solutionName` of another solution (case
+  does not matter), no `bookmarks` list, more than 200 bookmarks, or an absolute path in a name or ID. Each bookmark is
+  then checked as one from a window (`cleanBookmark`) and stricter: one whose name or ID holds a control or format
+  character (direction marks, invisible tag characters, soft hyphens, lone surrogates, private use, line separators,
+  Hangul fillers), with more than 50 IDs in `select` or `frame`, or with a name taken already is skipped and counted;
+  `focus.kinds` is kept once per kind. Unknown fields are dropped. The server logs one line when what it took or why
+  it left the file aside changes.
+- **Precedence.** The bookmarks of the file are listed after the user's own, marked `fromRepository: true`, in
+  `bookmarks`, `look` and `codecivitas_show { bookmark }`. An own bookmark of the same name (case does not matter) hides
+  the shared one; deleting the own one shows it again. `bookmark.delete` of a shared name is refused with `bad-bookmark`,
+  reason `bookmark-shared`; `bookmark.save` under its name keeps an own copy. Shared bookmarks do not count against
+  `BOOKMARKS_MAX` of the user's own. They are read when the solution opens and with every model shown, when the file
+  changed (size, time, file ID); renamed types are followed in memory only. The server never writes the file.
+- **Writing.** `codecivitas bookmarks export [solution|folder] [--name <bookmark>]...` puts the user's own bookmarks (all,
+  or those named) into the file: one of the same name is replaced where it stood, a new one comes last, the others are
+  written back as the file holds them. No `solution` path, no `savedAt`, no bookmark whose name or ID names an absolute
+  path, nothing the reader would not take; fields in a fixed order (same bookmarks, same bytes). Refused when the file
+  is there but cannot be used, holds bookmarks this version cannot read (they would be lost), or would exceed 200
+  bookmarks or 16 MB.
+- `look` names shared bookmarks on a line of their own, quoted, at most 20; `show` with an unknown name lists at most
+  20 names, shared ones quoted with "(shared)", and an applied shared bookmark adds "The bookmark is shared in the
+  repository (the team's)."
+- Server: `bookmark-file.ts`: `readBookmarkFile(dir, solutionName?)`, `readBookmarkText`, `repositoryBookmarks(solutionKey,
+  log?)`, `bookmarkFileText(own, existing, solutionName, raw?)`, `writeBookmarkFile`, `bookmarkFileOf`, `BOOKMARK_FILE`,
+  `BOOKMARK_FILE_BYTES`, `BookmarkFileError`; `bookmarks.ts`: `BookmarkStore.open(home, solution, { shared? })`,
+  `refreshShared()`, `own()`, `cleanBookmark`, `SharedBookmarks`; `bookmark-look.ts`: `bookmarkLookLines`,
+  `bookmarkNamesText`.
 
 ## Interface guide practice tab
 

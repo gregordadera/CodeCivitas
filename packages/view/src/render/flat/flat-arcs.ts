@@ -8,8 +8,8 @@
  * then nearest to the focus) and the others are fine lines under them: two thousand full arcs are a tangle that says
  * nothing, and the window names how many are fine (`RendererStats.arcs`).
  *
- * Pure numbers, no DOM, no three.js; `flat-renderer.ts` strokes the runs (`FlatArc.runs`), in every frame while that
- * is quick and into a picture of their own when it is not (`flat-arc-layer.ts`).
+ * Pure numbers, no DOM, no three.js; `flat-renderer/arcs.ts` strokes the runs (`FlatArc.runs`), in every frame while
+ * that is quick and into a picture of their own when it is not (`flat-arc-layer.ts`).
  */
 
 import { NodeKind } from "@codecivitas/core";

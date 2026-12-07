@@ -179,6 +179,37 @@ export function repositoryZoningSeed(solutionKey: string, log?: (line: string) =
   };
 }
 
+/**
+ * The `repository` of `ZoningStore.open` for a solution: the entries its repository brings, null when none can be used.
+ * Quiet (the seed logs) and read again only when the file or its folder changed (size, time, file ID), so the status
+ * may ask often. Null when the key is no solution.
+ */
+export function repositoryZoningReader(solutionKey: string): (() => ZoningEntry[] | null) | null {
+  const dir = zoningFolderOf(solutionKey);
+  if (dir === null) return null;
+  const name = zoningSolutionName(solutionKey);
+  const path = zoningFileOf(dir);
+  let known: { stamp: string; entries: ZoningEntry[] | null } | null = null;
+  return () => {
+    const stamp = `${lstamp(join(dir, ZONING_FILE_DIR))}|${lstamp(path)}`;
+    if (known?.stamp !== stamp) {
+      const read = readZoningFile(dir, name);
+      known = { stamp, entries: read.problem === undefined && read.entries && read.entries.length > 0 ? read.entries : null };
+    }
+    return known.entries;
+  };
+}
+
+/** Size, modification time and file ID of a path itself (a link is not followed); "-" when there is none. */
+function lstamp(path: string): string {
+  try {
+    const s = lstatSync(path, { bigint: true });
+    return `${s.size}:${s.mtimeNs}:${s.ino}:${s.isSymbolicLink() ? "l" : ""}`;
+  } catch {
+    return "-";
+  }
+}
+
 /** What `zoningFileText` made: the text and what it holds. */
 export interface ZoningFileText {
   text: string;

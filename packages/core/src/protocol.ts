@@ -54,6 +54,7 @@ import type { MethodKinds } from "./lens-method-kind.js";
 import type { SecurityLens } from "./lens-security.js";
 import type { RefactorList } from "./lens-refactor.js";
 import type { DiagnosticsLens } from "./lens-diagnostics.js";
+import type { Scenery } from "./scenery.js";
 import type { AuditLens } from "./lens-audit.js";
 import type { LiveAnswerInfo, LiveCallKind, LiveInfo } from "./live.js";
 import type { FileTree } from "./file-tree.js";
@@ -137,6 +138,19 @@ export interface ModelStatus {
    * judge with; absent means "auto". Set with `ready`; views must work without it.
    */
   layerStyle?: LayerStyle;
+  /**
+   * The scenery the user chose for this solution (`Scenery`): which landscape the land between the cities is shown
+   * as. Absent while nobody chose one: views then show `DEFAULT_SCENERY` and may offer the choice. Never part of the
+   * layout: a change moves nothing. Set with `ready`; views must work without it.
+   */
+  scenery?: Scenery;
+  /**
+   * Where the zoning plan of the solution comes from (`ZoningOrigin`): the repository's `.codecivitas/zoning.json` or
+   * the user's own in the CodeCivitas home, whether the repository brings another one, and the own plan an adoption set
+   * aside. Set with `ready` while a solution is open and there is something to say: absent when the plan is the user's,
+   * the repository brings none and nothing is set aside. Views must work without it (older servers).
+   */
+  zoningOrigin?: ZoningOrigin;
   /**
    * How the analysis reaches the server: "agent" (way 1: the agent exports it with its provider,
    * the server waits for the file), "provider" (way 2: the server started the provider and analyses by itself). Absent
@@ -1069,6 +1083,11 @@ export interface Bookmark {
   frame: string[];
   /** ISO time of saving, set by the server. */
   savedAt: string;
+  /**
+   * Shared in the repository (`.codecivitas/bookmarks.json` beside the solution), not the user's own: read-only in the
+   * window, changed in the file. Absent for the user's own. Optional, added later.
+   */
+  fromRepository?: true;
 }
 
 export const BOOKMARK_NAME_MAX = 80;
@@ -1206,6 +1225,35 @@ export interface TodoItem {
   done: boolean;
   createdAt: string;
   changedAt: string;
+}
+
+/**
+ * Where the zoning plan comes from (`ModelStatus.zoningOrigin`). A repository may bring one in `.codecivitas/zoning.json`
+ * beside the solution; the CodeCivitas home keeps the user's own, which wins once it is there. `zoning.origin` adopts
+ * the repository's plan (the own one is set aside in the home) or brings the set-aside plan back.
+ */
+export interface ZoningOrigin {
+  /**
+   * "repository": the city is laid out with the plan the repository brings, and the home has none of its own (a clone,
+   * or after an adoption); the first change of the user or an agent makes it the user's own. "own": the user's plan in
+   * the home.
+   */
+  plan: "repository" | "own";
+  /** The repository brings a plan the server uses: its number of entries. Absent when it brings none or one left aside. */
+  repositoryEntries?: number;
+  /**
+   * With "own" only: the repository's plan differs from the own one. Compared by what decides the city: per target its
+   * kind and, for the user and for agents, the form, place, ring and "keep the rule"; reasons, times and agent names do not
+   * count, nor entries of types the comparison of two analyses saw go. The window offers to adopt it.
+   */
+  differs?: true;
+  /** The own plan the last adoption set aside, while the home keeps it: when (ISO) and how many entries it holds. */
+  setAside?: { at: string; entries: number };
+  /**
+   * When a window of this server last adopted the repository's plan or brought the set-aside one back (ISO): the steps
+   * of the build mode taken before cannot be undone any more. Absent while nobody did.
+   */
+  switchedAt?: string;
 }
 
 /**
@@ -1414,6 +1462,11 @@ export type ServerMessage =
   | { type: "zoning"; requestId: string; entries: ZoningInfo[]; before?: ZoningInfo[]; swapped?: [string, string]; moved?: MovedLot }
   /** Answer to `lots.free`: where a building could move in its district. */
   | { type: "lots"; requestId: string; free: FreeLotsInfo }
+  /**
+   * Answer to `zoning.origin`: the plan was switched. `entries`: the entries of the plan the city follows now. The city
+   * comes a moment later as a `city` message; every view gets the new `ModelStatus.zoningOrigin`.
+   */
+  | { type: "zoning.switched"; requestId: string; action: "adopt" | "back"; entries: number; origin: ZoningOrigin }
   | { type: "model.status"; status: ModelStatus }
   /**
    * `follow`: IDs of the previous city and the IDs they have in this one, for a new analysis in which types,
@@ -1574,16 +1627,17 @@ export type ErrorValues = Record<string, string | number>;
 
 /**
  * Which sentence an `error` says (`reason`), for the refusals a person can meet in the window: bookmarks, notes,
- * the to-do list, tours. Stable: a reason keeps its sentence and its values; a new sentence gets a new reason. Values
+ * the to-do list, tours, the origin of the zoning. Stable: a reason keeps its sentence and its values; a new sentence gets a new reason. Values
  * by reason: `bookmark-invalid` nameMax, symbolsMax; `bookmark-limit`, `note-reason-long`, `note-limit`,
- * `todo-full` max; `todo-unknown` id; `tour-name-taken` name; `tour-no-station` station (from 1), total;
+ * `todo-full` max; `bookmark-shared`, `tour-name-taken` name; `todo-unknown` id; `tour-no-station` station (from 1), total;
  * `tour-unknown` name, and saved (the saved tours, as a list) when there are any; `tour-disk-changed`,
- * `tour-disk-removed` file.
+ * `tour-disk-removed` file; `zoning-no-repository-plan`, `zoning-nothing-set-aside` none.
  */
 export const ERROR_REASONS = [
   "bookmark-invalid",
   "bookmark-limit",
   "bookmark-no-solution",
+  "bookmark-shared",
   "note-no-target",
   "note-no-spelling",
   "note-reason-empty",
@@ -1609,6 +1663,8 @@ export const ERROR_REASONS = [
   "tour-unknown",
   "tour-disk-changed",
   "tour-disk-removed",
+  "zoning-no-repository-plan",
+  "zoning-nothing-set-aside",
 ] as const;
 export type ErrorReason = (typeof ERROR_REASONS)[number];
 
@@ -1734,6 +1790,15 @@ export type ViewMessage =
   /** Where a building could move in its district: answered with `lots`, refused with `error` and `bad-move`. */
   | { type: "lots.free"; requestId: string; id: string }
   /**
+   * The origin of the zoning plan (`ZoningOrigin`). `adopt`: the city follows the plan the repository brings; the user's
+   * own plan is set aside in the home (replacing one set aside before), and the first change makes the plan the user's
+   * again. `back`: the set-aside plan is the user's own again; an own plan made since is set aside in its place.
+   * Answered with `zoning.switched`; refused with `error`, code `bad-zoning` and reason `zoning-no-repository-plan`
+   * (the repository brings no usable plan, or the city follows it already) or `zoning-nothing-set-aside`, or code
+   * `no-model`.
+   */
+  | { type: "zoning.origin"; requestId: string; action: "adopt" | "back" }
+  /**
    * Proposals from the window. `create` makes a draft of the user (checked and previewed by the server);
    * `order` is the user's click that turns a draft into an order for the agent (or sends an open order again); only the
    * window orders, never an agent. `withdraw` takes a draft or an order back, `remove` clears one from the list,
@@ -1815,6 +1880,12 @@ export type ViewMessage =
    * with it from then on. Refused with `error`: `invalid` (not one of the three), `no-model`.
    */
   | { type: "layerStyle"; requestId?: string; style: LayerStyle }
+  /**
+   * The user picks the scenery of the solution (`Scenery`). The server keeps it in the home per solution and answers
+   * with a `model.status` carrying `scenery`; every view of the solution shows it from then on. The city is not laid
+   * out again. Refused with `error`: `invalid` (not a scenery), `no-model`.
+   */
+  | { type: "scenery"; requestId?: string; scenery: Scenery }
   /** Asks for the lens data of the model shown (`codeFacts`); the answer carries the same ID. */
   | { type: "codeFacts.request"; requestId: string }
   /**

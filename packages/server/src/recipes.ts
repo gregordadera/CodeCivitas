@@ -39,7 +39,7 @@ const START = `## Before you start
 
 const TARGET = `## Find the target
 - If the user named a type: \`codecivitas_look {"search":"<part of the type name>"}\` lists qualified names. If several fit, ask which one is meant. For a member, find its type this way.
-- If the user said "this" or "here", or named nothing: \`codecivitas_look\` names the selection. If nothing is selected, ask.
+- If the user said "this" or "here", or named nothing: \`codecivitas_look {"selection":true}\` names the selection in a few lines. If nothing is selected, ask.
 - Below, \`<type>\` is the qualified type name. Selection and lenses work on types; a member is written \`Type.Member\` and is understood by \`open\` and by proposals.`;
 
 const REPORT = `## How to report

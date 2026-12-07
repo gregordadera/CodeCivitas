@@ -1,5 +1,5 @@
 /**
- * MCP tools the server offers to the LLM. Contract only; the implementation is in `app.ts` and `mcp.ts`.
+ * MCP tools the server offers to the LLM. Contract only; the implementation is in `app.ts`, `app/*.ts` and `mcp.ts`.
  *
  * Registered: open, show, look, survey and zone for the city planning, propose, and tour. All definitions
  * together at most ~2,000 tokens (see the test). Only `codecivitas_open` has a UI resource
@@ -75,8 +75,18 @@ export interface LookInput {
   abroad?: boolean;
   /** The full list of what changed since the previous analysis instead of its first line. */
   changes?: boolean;
+  /** Only the selection: its IDs, why it is used, its facts and the code panel; nothing else, nothing marked read. */
+  selection?: boolean;
+  /**
+   * Not a field of the tool: the lines about the land around the cities (abroad, landscape, harbour, special places,
+   * car parks) this agent was told by its previous look (`LookResult.cityTold`). While they are the same, look says so
+   * in one line instead of naming them again. Absent: named in full.
+   */
+  cityTold?: string;
 }
 
 export interface LookResult {
   text: string;
+  /** What to pass as `cityTold` with the next look of the same agent. Absent without a model. */
+  cityTold?: string;
 }

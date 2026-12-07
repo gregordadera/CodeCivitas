@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { linkChange, LIVE_DELAY_MS, liveSayer, type LinkState } from "../src/ui/live-say.js";
+import { readWindowSource } from "./window-source.js";
 
 /** A clock that runs what was scheduled when asked. */
 function fakeClock() {
@@ -74,7 +75,7 @@ describe("what is said when the connection changes", () => {
     const html = readFileSync(new URL("../window/index.html", import.meta.url), "utf8");
     expect(html).toContain('<div id="link-say" class="sr-only" role="status" aria-live="polite"></div>');
     expect(html).toMatch(/#data\[data-link="lost"\] \.dot \{[^}]*border:[^}]*linear-gradient/);
-    const windowTs = readFileSync(new URL("../src/app/window.ts", import.meta.url), "utf8");
+    const windowTs = readWindowSource();
     expect(windowTs).toContain('dataBox.dataset.link = app.connected ? "on" : "lost"');
     expect(windowTs).toContain('liveSayer($("link-say"))');
   });

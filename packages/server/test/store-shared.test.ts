@@ -89,7 +89,7 @@ describe("model store: the lookups warmed in steps", () => {
         const store = app.hub.modelStore!;
         // Not with the city: the city goes out first.
         expect(sharedOf(store).lookup).toBeNull();
-        const warm = (app as unknown as { indexWarm: { done: Promise<void>; finished: boolean } }).indexWarm;
+        const warm = (app as unknown as { loader: { indexWarm: { done: Promise<void>; finished: boolean } } }).loader.indexWarm;
         await warm.done;
         expect(warm.finished).toBe(true);
         // Before, they waited for the first `open` of a type or member (L: 0.2 s in one block).

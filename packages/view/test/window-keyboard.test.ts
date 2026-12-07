@@ -1,7 +1,8 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { readWindowSource } from "./window-source.js";
 
-const windowTs = readFileSync(new URL("../src/app/window.ts", import.meta.url), "utf8");
+const windowTs = readWindowSource();
 const html = readFileSync(new URL("../window/index.html", import.meta.url), "utf8");
 
 describe("the veil over a window another one leads", () => {

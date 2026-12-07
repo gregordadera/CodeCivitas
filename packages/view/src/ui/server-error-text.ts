@@ -14,6 +14,7 @@ const m = messages("server.error", {
   bookmarkInvalid: { en: "A bookmark needs a name of 1 to {nameMax} characters, a lens and at most {symbolsMax} symbols.", de: "Ein Lesezeichen braucht einen Namen mit 1 bis {nameMax} Zeichen, eine Linse und höchstens {symbolsMax} Symbole." },
   bookmarkLimit: { en: "At most {max} bookmarks per solution.", de: "Höchstens {max} Lesezeichen pro Solution." },
   bookmarkNoSolution: { en: "Open a solution to keep bookmarks.", de: "Öffne eine Solution, um Lesezeichen zu behalten." },
+  bookmarkShared: { en: "“{name}” is shared in the repository (.codecivitas/bookmarks.json): it is changed there, not here. Save it under its name to keep a copy of your own.", de: "„{name}“ ist im Repository geteilt (.codecivitas/bookmarks.json): Es wird dort geändert, nicht hier. Speichere es unter seinem Namen, um eine eigene Kopie zu behalten." },
   noteNoTarget: { en: "No note is possible there: the symbol is unknown, generated, or has no source file.", de: "Dort ist kein Vermerk möglich: Das Symbol ist unbekannt, erzeugt oder hat keine Quelldatei." },
   noteNoSpelling: { en: "The analyser of this model names no spelling for code notes. Keep a local note instead.", de: "Die Analyse dieses Modells nennt keine Schreibweise für Vermerke im Code. Halte stattdessen eine lokale Notiz fest." },
   noteReasonEmpty: { en: "Say in one sentence who or what uses it.", de: "Sag in einem Satz, wer oder was es benutzt." },
@@ -46,6 +47,11 @@ const m = messages("server.error", {
     en: "{file} was removed on disk since it was opened here. Save it again to write it back, or save as a new file.",
     de: "{file} wurde auf der Festplatte gelöscht, seit die Tour hier geöffnet wurde. Speichere sie erneut, um sie zurückzuschreiben, oder speichere sie als neue Datei.",
   },
+  zoningNoRepositoryPlan: {
+    en: "There is no zoning of the repository to adopt: .codecivitas/zoning.json beside the solution brings none that can be used, or the city follows it already.",
+    de: "Es gibt keinen Bebauungsplan des Repositorys zu übernehmen: .codecivitas/zoning.json neben der Solution bringt keinen brauchbaren, oder die Stadt folgt ihm schon.",
+  },
+  zoningNothingSetAside: { en: "No zoning of yours is set aside, so there is nothing to bring back.", de: "Kein Bebauungsplan von dir ist beiseitegelegt, also gibt es nichts zurückzuholen." },
 });
 
 type Key = Parameters<typeof m>[0];
@@ -55,6 +61,7 @@ const SENTENCES: Readonly<Record<ErrorReason, { key: Key; needs: readonly string
   "bookmark-invalid": { key: "bookmarkInvalid", needs: ["nameMax", "symbolsMax"] },
   "bookmark-limit": { key: "bookmarkLimit", needs: ["max"] },
   "bookmark-no-solution": { key: "bookmarkNoSolution", needs: [] },
+  "bookmark-shared": { key: "bookmarkShared", needs: ["name"] },
   "note-no-target": { key: "noteNoTarget", needs: [] },
   "note-no-spelling": { key: "noteNoSpelling", needs: [] },
   "note-reason-empty": { key: "noteReasonEmpty", needs: [] },
@@ -80,6 +87,8 @@ const SENTENCES: Readonly<Record<ErrorReason, { key: Key; needs: readonly string
   "tour-unknown": { key: "tourUnknown", needs: ["name"] },
   "tour-disk-changed": { key: "tourDiskChanged", needs: ["file"] },
   "tour-disk-removed": { key: "tourDiskRemoved", needs: ["file"] },
+  "zoning-no-repository-plan": { key: "zoningNoRepositoryPlan", needs: [] },
+  "zoning-nothing-set-aside": { key: "zoningNothingSetAside", needs: [] },
 };
 
 /** What the window holds of an `error` message of the server. */

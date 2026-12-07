@@ -7,10 +7,11 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { CARD_FOLD_CITY_BELOW, CardFold, cardFolds, type CardFoldRoom } from "../src/ui/card-fold.js";
 import { zones } from "../src/ui/cockpit.js";
+import { readWindowSource } from "./window-source.js";
 
 const html = readFileSync(new URL("../window/index.html", import.meta.url), "utf8");
 const css = /<style>([\s\S]*?)<\/style>/.exec(html)?.[1] ?? "";
-const windowSource = readFileSync(new URL("../src/app/window.ts", import.meta.url), "utf8");
+const windowSource = readWindowSource();
 
 /** The room of the card in a window this size, with or without the code (as the window lays it out). */
 function room(width: number, height: number, code: boolean, panel = false): CardFoldRoom {

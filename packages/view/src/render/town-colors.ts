@@ -5,7 +5,12 @@
  *
  * All colours are display-space "#rrggbb". `TOWN` is the day; `TOWN_NIGHT` and `NIGHT_TONE` are the night of dark
  * mode; `TOWN_DUSK` holds what the same things turn into while a lens darkens the city.
+ *
+ * The open land, the water, the sky and the grounds of the landscape depend on the scenery (`scenery.ts`): `TOWN` and
+ * `LAND_COLORS` are those of the default scenery, `townColor` and `landPair` answer for any.
  */
+
+import { activeScenery, SCENERY_LOOKS, type ColorPair, type Scenery, type SceneryLandKey } from "./scenery.js";
 
 export const TOWN = {
   /** Sky straight overhead; the horizon is `THEME.sky`, which is also the fog. */
@@ -163,20 +168,19 @@ export const LAND_COLORS = {
   boatCabin: { day: "#6f8ea6", night: "#3d4f5e" },
 } as const;
 
-/** Crowns of the trees of a forest: lower and more muted than the trees of the city. */
-export const FOREST_COLORS: readonly Rgb[] = [
-  [92, 128, 90],
-  [104, 136, 96],
-  [84, 118, 92],
-  [114, 140, 100],
-];
+/** A colour of the landscape by day and at night in a scenery: its own where it has one, else `LAND_COLORS`. */
+export function landPair(key: keyof typeof LAND_COLORS, scenery: Scenery = activeScenery()): ColorPair {
+  return (SCENERY_LOOKS[scenery].land as Partial<Record<string, ColorPair>>)[key] ?? LAND_COLORS[key];
+}
 
-/** Flanks of the mountains from the foot to the top. */
-export const ROCK_COLORS: readonly Rgb[] = [
-  [158, 162, 148],
-  [166, 164, 154],
-  [186, 184, 174],
-];
+/** Every key a scenery may replace is a colour of the landscape. */
+export const SCENERY_LAND_KEYS: readonly (SceneryLandKey & keyof typeof LAND_COLORS)[] = ["forest", "scrub", "bank", "shallow", "sea", "sand", "rock", "pass", "country"];
+
+/** Crowns of the trees of a forest in the default scenery: lower and more muted than the trees of the city. */
+export const FOREST_COLORS: readonly Rgb[] = SCENERY_LOOKS.woodland.trees.crowns;
+
+/** Flanks of the mountains from the foot to the top in the default scenery. */
+export const ROCK_COLORS: readonly Rgb[] = SCENERY_LOOKS.woodland.flanks;
 
 /** Walls and roofs of the warehouses in the harbour, containers of a stack: a few muted colours, chosen by the name of the package. */
 export const WAREHOUSE_COLORS: readonly Rgb[] = [
@@ -207,9 +211,12 @@ export function nightTone(rgb: Rgb): [number, number, number] {
 
 /**
  * A colour of the townscape as "#rrggbb" for the time of day: by day `TOWN`, at night `TOWN_NIGHT`, or the day
- * colour graded like the buildings if the night has no colour of its own for it. For legends and the mini map.
+ * colour graded like the buildings if the night has no colour of its own for it. For legends and the mini map. The
+ * open land, the water and the sky overhead are those of the scenery.
  */
-export function townColor(key: keyof typeof TOWN, night = false): string {
+export function townColor(key: keyof typeof TOWN, night = false, scenery: Scenery = activeScenery()): string {
+  const scenic = (SCENERY_LOOKS[scenery].theme as Partial<Record<string, ColorPair>>)[key];
+  if (scenic) return night ? scenic.night : scenic.day;
   if (!night) return TOWN[key];
   const own = TOWN_NIGHT[key];
   if (own !== undefined) return own;

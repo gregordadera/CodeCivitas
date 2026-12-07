@@ -114,7 +114,7 @@ describe("after a load", () => {
     const model = app.hub.modelStore!.model;
     // Not a second later in one block (before: 1 s after the load): within a few turns.
     const t0 = Date.now();
-    await waitFor(() => (app as unknown as { indexWarm: { finished: boolean } }).indexWarm.finished, 900);
+    await waitFor(() => (app as unknown as { loader: { indexWarm: { finished: boolean } } }).loader.indexWarm.finished, 900);
     expect(Date.now() - t0).toBeLessThan(900);
     expect(app.hub.modelStore!.index).toBe(symbolIndexOf(model));
 

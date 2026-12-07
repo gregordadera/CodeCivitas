@@ -77,8 +77,8 @@ const m = messages("tour.new", {
   },
   noCity: { en: "Once a city is shown, its views become the stations of a new tour.", de: "Sobald eine Stadt zu sehen ist, werden ihre Ansichten die Stationen einer neuen Tour." },
   demo: {
-    en: "In this demo nothing is saved and no agent listens. You can play the tour below, the first flight (I), and walk a path (lens Path, “Walk this path”). Installed, you compose your own tours here or let your agent draft one.",
-    de: "In dieser Demo wird nichts gespeichert, und kein Agent hört zu. Du kannst die Tour unten abspielen, den Erstflug (I) und einen Pfad abgehen (Linse Pfad, „Diesen Pfad abgehen“). Installiert stellst du hier eigene Touren zusammen oder lässt deinen Agenten eine entwerfen.",
+    en: "On this page nothing is saved and no agent listens. You can play the tour below, the first flight (I), and walk a path (lens Path, “Walk this path”). Installed, you compose your own tours here or let your agent draft one.",
+    de: "Auf dieser Seite wird nichts gespeichert, und kein Agent hört zu. Du kannst die Tour unten abspielen, den Erstflug (I) und einen Pfad abgehen (Linse Pfad, „Diesen Pfad abgehen“). Installiert stellst du hier eigene Touren zusammen oder lässt deinen Agenten eine entwerfen.",
   },
   walkLine: {
     en: "A walk of this window along the path. To keep it, take it over as your own tour: then you can edit its titles and texts, change the order and save it.",

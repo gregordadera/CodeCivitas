@@ -15,7 +15,10 @@ import {
   Vector3,
   type IUniform,
 } from "three";
-import { deepDusk, hexToBytes, THEME, THEME_NIGHT, type ThemeColor } from "../theme-data.js";
+import { DEFAULT_SCENERY, type Scenery } from "@codecivitas/core";
+import { SCENERY_LOOKS } from "../scenery.js";
+import { deepDusk, hexToBytes, themePair, type ThemeColor } from "../theme-data.js";
+import { landPair, type LAND_COLORS } from "../town-colors.js";
 
 export { deepDusk, hexToBytes, THEME, THEME_NIGHT, type ThemeColor } from "../theme-data.js";
 
@@ -26,14 +29,32 @@ export { deepDusk, hexToBytes, THEME, THEME_NIGHT, type ThemeColor } from "../th
  * what a frame by day costs.
  *
  * Uniforms are shared by everything that asks for the same pair of colours, also across a rebuild of the scene.
+ *
+ * The open land, the water, the sky and the grounds of the landscape are those of the scenery (`scenery`). A material
+ * holds the uniform of the pair it asked for, so after a change of the scenery the scene is built anew.
  */
 export class ThemeColors {
   private readonly entries = new Map<string, { uniform: IUniform<Vector3>; day: Vector3; night: Vector3 }>();
   private night = 0;
+  /** The scenery the colours are asked for. */
+  scenery: Scenery = DEFAULT_SCENERY;
 
   /** The colour of the theme with this name. */
   of(key: ThemeColor): IUniform<Vector3> {
-    return this.pair(THEME[key], THEME_NIGHT[key] ?? THEME[key]);
+    const { day, night } = themePair(key, this.scenery);
+    return this.pair(day, night);
+  }
+
+  /** A colour of the landscape (`LAND_COLORS`) in the scenery. */
+  land(key: keyof typeof LAND_COLORS): IUniform<Vector3> {
+    const { day, night } = landPair(key, this.scenery);
+    return this.pair(day, night);
+  }
+
+  /** What water mirrors at a flat angle in the scenery. */
+  sheen(): IUniform<Vector3> {
+    const { day, night } = SCENERY_LOOKS[this.scenery].sheen;
+    return this.pair(day, night);
   }
 
   /** A colour of the dusk: in dark mode the dusk is deeper and nearly without hue (`deepDusk`). */

@@ -38,6 +38,9 @@ import { reason, reasonOf, withReason, type ReasonFields } from "./refusal.js";
 import {
   applyTourEdit,
   checkTourSymbols,
+  hasMemberData,
+  leftOutRefs,
+  memberRefOwner,
   readTourEdit,
   readTourStation,
   savedByPerson,
@@ -69,6 +72,7 @@ import {
   type TourPlayState,
   type TourQuestion,
   type TourStation,
+  type TourRefFound,
   type TourStationCheck,
   type TourStationInfo,
   type TourTitle,
@@ -296,7 +300,7 @@ export class TourPlayer {
   }
 
   private stationInfo(s: TourStation, check: TourStationCheck, branch: boolean): TourStationInfo {
-    const missing = new Set(check.missing);
+    const missing = leftOutRefs(check);
     const symbols: TourSymbol[] = [];
     for (const ref of s.symbols ?? []) if (!missing.has(ref)) symbols.push(...this.symbolsOf(ref));
     const subject = s.title === undefined ? this.subject(s, missing) : null;
@@ -360,7 +364,7 @@ export class TourPlayer {
     const run = this.run;
     const station = run?.state === "playing" ? run.tour.stations[run.index] : undefined;
     if (!run || !station) return null;
-    return { scene: this.sceneOf(station, new Set(run.checks[run.index]!.missing)), tour: { id: run.id, index: run.index }, played: this.playNo };
+    return { scene: this.sceneOf(station, leftOutRefs(run.checks[run.index]!)), tour: { id: run.id, index: run.index }, played: this.playNo };
   }
 
   /** The view's own step at the end of station `at`: at once from the leading view, else held (`FOLLOWER_STEP_MS`). */
@@ -398,12 +402,21 @@ export class TourPlayer {
     for (const w of this.waiters.splice(0)) w(why);
   }
 
-  /** Does a ref name something in the model now shown (exactly; an ambiguous name does not)? True without a model. */
-  private exists = (ref: SymbolRef): boolean => {
+  /**
+   * Does a ref name something in the model now shown (exactly; an ambiguous name does not)? True without a model.
+   * "unchecked": a member of a type the model has, while the model carries no member data (`hasMemberData`).
+   */
+  private exists = (ref: SymbolRef): TourRefFound => {
     const store = this.store;
     if (!store) return true;
     // The index first: the warm-up after the load built it; a member needs the lookups of the store (L: 0.2 s once).
-    return store.index.resolve(ref).ok || store.resolveMember(ref) !== null;
+    if (store.index.resolve(ref).ok || store.resolveMember(ref) !== null) return true;
+    if (hasMemberData(store.model)) return false;
+    const type = (nameOrId: string): string | null => {
+      const r = store.index.resolve(nameOrId);
+      return r.ok && r.ids.length === 1 && store.typeName(r.ids[0]!) != null ? r.ids[0]! : null;
+    };
+    return memberRefOwner(ref, type) !== null ? "unchecked" : false;
   };
 
   private check(stations: readonly TourStation[]): TourStationCheck[] {
@@ -651,7 +664,7 @@ export class TourPlayer {
     this.publish();
     const token = ++this.playNo;
     const station = run.tour.stations[index]!;
-    const outcome = await this.hub.show(this.sceneOf(station, new Set(run.checks[index]!.missing)), "tour", undefined, { id: run.id, index });
+    const outcome = await this.hub.show(this.sceneOf(station, leftOutRefs(run.checks[index]!)), "tour", undefined, { id: run.id, index });
     if (token !== this.playNo || this.run !== run || run.state !== "playing") return outcome;
     if (outcome.kind === "no-view") this.pause("no-view");
     else if (outcome.kind === "ack" && outcome.report.status === "suggested") this.pause("user");
@@ -841,7 +854,7 @@ export class TourPlayer {
     this.wake("paused");
     // A step played before must not change the state of this showing.
     ++this.playNo;
-    return this.hub.show(this.sceneOf(run.tour.stations[index]!, new Set(run.checks[index]!.missing)), "tour", undefined, { id: run.id, index });
+    return this.hub.show(this.sceneOf(run.tour.stations[index]!, leftOutRefs(run.checks[index]!)), "tour", undefined, { id: run.id, index });
   }
 
   /**
@@ -1085,7 +1098,10 @@ export class TourPlayer {
     const outcome = await this.play(0, "agent");
     const more = run.total > tour.stations.length ? ` Add stations ${tour.stations.length + 1} to ${run.total} with do "add"; the window waits at the end of the last one it has.` : "";
     const outdated = run.checks.filter((c) => c.missing.length > 0).length;
-    const stale = outdated > 0 ? ` ${outdated} outdated station${outdated === 1 ? "" : "s"}: symbols gone from the model; look names them.` : "";
+    const unchecked = run.checks.filter((c) => (c.unchecked?.length ?? 0) > 0).length;
+    const stale =
+      (outdated > 0 ? ` ${outdated} outdated station${outdated === 1 ? "" : "s"}: symbols gone from the model; look names them.` : "") +
+      (unchecked > 0 ? ` ${unchecked} station${unchecked === 1 ? " names" : "s name"} members the model has no data for (an analysis without members): ${unchecked === 1 ? "it plays" : "they play"} without those members; not outdated.` : "");
     return `Tour "${tour.title}" started with ${tour.stations.length} of ${run.total} stations. ${this.stationLine(outcome, 0)}${more}${stale}${note}`;
   }
 

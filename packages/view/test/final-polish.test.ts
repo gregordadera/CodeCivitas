@@ -7,10 +7,11 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { w } from "../src/app/window-text.js";
 import { setLocale } from "../src/i18n/i18n.js";
+import { readWindowSource } from "./window-source.js";
 
 const read = (path: string): string => readFileSync(new URL(path, import.meta.url), "utf8").replace(/\r\n/g, "\n");
 const page = read("../window/index.html");
-const windowSource = read("../src/app/window.ts");
+const windowSource = readWindowSource();
 
 describe("the agent panel names the button the card shows", () => {
   it("says Note… (Keep… only where a building looks unused), in both languages", () => {

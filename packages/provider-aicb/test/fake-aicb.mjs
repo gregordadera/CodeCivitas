@@ -28,7 +28,8 @@
 // it finds there into the model file (`domainRules`), so a test sees that the export after it read it.
 //
 // "model-export-live" (0.5.530.217 on) adds the runtime calls (see `liveAnswer`); from 0.5.530.218 their answers name
-// model IDs and find_usages is listed.
+// model IDs and find_usages is listed. FAKE_AICB_COMPILE "1" acts as AICB 0.5.530.225: evaluate_change_set lists
+// `compile` in its schema. The answer of a call that sends `compile` repeats it (`compiled`).
 //
 // AICB's shared mode when FAKE_AICB_SHARED_PIPE names a pipe: with AICB_SHARED=1 (or true) this
 // process is a mediator to the fake's server (fake-aicb-server.mjs), which it starts when none runs. The answers are
@@ -235,7 +236,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => ({
     ...(refreshOn ? [{ name: "refresh_session", inputSchema: schemaOf({}) }] : []),
     ...(configOn ? [{ name: "apply_solution_config", inputSchema: { type: "object", properties: { sessionId: { type: "string" }, domainRulesJson: { type: ["string", "null"] }, ...(layerRulesOn ? { layerRulesJson: { type: "string" }, layeringPolicy: { type: "string" } } : {}) }, required: ["sessionId"] } }] : []),
     ...(closeOn ? [{ name: "close_session", inputSchema: { type: "object", properties: { sessionId: { type: "string" } }, required: ["sessionId"] } }] : []),
-    ...(live ? ["get_diagnostics", "review_context", "evaluate_change_set", "explain_symbol", ...(withIds ? ["find_usages"] : [])].map((name) => ({ name, inputSchema: { type: "object", properties: { sessionId: { type: "string" } }, required: ["sessionId"] } })) : []),
+    ...(live ? ["get_diagnostics", "review_context", "evaluate_change_set", "explain_symbol", ...(withIds ? ["find_usages"] : [])].map((name) => ({ name, inputSchema: { type: "object", properties: { sessionId: { type: "string" }, ...(name === "evaluate_change_set" && compileOn ? { compile: { type: "boolean" } } : {}) }, required: ["sessionId"] } })) : []),
   ],
 }));
 
@@ -243,6 +244,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => ({
 // and find_usages is listed. The answers depend on the request: a review name "boom" fails, a change whose file path
 // holds "hang" waits until the call is cancelled, FAKE_AICB_EXPLAIN_BYTES sets the size of the Markdown.
 const withIds = atLeast("0.5.530.218");
+const compileOn = process.env.FAKE_AICB_COMPILE === "1";
 const liveCalls = [];
 async function liveAnswer(name, args, extra) {
   liveCalls.push(name);
@@ -274,7 +276,7 @@ async function liveAnswer(name, args, extra) {
       await new Promise((resolve) => extra.signal.addEventListener("abort", resolve));
       return { content: [] };
     }
-    return json({ result: "warn", reason: "1 new finding", policy: args.policy ?? "block_on_critical", introduced: [{ id: "quality-complexity-hotspots", detail: "A.M: cognitive 21", severity: "info", locator: { typeName: "A", memberName: "M", ...(withIds ? { typeId: "t:Fake|A", memberId: "m:Fake|A.M()" } : {}) } }], changes: changes.length });
+    return json({ result: "warn", reason: "1 new finding", policy: args.policy ?? "block_on_critical", introduced: [{ id: "quality-complexity-hotspots", detail: "A.M: cognitive 21", severity: "info", locator: { typeName: "A", memberName: "M", ...(withIds ? { typeId: "t:Fake|A", memberId: "m:Fake|A.M()" } : {}) } }], changes: changes.length, ...("compile" in args ? { compiled: args.compile } : {}) });
   }
   return null;
 }
@@ -379,6 +381,8 @@ server.setRequestHandler(CallToolRequestSchema, async (request, extra) => {
   const known = (process.env.FAKE_AICB_PARTS ?? "members,memberEdges,notes,usage").split(",");
   const unknown = (args.include ?? []).filter((p) => !known.includes(p));
   if (unknown.length > 0) {
+    // FAKE_AICB_UNNAMED_PARTS "1": the refusal names no part.
+    if (process.env.FAKE_AICB_UNNAMED_PARTS === "1") return { isError: true, content: [{ type: "text", text: "Unknown include value in this request." }] };
     return { isError: true, content: [{ type: "text", text: `Unknown include value(s): ${unknown.join(", ")}. Known: ${known.join(", ")}.${atLeast("0.5.530.195") ? " Code: unknown-include." : ""}` }] };
   }
   if (solution.endsWith("nosdk.sln")) {

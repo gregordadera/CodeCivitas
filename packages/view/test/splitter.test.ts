@@ -14,6 +14,7 @@ import {
   zones,
 } from "../src/ui/cockpit.js";
 import { SPLITTER_BIG_STEP, SPLITTER_STEP, splitterKey } from "../src/ui/splitter-keys.js";
+import { readWindowSource } from "./window-source.js";
 
 const read = (path: string): string => readFileSync(new URL(path, import.meta.url), "utf8").replace(/\r\n/g, "\n");
 
@@ -93,7 +94,7 @@ describe("the grips of the window", () => {
   });
 
   it("are the panel's grip and the code's, each keeping the width where the mouse keeps it", () => {
-    const windowSource = read("../src/app/window.ts");
+    const windowSource = readWindowSource();
     expect(windowSource).toMatch(/widthSplitter\(grip, \{\s+name: "panel",\s+controls: "panel",\s+pane: "before",/);
     expect(windowSource).toMatch(/set: \(width\) => \{\s+panelWidth = width;\s+layoutZones\(\);\s+renderMap\(\);\s+prefs\.setItem\(PANEL_WIDTH_COOKIE, String\(width\)\);/);
     const codePanel = read("../src/ui/code-panel.ts");

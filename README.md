@@ -91,6 +91,27 @@ card tells you what the class is, who uses it and what it uses.
 - **Keep notes.** Mark what you keep on purpose, and the city and your agent will remember it.
 - **In English and German.**
 
+## New in 0.1.1
+
+- **Landscapes.** The land between the cities comes in three looks: Woodland (the default), Winter and South. You
+  are asked once when you open a solution, and Settings → Landscape changes it any time. Every landscape means the
+  same: a belt of trees around each city, water around each solution folder, mountains at the border of the
+  solution, the coast with the harbour for foreign code. The city itself and its layout stay exactly as they are.
+- **Share views with your team.** `npx codecivitas bookmarks export` puts your bookmarks into
+  `.codecivitas/bookmarks.json` beside the solution. Commit it, and everyone who opens the solution finds them under
+  "Shared in the repository".
+- **Share the city with people who do not have CodeCivitas.** `npx codecivitas city export` writes your city as one
+  HTML file that any browser opens, also straight from disk. It carries the names from the code, never the source
+  code or its comments.
+- **Tours and diagrams for your docs.** `npx codecivitas tours markdown` writes a tour as a Markdown document for a
+  wiki or a pull request, and "Copy as diagram" puts the selection, a way or the projects on the clipboard as a
+  Mermaid diagram.
+- **The city plan of the repository.** The build mode says whether the plan of the districts comes from the
+  repository. If you changed it, you can adopt the repository's plan again; yours is kept, and one click brings it
+  back.
+- **Fixes.** What your agent reads about the selection is shorter and to the point, tours of a model without member
+  data no longer call members outdated, and changes you make while a new analysis loads are no longer lost.
+
 ## Who is it for?
 
 The first preview is made for developers who **find their way into code they do not know yet**: a new job, a new

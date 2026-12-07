@@ -19,7 +19,8 @@ import {
   summarizeLandscape,
   type CityPackage,
 } from "@codecivitas/core";
-import { DRIFT_COLOR, LAND_COLORS } from "../render/town-colors.js";
+import { activeScenery, type Scenery } from "../render/scenery.js";
+import { DRIFT_COLOR, landPair, type LAND_COLORS } from "../render/town-colors.js";
 import type { KeyEntry, KeySection, LegendItem } from "./panels.js";
 import { messages } from "../i18n/i18n.js";
 import { ABROAD_TEXT_L as ABROAD_TEXT } from "../i18n/core/abroad.js";
@@ -28,6 +29,8 @@ import {
   CROSSING_TEXT_L as CROSSING_TEXT,
   LANDSCAPE_TEXT_L as LANDSCAPE_TEXT,
   noBridgeText,
+  sceneryLine,
+  sceneryName,
 } from "../i18n/core/landscape.js";
 
 const m = messages("land.key", {
@@ -35,6 +38,10 @@ const m = messages("land.key", {
   fogWord: { en: "fog over a city", de: "Nebel über einer Stadt" },
   fogMeaning: { en: "project that could not be analysed: nothing is known about what stands there", de: "Projekt, das nicht analysiert werden konnte: Was dort steht, ist unbekannt" },
   landscape: { en: "Landscape", de: "Landschaft" },
+  sceneryMeaning: {
+    en: "the landscape of this solution: {line}. Every landscape means the same; Settings offers the others",
+    de: "die Landschaft dieser Solution: {line}. Jede Landschaft bedeutet dasselbe; die Einstellungen bieten die anderen",
+  },
   ferryLook: { en: "a small boat at a landing stage, a dashed line over the water", de: "ein kleines Boot an einem Anleger, eine gestrichelte Linie über das Wasser" },
   footbridgeLook: { en: "narrow planks, a gate in the middle", de: "schmale Planken, in der Mitte ein Tor" },
   againstLook: { en: "yellow stripes along the way and a warning triangle at both ends", de: "gelbe Streifen entlang des Wegs und ein Warndreieck an beiden Enden" },
@@ -69,9 +76,10 @@ const m = messages("land.key", {
   approximateLine: { en: "abroad: approximate", de: "Ausland: ungefähr" },
 });
 
-/** A colour of the landscape by day or at night, for the samples. */
-export function landColor(key: keyof typeof LAND_COLORS, night = false): string {
-  return night ? LAND_COLORS[key].night : LAND_COLORS[key].day;
+/** A colour of the landscape by day or at night, for the samples: that of the scenery of the window. */
+export function landColor(key: keyof typeof LAND_COLORS, night = false, scenery: Scenery = activeScenery()): string {
+  const pair = landPair(key, scenery);
+  return night ? pair.night : pair.day;
 }
 
 /** "word: meaning" of core, split for the two columns of the key. */
@@ -116,6 +124,8 @@ export function landKey(city: CityPackage | null, night = false): KeySection[] {
     if (kinds.has(Landscape.Mountains)) land.push(entry(LANDSCAPE_TEXT[Landscape.Mountains].legend, { swatch: "box", color: landColor("rock", night) }));
     if (kinds.has(Landscape.Coast)) land.push(entry(LANDSCAPE_TEXT[Landscape.Coast].legend, { swatch: "box", color: landColor("sea", night) }));
     if (notAnalysed(city)) land.push({ swatch: "box", color: landColor("fog", night), word: m("fogWord"), meaning: m("fogMeaning") });
+    // Last the scenery itself, so the key says which landscape these borders are drawn as and where to pick another.
+    if (land.length > 0) land.push({ word: sceneryName(activeScenery()), meaning: m("sceneryMeaning", { line: sceneryLine(activeScenery()) }) });
     if (land.length > 0) sections.push({ title: m("landscape"), entries: land });
 
     const ways: KeyEntry[] = [];

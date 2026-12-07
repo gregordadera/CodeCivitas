@@ -1,13 +1,14 @@
 /**
  * Settings of one solution that the user chose in the window, kept by the server under the CodeCivitas home
  * (`settings/<name>-<hash>.json`, the same key as the zoning and the bookmarks), so they outlast a restart. Nothing is
- * written into the solution. Today one: the layer direction (`LayerStyle`), which the lenses
- * Architecture and Layers judge with. Fields this version does not know are kept as they are.
+ * written into the solution. Among them the layer direction (`LayerStyle`), which the lenses
+ * Architecture and Layers judge with, and the scenery the land between the cities is shown as (`Scenery`). Fields this
+ * version does not know are kept as they are.
  */
 
 import { createHash } from "node:crypto";
 import { basename, join, resolve } from "node:path";
-import { isLayerStyle, type ExportParts, type LayerStyle } from "@codecivitas/core";
+import { isLayerStyle, isScenery, type ExportParts, type LayerStyle, type Scenery } from "@codecivitas/core";
 import { HomeFile } from "./home-file.js";
 import type { ModelSize } from "./export-size.js";
 import type { AnalysisConfirmed } from "./start-check.js";
@@ -65,6 +66,17 @@ export class SolutionSettings {
     this.fresh();
     const v = this.raw?.layerStyle;
     return isLayerStyle(v) ? v : "auto";
+  }
+
+  /**
+   * The scenery the user chose for the solution; null while nobody chose one (or the file names one this version does
+   * not know). It lies here and not in the city plan: the layout writes the plan anew with every run and never reads
+   * this, so a change of the scenery cannot move a lot, and surveying the city anew keeps its scenery.
+   */
+  get scenery(): Scenery | null {
+    this.fresh();
+    const v = this.raw?.scenery;
+    return isScenery(v) ? v : null;
   }
 
   /**
@@ -177,6 +189,18 @@ export class SolutionSettings {
       const now = this.analysisConfirmed;
       if (now && now.by === confirmed.by && now.modelTime === confirmed.modelTime) return false;
       const next: Record<string, unknown> = { ...(this.raw ?? {}), schema: SETTINGS_SCHEMA, solution: this.solution, analysisConfirmed: { by: confirmed.by, at: confirmed.at, modelTime: confirmed.modelTime } };
+      this.file.write(JSON.stringify(next, null, 2) + "\n");
+      this.raw = next;
+      return true;
+    });
+  }
+
+  /** Sets the scenery and writes the file. Returns false when it was that already. Throws when it cannot be written. */
+  setScenery(scenery: Scenery): boolean {
+    return this.file.locked(() => {
+      this.fresh();
+      if (this.scenery === scenery) return false;
+      const next: Record<string, unknown> = { ...(this.raw ?? {}), schema: SETTINGS_SCHEMA, solution: this.solution, scenery };
       this.file.write(JSON.stringify(next, null, 2) + "\n");
       this.raw = next;
       return true;

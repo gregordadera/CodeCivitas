@@ -177,6 +177,9 @@ export function createMcpServer(app: CodeCivitasServer): McpServer {
   // connection: a new agent session hears of a deviation once more.
   const deviationsSeen = new Set<string>();
   const deviationKey = (d: { id: number; at: string }) => `${d.id}@${d.at}`;
+  // The lines about the land around the cities this agent's last look named: look names them again only when they
+  // changed. Per connection, as above: a new agent session hears them in full.
+  let cityTold: string | undefined;
   const ordersHint = () => {
     const n = app.openOrders;
     const p = app.unreadProposalOrders;
@@ -249,7 +252,7 @@ export function createMcpServer(app: CodeCivitasServer): McpServer {
         "Change what the city shows; only the given fields change. The camera is semantic: name what must be in view. " +
         "Returns what is visible and whether the view confirmed; while the user is busy it becomes a suggestion.",
       inputSchema: {
-        bookmark: z.string().min(1).max(80).optional().describe("A user bookmark by name (look lists them); other fields apply on top."),
+        bookmark: z.string().min(1).max(80).optional().describe("A bookmark by name (look lists them); other fields apply on top."),
         ...sceneShape,
         panel: z.enum(PANELS).optional().describe("Panel to open with it, e.g. list (a table of what is shown)."),
       },
@@ -274,18 +277,23 @@ export function createMcpServer(app: CodeCivitasServer): McpServer {
     {
       title: "Look at city",
       description:
-        "Read the view: selection with IDs, lens, what is in view, the user's actions, bookmarks, to-dos, orders (notes, " +
-        "proposals) and their acceptance, changes since the last analysis and visit, what lies beyond the solution. " +
-        "With search, list matching type names instead.",
+        "The view: selection with IDs, lens, what is in view, user actions, bookmarks, to-dos, orders (notes, " +
+        "proposals) and their acceptance, changes since last analysis and visit, the land beyond. " +
+        "selection: only that; search: type names.",
       inputSchema: {
         search: z.string().max(200).optional().describe("Part of a type name"),
+        selection: z.boolean().optional(),
         abroad: z.boolean().optional().describe("true: packages, outside projects and references in full"),
         changes: z.boolean().optional().describe("true: all changes, by name and ID"),
       },
     },
-    async ({ search, abroad, changes }) => {
-      const r = await app.look(search, { abroad: abroad === true, changes: changes === true });
-      // look has waited for the acceptance and named every deviation (not with search, which lists names only).
+    async ({ search, abroad, changes, selection }) => {
+      const brief = selection === true && (search === undefined || search.trim() === "");
+      const r = await app.look(search, { abroad: abroad === true, changes: changes === true, selection: selection === true, ...(cityTold !== undefined ? { cityTold } : {}) });
+      if (r.cityTold !== undefined) cityTold = r.cityTold;
+      // look has waited for the acceptance and named every deviation (not with search, which lists names only, nor with
+      // selection, which names the selection only: what waits is then said as after any other tool).
+      if (brief) return text(r.text + ordersHint());
       if (search === undefined || search.trim() === "") for (const d of app.hub.proposals?.deviations() ?? []) deviationsSeen.add(deviationKey(d));
       return text(r.text);
     },

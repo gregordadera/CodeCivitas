@@ -44,7 +44,7 @@ import {
   type DemoSession,
   type DemoType,
 } from "./demo-data.js";
-import { DEMO_TOUR_NAME, type DemoTour } from "./demo-tour.js";
+import { DEMO_TOUR_NAME, type DemoTour, type NamedDemoTour } from "./demo-tour.js";
 import type { Bridge, HostLimits, HostTopic, Unsubscribe } from "./types.js";
 
 /** The code of an `error` for something the demo cannot do; the window says its message. */
@@ -90,6 +90,7 @@ export const UNAVAILABLE: Record<Exclude<ViewMessageType, Answered>, HostTopic> 
   "zoning.get": "save",
   "zoning.set": "save",
   "zoning.reset": "save",
+  "zoning.origin": "save",
   "lots.swap": "save",
   "lots.move": "save",
   "lots.free": "save",
@@ -108,6 +109,8 @@ export const UNAVAILABLE: Record<Exclude<ViewMessageType, Answered>, HostTopic> 
   resurvey: "analyse",
   resurveyUndo: "analyse",
   exportParts: "analyse",
+  // The landscape: where nothing is saved the window keeps the choice itself and never sends it.
+  scenery: "save",
   "domainRules.preview": "analyse",
   "domainRules.write": "analyse",
   "layerRules.preview": "analyse",
@@ -148,7 +151,8 @@ export class DemoBridge implements Bridge {
   private status: ModelStatus | null = null;
   private graph: Promise<{ model: Model; derived: Derived }> | null = null;
   private members: Promise<DemoMemberIndex> | null = null;
-  private tourData: DemoTour | null = null;
+  /** The tours of the list: the one made from the model first, then the solution's own (`DemoSession.curated`). */
+  private tourData: NamedDemoTour[] = [];
   private seq = 0;
   private lastAction = 0;
   private closed = false;
@@ -168,7 +172,9 @@ export class DemoBridge implements Bridge {
     try {
       session = (await this.read("data/session.json")) as DemoSession;
       if (session.format !== DEMO_FORMAT) throw new Error(`format ${String(session.format)}`);
-      this.tourData = (await this.read("data/tour.json")) as DemoTour;
+      const made = (await this.read("data/tour.json")) as DemoTour;
+      const curated = (session.curated ?? 0) > 0 ? ((await this.read("data/curated-tours.json")) as NamedDemoTour[]) : [];
+      this.tourData = [{ name: DEMO_TOUR_NAME, ...made }, ...curated.filter((t) => t.name !== DEMO_TOUR_NAME)];
     } catch (error) {
       this.options.failed?.("data/session.json", error);
       return;
@@ -231,8 +237,7 @@ export class DemoBridge implements Bridge {
         return void this.answer(message.requestId, async () => ({ type: "files", requestId: message.requestId, tree: (await this.read("data/files.json")) as FileTree }));
       case "tour.control":
         if (message.action === "start") {
-          if (message.file === DEMO_TOUR_NAME) this.startTour();
-          else this.emit({ type: "error", ...(message.requestId !== undefined ? { requestId: message.requestId } : {}), code: "no-tour", message: m("save") });
+          if (message.file === undefined || !this.startTour(message.file)) this.emit({ type: "error", ...(message.requestId !== undefined ? { requestId: message.requestId } : {}), code: "no-tour", message: m("save") });
           return;
         }
         return this.tour.control(message.action, message.at, message.index, message.auto === true);
@@ -266,7 +271,7 @@ export class DemoBridge implements Bridge {
     this.unsubscribeLocale = null;
   }
 
-  private emit(message: ServerMessage): void {
+  protected emit(message: ServerMessage): void {
     if (this.closed) return;
     this.messageHandlers.forEach((h) => h(message));
   }
@@ -320,22 +325,29 @@ export class DemoBridge implements Bridge {
     return { type: "arcs", requestId, arcs: this.options.logic.withUncertainReasons(arcs, model), truncated, ...(groups.length > 0 ? { groups } : {}) };
   }
 
-  /** The demo tour, listed as a built-in one: it is made from the model, and nothing of it can be edited or saved. */
+  /**
+   * The tours, listed as built-in ones: the one made from the model and those the page carries; nothing of them can be
+   * edited or saved here.
+   */
   private emitTours(): void {
-    const tour = this.tourData?.tour;
-    if (!tour) return;
-    const title = (locale() === "de" ? tour.titles?.find((t) => t.lang === "de")?.title : undefined) ?? tour.title;
+    if (this.tourData.length === 0) return;
+    const lang = locale();
     this.emit({
       type: "tours",
       tours: [],
-      builtins: [{ name: DEMO_TOUR_NAME, title, ...(tour.titles ? { titles: tour.titles } : {}), stations: tour.stations.length, outdated: 0, level: tour.level, lang: tour.lang, origin: tour.origin, problems: 0 }],
+      builtins: this.tourData.map(({ name, tour }) => {
+        const title = (lang !== tour.lang ? tour.titles?.find((t) => t.lang.toLowerCase().split("-")[0] === lang)?.title : undefined) ?? tour.title;
+        return { name, title, ...(tour.titles ? { titles: tour.titles } : {}), stations: tour.stations.length, outdated: 0, level: tour.level, lang: tour.lang, origin: tour.origin, problems: 0 };
+      }),
     });
   }
 
-  private startTour(): void {
-    const data = this.tourData;
-    if (!data) return;
+  /** Starts a tour of the list by its name; false when there is none of that name. */
+  private startTour(name: string): boolean {
+    const data = this.tourData.find((t) => t.name === name);
+    if (!data) return false;
     this.tour.start(data.tour, (ref) => (Object.hasOwn(data.labels, ref) ? { id: ref, label: data.labels[ref]! } : null));
+    return true;
   }
 
   /** As the server does with its tours: a navigation of the user pauses a playing tour. */

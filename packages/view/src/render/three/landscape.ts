@@ -30,7 +30,7 @@ import {
 } from "three";
 import type { LandScene } from "../land-scene.js";
 import { boxInFrustum } from "../math.js";
-import { LAND_COLORS, TOWN_DUSK } from "../town-colors.js";
+import { TOWN_DUSK, type LAND_COLORS } from "../town-colors.js";
 import { NodeState } from "../types.js";
 import type { SharedUniforms } from "./buildings.js";
 import {
@@ -44,9 +44,6 @@ import {
 import { GROUND_DEPTH, GROUND_ORDER } from "./ground-order.js";
 import { markRestDepth } from "./rest-cache.js";
 import { noiseTexture, THEME, type ThemeColors } from "./theme.js";
-
-/** What water mirrors at a flat angle: the sky at the horizon by day, a subdued sky at night. */
-const SHEEN = { day: "#eef2f6", night: "#4f6a86" } as const;
 
 export class LandscapeLayer {
   readonly group = new Group();
@@ -71,7 +68,7 @@ export class LandscapeLayer {
     shared: SharedUniforms,
     colors: ThemeColors,
   ) {
-    const pair = (key: keyof typeof LAND_COLORS) => colors.pair(LAND_COLORS[key].day, LAND_COLORS[key].night);
+    const pair = (key: keyof typeof LAND_COLORS) => colors.land(key);
     const material = (vertexShader: string, fragmentShader: string, uniforms: Record<string, IUniform>, extra: Partial<ConstructorParameters<typeof ShaderMaterial>[0]> = {}) => {
       const m = new ShaderMaterial({ vertexShader, fragmentShader, uniforms: { ...shared, ...uniforms }, ...extra });
       this.materials.push(m);
@@ -133,7 +130,7 @@ export class LandscapeLayer {
           uLand: colors.of("meadow"),
           uMuted: colors.of("land"),
           uOutline: colors.of("outline"),
-          uSheen: colors.pair(SHEEN.day, SHEEN.night),
+          uSheen: colors.sheen(),
           uWaterDusk: colors.dusk(TOWN_DUSK.water),
           uGreenDusk: colors.dusk(TOWN_DUSK.green),
           uStoneDusk: colors.dusk(TOWN_DUSK.stone),

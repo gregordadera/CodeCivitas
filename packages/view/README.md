@@ -345,12 +345,17 @@ src/bridge/websocket.ts   WebSocketBridge: hello on every (re)connect, reconnect
                           is gone (ended, or started again with a new token) from a short drop
 src/app/server-lost.ts    what the window says then, and what to do; no DOM
 src/app/view-app.ts       ViewApp: scene, selection, acks, user priority, leading view; no DOM, tested in Node
+src/app/view-app/         its parts, each owning its state (core, navigation, scenes, reports, messages, walks, painter, …);
+                          host.ts and wiring.ts connect them, view-app.ts only forwards
 src/app/first-start.ts    what happens by itself after opening: building land, build-up, first flight; no DOM
 src/app/browser-env.ts    what the first start needs from the browser: memory, motion preference, visibility
 src/app/appearance.ts     light and dark mode: setting, system, cookie, what the switch says; no DOM
 src/app/graphics.ts       graphics level: setting, cookies, what the switch and the commands say; no DOM
 src/app/agents.ts         which agents are connected and whether they work (20 s after a scene); no DOM
-src/app/window.ts         shell: draws the interface and passes pointer and key input to ViewApp
+src/app/window.ts         shell: starts the parts of the window in the order of the page
+src/app/window/           the parts of the window (panels, card, legend, map, input …); they share their
+                          state through `WindowContext` (`window/context.ts`); they draw the interface
+                          and pass pointer and key input to ViewApp
 src/ui/search.ts          search index over the city package, ranking, commands          ┐
 src/ui/history.ts         back and forward over whole views (selection, lens, focus)    │ no DOM,
 src/ui/places.ts          path bar, children and siblings, card of a place, data state  │ tested in Node
@@ -376,6 +381,10 @@ third-party-licenses.ts   build plugin: writes dist/window/THIRD_PARTY_LICENSES.
   server (members come from the server a moment later, `InvoiceService.Issue` narrows to a type): exact name, then prefix, initials (`IS` → InvoiceService), a word in the name, any part of it, the place.
   More words narrow the place ("billing invoice"). `>` lists only commands. 100,000 types: under 25 ms per query,
   the index is built once in about 80 ms while the browser is idle.
+- **Copy as diagram** (on the selection card and in the search) copies the selection with its direct neighbours,
+  under the lens Path the way shown, and without a selection the projects, as a Mermaid flowchart in a Markdown
+  block, ready for a pull request or a document. Arrows point from the dependant to its dependency, dotted ones are
+  uncertain; boxes by project and namespace; at most 40 boxes, the rest drawn together or counted as "… n more".
 - **Path bar**: every place is a button; `›` opens the other parts of the place before it. Long paths fold the
   middle into `… `; a namespace named like its project (its root namespace) is shown once.
 - **Back and forward** (`Alt+←`, `Alt+→`, `Backspace`) remember whole views: selection, lens and focus settings.
@@ -942,6 +951,10 @@ press): onto a building of the same size in its district (swap, both shown as gh
 way is hatched red); another district shows a dashed outline and asks whether to make a proposal. A few words beside
 the pointer say what letting go does. `Esc` cancels the drag only; undo works as for the card.
 
+**Origin of the zoning** (`app/zoning-origin.ts`). The bar of the build mode has a row about where the zoning comes
+from: from the repository, your own (and whether the repository brings another), "Adopt the repository's zoning…"
+(asks first) and "Back to my zoning (time)". A switch clears undo and redo.
+
 ## Lenses that rate: Complexity and Layers
 
 `render/lens-ramp.ts` holds the ramp of the tiers (from the middle of viridis: lighter is more complex, brightness
@@ -1015,6 +1028,13 @@ moving map shifts and scales, and painted sharp again at rest (L overview, panni
 in `flat-arcs.ts`) and the others as fine lines under them, so the map shows through; `stats().arcs` names the two
 numbers and the legend says "1,800 more arcs as fine lines" (`fineArcsLegend`).
 In the overview of a large city what a lens lights keeps at least 1.5 px (`litRects`).
+`FlatCityRenderer` (`flat-renderer.ts`) keeps mounting, disposing and `stats()` and hands every other member on to its
+parts under `flat-renderer/`: frames (`loop.ts`), the city and what a lens sets on it (`city.ts`), ground and buildings
+(`world.ts`), pictures of them and the postcard (`pictures.ts`), arcs (`arcs.ts`), what lies over the ground
+(`overlay.ts`), names (`labels.ts`), camera motion and input (`motion.ts`), picks (`picks.ts`), previews and marks
+(`marks.ts`). What more than one place uses lives in `state.ts`; the parts call each other through `host.ts` (made in
+`wiring.ts`). `test/flat-renderer-trace.test.ts` runs the whole map on recording canvases (`test/flat-trace-kit.ts`);
+with `FLAT_TRACE_DIR` a run writes its trace, with `FLAT_TRACE_EXPECT` it must match one written before.
 
 ## Languages
 

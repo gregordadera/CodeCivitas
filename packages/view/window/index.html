@@ -2467,8 +2467,10 @@
        * stays usable around it. The note in the location bar opens it again after "Later".
        */
       /* The note about motion stands where the prompt of the start check does; the two never show together. */
+      /* So does the note that offers a landscape when a solution is opened for the first time. */
       #start-notice,
-      #motion-notice {
+      #motion-notice,
+      #scenery-notice {
         position: absolute;
         z-index: 3;
         left: calc(var(--city-l) + var(--city-w) / 2);
@@ -2487,23 +2489,43 @@
       }
       #start-notice[hidden],
       #motion-notice[hidden],
+      #scenery-notice[hidden],
       #start-hint[hidden] {
         display: none;
       }
-      #motion-notice .words {
+      #motion-notice .words,
+      #scenery-notice .words {
         display: flex;
         flex-direction: column;
         gap: 4px;
         overflow-wrap: anywhere;
       }
-      #motion-notice .actions {
+      #motion-notice .actions,
+      #scenery-notice .actions {
         display: flex;
         flex-wrap: wrap;
         gap: 6px;
         justify-content: flex-end;
       }
-      #motion-notice .actions button {
+      #motion-notice .actions button,
+      #scenery-notice .actions button {
         padding: 3px 10px;
+      }
+      /* Three samples of the ground of a landscape on its button: open land, the belt around a city, water. */
+      #scenery-notice .actions button {
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+      }
+      #scenery-notice .samples {
+        display: inline-flex;
+        border: 1px solid var(--line);
+        border-radius: 3px;
+        overflow: hidden;
+      }
+      #scenery-notice .samples i {
+        width: 9px;
+        height: 14px;
       }
       #motion-notice .actions button.primary {
         border-color: var(--accent);
@@ -4073,7 +4095,7 @@
         bottom: calc(var(--city-b) + 14px + var(--tour-h, 0px));
       }
       /* Presenting a tour (02 §7 "Vollbild"): only the city and the tour bar; the rest fades out after a moment. */
-      body.presenting :is(#top, #rail, #panel, #legend, #card, #filters, #mapbox, #code, #anchor, #caption, #welcome, #build-bar, #chronicle-notice, #start-notice, #motion-notice) {
+      body.presenting :is(#top, #rail, #panel, #legend, #card, #filters, #mapbox, #code, #anchor, #caption, #welcome, #build-bar, #chronicle-notice, #start-notice, #motion-notice, #scenery-notice) {
         visibility: hidden;
         opacity: 0;
         pointer-events: none;
@@ -4712,6 +4734,7 @@
       <div id="start-notice-actions"></div>
     </section>
     <section id="motion-notice" class="panel" role="region" hidden></section>
+    <section id="scenery-notice" class="panel" role="region" hidden></section>
     <section id="code" class="panel dock" data-i18n-aria-label="code" hidden></section>
     <footer id="legend" class="panel dock" data-i18n-aria-label="legend"><div class="items" id="legend-items"></div><button id="key-open" aria-controls="panel" data-i18n-title="keyTitle" data-i18n="key"></button><span class="facts" id="facts"></span></footer>
     <div id="floor-tip" class="panel" role="tooltip" hidden></div>
