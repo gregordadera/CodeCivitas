@@ -151,5 +151,6 @@ describe.skipIf(!built)("codecivitas bookmarks export: the command", () => {
     const no = run([], home, empty);
     expect(no.status).toBe(2);
     expect(no.stderr).toContain("No .sln, .slnx or .slnf was found here");
-  });
+    // Several starts of the command in one test: the default 5 s is too short on a busy machine.
+  }, 60_000);
 });

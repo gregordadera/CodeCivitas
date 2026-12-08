@@ -6,7 +6,11 @@
 import { busyMetres, inside, intersects, pathCost, segmentRect, wetLength, type Rect, type Tracks } from "./landscape-common.js";
 import { LAYOUT } from "./params.js";
 
-/** Rounds of `straighten`; a way rarely needs more than two. */
+/**
+ * Rounds of `straighten`, at most. In the layouts of the tests (some 30,000 ways) the first round always made the way
+ * as straight as it gets: when it moved a stretch, the second found nothing cheaper. The limit stays a guard, not a
+ * measure: a round costs little when it finds nothing.
+ */
 const STRAIGHTEN_ROUNDS = 8;
 
 /**

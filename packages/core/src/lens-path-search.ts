@@ -148,10 +148,9 @@ function reachBuffers(pg: PathGraph, slot: number): { layer: Int32Array; queue: 
 
 export function search(pg: PathGraph, seeds: readonly number[], o: SearchOptions): Search {
   const k = o.k;
-  const kk = Math.max(1, k);
   // Buffers kept with the graph (a question at L would otherwise allocate about 13 MB); only what is read before it is
   // written is cleared: the layers and the label counts.
-  const buf = scoredBuffers(pg, kk);
+  const buf = scoredBuffers(pg, k);
   const { layer: layerOf, score, pred, predLabel, entry, how, labels } = buf;
   layerOf.fill(0);
   labels.fill(0);
@@ -166,14 +165,12 @@ export function search(pg: PathGraph, seeds: readonly number[], o: SearchOptions
     seed[v] = 1;
     const st = 2 * v;
     layerOf[st] = 1;
-    if (k > 0) {
-      labels[st] = 1;
-      score[st * k] = 0;
-      predLabel[st * k] = 0;
-      how[st * k] = 0;
-      pred[st * k] = -1;
-      entry[st * k] = -1;
-    }
+    labels[st] = 1;
+    score[st * k] = 0;
+    predLabel[st * k] = 0;
+    how[st * k] = 0;
+    pred[st * k] = -1;
+    entry[st * k] = -1;
     frontier.push(st);
   }
   let depth = 0;
@@ -206,20 +203,19 @@ export function search(pg: PathGraph, seeds: readonly number[], o: SearchOptions
       const d = layerOf[to]!;
       if (d !== 0 && d !== L) return;
       if (to & 1) {
-        // The state with the bit allows less: not where the node was reached without it before (or, with distances
-        // only, at all). The state without the bit is reached even after the one with it: it allows more.
+        // The state with the bit allows less: not where the node was reached without it before. The state without the
+        // bit is reached even after the one with it: it allows more.
         const other = layerOf[to ^ 1]!;
-        if (other !== 0 && (other < L || k === 0)) return;
+        if (other !== 0 && other < L) return;
       }
       if (d === 0) {
         layerOf[to] = L;
         layer.push(to);
       }
-      if (k === 0) return;
       for (let j = 0; j < labels[from]!; j++) insert(to, score[from * k + j]! + cost, from, j, e, h);
     }
   }
-  return { layer: layerOf, score, pred, predLabel, entry, how, labels, k: kk, out: o.out, depth };
+  return { layer: layerOf, score, pred, predLabel, entry, how, labels, k, out: o.out, depth };
 
   /** The walks of label `ja` at state `a` and label `jb` at state `b` (same layer) pass the same nodes. */
   function sameNodes(a: number, ja: number, b: number, jb: number): boolean {
@@ -364,7 +360,7 @@ export function nodeDist(s: Search, v: number): number {
   return (a === 0 ? b : b === 0 ? a : Math.min(a, b)) - 1;
 }
 
-/** The labels of a node at its layer, both states, best first. */
+/** The labels of a node at its layer, both states, unsorted: `simpleWays` sorts those of all its targets at once. */
 export function nodeLabels(s: Search, v: number): { st: number; j: number; score: number }[] {
   const d = nodeDist(s, v);
   const out: { st: number; j: number; score: number }[] = [];
@@ -373,7 +369,7 @@ export function nodeLabels(s: Search, v: number): { st: number; j: number; score
     if (s.layer[st] !== d + 1) continue;
     for (let j = 0; j < s.labels[st]!; j++) out.push({ st, j, score: s.score[st * s.k + j]! });
   }
-  return out.sort((a, b) => a.score - b.score || a.st - b.st || a.j - b.j);
+  return out;
 }
 
 /** The way of label `j` at state `st`: from the seed to its node (forward), or from its node to the seed (backward). */

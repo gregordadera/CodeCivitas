@@ -10,6 +10,7 @@
  */
 
 import { BufferAttribute, BufferGeometry, Group, Mesh, ShaderMaterial, Vector4, type IUniform } from "three";
+import type { GrowthShare } from "../growth.js";
 import { AREA_BEACON, POINTER, type PointerTarget } from "../pointer-mark.js";
 import { rgb } from "./theme.js";
 import type { SharedUniforms } from "./buildings.js";
@@ -166,6 +167,8 @@ export class PointerLayer {
   private readonly anchor = new Vector4();
   private readonly rect = new Vector4();
   private readonly ping: IUniform<number> = { value: -1 };
+  /** The share of its height every building has while a build-up runs (`setGrowth`); null: everything stands. */
+  private share: GrowthShare | null = null;
 
   constructor(
     private readonly shared: SharedUniforms,
@@ -224,7 +227,7 @@ export class PointerLayer {
       return;
     }
     const [x, z, w, d] = target.rect;
-    this.anchor.set(target.anchor[0], target.anchor[1], target.anchor[2], target.size);
+    this.place();
     this.beacon.uniforms["uArea"]!.value = target.kind === "area" ? 1 : 0;
     this.rect.set(x, z, w, d);
     if (target.kind === "building") {
@@ -235,6 +238,23 @@ export class PointerLayer {
       pointer.set(0, 0, 0, 0);
       plate.set(x, z, w, d);
     }
+  }
+
+  /**
+   * A build-up runs (`share`: the share of its height every building has now) or is over (null): the beacon stands on
+   * the roof of its building as high as that is. Writes a uniform only.
+   */
+  setGrowth(share: GrowthShare | null): void {
+    this.share = share;
+    this.place();
+  }
+
+  /** Where the beacon stands: at the anchor of its target, on a building that rises as high as the building is. */
+  private place(): void {
+    const target = this.target;
+    if (!target) return;
+    const share = this.share && target.kind === "building" ? this.share(target.node) : 1;
+    this.anchor.set(target.anchor[0], target.anchor[1] * share, target.anchor[2], target.size);
   }
 
   /** Phase of the ping (0..1), or null where it stands still. */

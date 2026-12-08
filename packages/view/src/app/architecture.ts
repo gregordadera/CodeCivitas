@@ -727,7 +727,6 @@ function upperLayers(city: CityPackage, r: ArchitectureResult, node: number): st
   return r.layers.filter((b) => b.from === own.index).map((b) => city.layerInfo?.layers[b.to]?.value ?? "?");
 }
 
-/** What the card says first in this lens. */
 /**
  * The card of a selection of several buildings: when all lie in one cycle of types (a row of the list selects its
  * members), what that cycle is and where to cut it; otherwise nothing.
@@ -739,6 +738,7 @@ export function architectureSelectionCard(city: CityPackage | null, r: Architect
   return cycleSentence(city, r.types.cycles[c]!, "type");
 }
 
+/** What the card says first in this lens. */
 export function architectureCard(city: CityPackage | null, r: ArchitectureState, node: number): string[] | null {
   if (!city || !isReady(r) || !r.available) return null;
   const b = r.bits[node]!;

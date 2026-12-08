@@ -2,7 +2,8 @@
  * What the user asks of the whole city: a new analysis (`reanalyze`, way 2) and surveying the
  * city anew (`resurvey`, its undo `resurveyUndo`; contract "Surveying the city anew"). Pure logic
  * without DOM or three.js: the requests to the server, their answers and refusals, and the words of the window. The
- * window (`window.ts`) draws the button of the analysis, the question in the bar of the build mode and the notes.
+ * window draws the button of the analysis (`window/data-state.ts`), the question in the bar of the build mode
+ * (`window/build-mode.ts`) and the notes (`window/refresh.ts`).
  *
  * Decisions:
  *

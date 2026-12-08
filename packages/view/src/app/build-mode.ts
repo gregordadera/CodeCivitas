@@ -1,7 +1,7 @@
 /**
  * The build mode: the user changes what a building is, where it stands in its district and where a
  * district stands in its city, and swaps two buildings of the same footprint. Pure logic without DOM or three.js:
- * the requests to the server, what came back, and undo and redo as a stack. The window (`window.ts`) draws it.
+ * the requests to the server, what came back, and undo and redo as a stack. The window (`window/build-mode.ts`) draws it.
  *
  * - Every change goes to the server at once (`zoning.set`, `zoning.reset`, `lots.swap`) and is kept there; the city
  *   comes back laid out anew. Nothing is kept in the window but the way back.

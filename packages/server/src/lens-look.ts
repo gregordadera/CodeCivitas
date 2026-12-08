@@ -84,7 +84,6 @@ import {
   type ArchitectureLevel,
   type ArchitectureResult,
   type ImpactResult,
-  classOf,
   COMPLEXITY_METRICS,
   EFFECT_METRICS,
   SECURITY_METRICS,

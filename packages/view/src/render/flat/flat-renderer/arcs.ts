@@ -145,10 +145,11 @@ export class FlatArcs {
   paintArcs(ctx: CanvasRenderingContext2D, camera: FlatCamera, ratio: number, capture: boolean, moving: boolean): void {
     const curves = this.map.curves;
     if (capture) {
-      if (curves.length > 0 && !this.map.growTiles) this.strokeAllArcs(ctx, camera, ratio);
+      if (curves.length > 0 && !this.map.growTiles && !this.map.growNodes) this.strokeAllArcs(ctx, camera, ratio);
       return;
     }
-    if (curves.length === 0 || this.map.growTiles) {
+    // While buildings rise the arcs wait, as in the city: an arc to a building that is not there would end in the air.
+    if (curves.length === 0 || this.map.growTiles || this.map.growNodes) {
       this.dropArcLayer();
       return;
     }
@@ -169,7 +170,7 @@ export class FlatArcs {
 
   /** A picture of the arcs is being painted, or will be in this frame: the scale changes. */
   arcsBusy(): boolean {
-    return this.map.arcLayerOn && this.map.curves.length > 0 && !this.map.growTiles && (this.arcBack !== null || performance.now() - this.map.scaledAt < SNAPSHOT_SETTLE_MS);
+    return this.map.arcLayerOn && this.map.curves.length > 0 && !this.map.growTiles && !this.map.growNodes && (this.arcBack !== null || performance.now() - this.map.scaledAt < SNAPSHOT_SETTLE_MS);
   }
 
   private strokeAllArcs(ctx: CanvasRenderingContext2D, camera: FlatCamera, ratio: number): void {

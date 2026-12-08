@@ -189,4 +189,8 @@ export interface ServerHost {
   // --- show and look (`show-desk.ts`, `look-desk.ts`) ---
   readonly lastShown: { scene: ResolvedScene; report: ViewReport; at: number } | null;
   notesToldNo: number;
+
+  // --- the jump from the user's editor (`editor-jump.ts`) ---
+  /** The line `look` adds when the selection came from the editor (`codecivitas show`), or null. */
+  editorJumpLine(select: readonly string[]): string | null;
 }

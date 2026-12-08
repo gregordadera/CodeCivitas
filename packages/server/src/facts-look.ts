@@ -27,7 +27,7 @@ import {
 } from "@codecivitas/core";
 import { DOMAIN_RULES_TOOL } from "./domain-rules.js";
 import { codeFactsOf } from "./code-facts.js";
-import { facts215Lines, findingsLensLines, lens215Lines, selection215Lines } from "./facts-215.js";
+import { facts215Lines, lens215Lines, selection215Lines } from "./facts-215.js";
 import type { LensMetric } from "@codecivitas/core";
 
 const fmt = (n: number) => n.toLocaleString("en-US");
@@ -308,11 +308,6 @@ function cycleThrough(model: Model, types: readonly string[], id: string): strin
 export const FACT_LENSES: readonly string[] = ["domain", "security", "health", "effects", "wiring"];
 
 /**
- * What the lenses Domain, Security and Health show, for `look` and `show` when the scene's lens is
- * one of them: one or two sentences from the lens data (`codeFactsOf`), and why a lens has nothing to show. Empty for
- * any other lens.
- */
-/**
  * The view of the lens Health the window shows, by the window's rule (`healthViewOf` in the view):
  * the one asked for (`scene.healthView`), else the compiler when it ran, else the refactor list; a coverage file alone
  * (no compiler run, no refactor list) shows its view.
@@ -327,6 +322,11 @@ export function healthViewShown(model: Model, asked: HealthView | undefined, cov
   return ran || !f.refactor ? "compiler" : "refactor";
 }
 
+/**
+ * What the lenses Domain, Security and Health show, for `look` and `show` when the scene's lens is
+ * one of them: one or two sentences from the lens data (`codeFactsOf`), and why a lens has nothing to show. Empty for
+ * any other lens.
+ */
 export function factLensLines(model: Model, lens: string, way?: "agent" | "provider", metric?: LensMetric | null): string[] {
   if (!FACT_LENSES.includes(lens)) return [];
   const f = codeFactsOf(model);

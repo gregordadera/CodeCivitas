@@ -23,7 +23,6 @@ import type {
   ArchitectureOfInput,
   CityPackage,
   CityPlan,
-  CodeFacts,
   LayoutZoning,
   Model,
   ModelPrint,

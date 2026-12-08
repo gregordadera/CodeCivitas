@@ -28,7 +28,6 @@ import {
   EDGE_KINDS,
   factsOf,
   GATE_KINDS,
-  gatesOf,
   isGateKind,
   NodeKind,
   Flag,

@@ -75,7 +75,12 @@ export function boundsOf(city: CityPackage, group: number): Rect {
   return bounds;
 }
 
-/** The sides of the inner border of a group, as bits (`rimsWanted`, `CityPlan.rims`). */
+/**
+ * The sides of the inner border of a group, as bits (`rimsWanted`, `CityPlan.rims`). `North` is written in the plan
+ * like the others and read wherever a pad is measured, but no layout seen so far sets it: a way along the north strip
+ * of a river was always far from the border of its group. It stays, as a kept plan may hold it and a later layout may
+ * set it.
+ */
 export const RimSide = { North: 1, East: 2, South: 4, West: 8 } as const;
 
 /** A way runs along a river when its deck lies in the belt for longer than this; less is the turn of a corner. */

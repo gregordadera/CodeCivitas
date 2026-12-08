@@ -49,17 +49,20 @@
 import { spawn } from "node:child_process";
 import { appendFileSync, mkdirSync, writeFileSync, existsSync, readFileSync } from "node:fs";
 import { connect } from "node:net";
+import { homedir } from "node:os";
 import { dirname, basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { Server } from "@modelcontextprotocol/sdk/server/index.js";
-import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
-import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
 
 const version = process.env.FAKE_AICB_VERSION ?? "0.5.530.155+0123abc";
 if (process.argv.includes("--version")) {
   process.stdout.write(`${version}\n`);
   process.exit(0);
 }
+// The MCP SDK only after `--version`: loading it is most of a start (0.4 s idle, seconds on a busy machine), and
+// `--version` answers without it, as AICB does.
+const { Server } = await import("@modelcontextprotocol/sdk/server/index.js");
+const { StdioServerTransport } = await import("@modelcontextprotocol/sdk/server/stdio.js");
+const { CallToolRequestSchema, ListToolsRequestSchema } = await import("@modelcontextprotocol/sdk/types.js");
 const atLeast = (min) => {
   const a = version.split("+")[0].split(".").map(Number);
   const b = min.split(".").map(Number);
@@ -78,6 +81,12 @@ const sharedAsked = /^(1|true)$/i.test((process.env.AICB_SHARED ?? "").trim()) |
 // "always": AICB ends with exit code 2 at start whether shared mode was asked or not.
 const goneAtStart = process.env.FAKE_AICB_GONE_AT_START;
 if (goneAtStart === "always" || (sharedPipe && sharedAsked && goneAtStart === "1")) process.exit(2);
+// FAKE_AICB_LEAN_FAILS "1": a start with the lean tool set (the helper AICB of `withLeanAicb`) writes a line naming a
+// file in the user's home and ends before it answers; a start with another tool set runs as usual.
+if (process.env.FAKE_AICB_LEAN_FAILS === "1" && process.env.AICB_MCP_TOOLS === "lean,model-export") {
+  process.stderr.write(`Unhandled exception. System.IO.IOException: ${join(homedir(), ".aicb", "config.db")} is locked.\n`);
+  process.exit(1);
+}
 
 /** Connects to the pipe, starting the server once when nobody answers (not as a child: it outlives this process). */
 async function reach(pipe) {

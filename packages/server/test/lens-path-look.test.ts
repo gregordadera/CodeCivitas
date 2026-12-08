@@ -69,6 +69,23 @@ describe("look and show in the lens Path", () => {
     expect(lines[1]).toMatch(/^Way 1 \(only calls\): 1 S = .* 6 calls \(1 location\) T = /);
   });
 
+  it("says when the search ran out of variants before any way that passes every type once", () => {
+    // 65 stages, each with walks that pass a type twice (core: lens-path.test.ts): the variants run out first.
+    const names: string[] = Array.from({ length: 66 }, (_, i) => `S${i}`);
+    const edges: [string, string, "inherit" | "call" | "use", number][] = [];
+    const at = (n: string) => `App|App.${n}`;
+    for (let i = 0; i < 65; i++) {
+      names.push(`I${i}`, `C${i}`, `D${i}`, `E${i}`);
+      edges.push([at(`S${i}`), at(`I${i}`), "inherit", 1], [at(`I${i}`), at(`C${i}`), "call", 1], [at(`C${i}`), at(`I${i}`), "call", 1], [at(`S${i + 1}`), at(`I${i}`), "inherit", 1]);
+      edges.push([at(`S${i}`), at(`D${i}`), "use", 1], [at(`D${i}`), at(`C${i}`), "call", 1], [at(`C${i}`), at(`E${i}`), "use", 1], [at(`E${i}`), at(`S${i + 1}`), "use", 1]);
+    }
+    const s = new ModelStore(makeModel([{ name: "App" }], names.map((name) => ({ project: "App", ns: "App", name })), edges), null);
+    const lines = pathLook(s.city, [tid(at("S0")), tid(at("S65"))], null, null, (id) => s.label(id));
+    expect(lines[0]).toBe(
+      `Path from S0 = ${tid(at("S0"))} to S65 = ${tid(at("S65"))}: no way found within the search limit. The shortest walks come back to a type they passed, which is no way; a longer way that passes each type once may exist.`,
+    );
+  });
+
   it("gives the way between two types, or says there is none and gives the way back", () => {
     const lines = pathLook(store.city, [CONTROLLER, STATE], null, null, label);
     expect(lines[0]).toBe(`Path from InvoiceController = ${CONTROLLER} to InvoiceState = ${STATE}: 2 steps (2 ways of 2 steps; the best by kind of step).`);

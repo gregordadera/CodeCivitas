@@ -4,7 +4,7 @@
  * Home frames the whole solution and Backspace goes back, from the city and from the bars around it. In the code, a
  * panel, the card, a list, a menu or a dialog Home has a meaning of its own (to the start of the line, the list, the
  * text), so both keys stay there: the window neither acts nor takes the browser's own step away. Fields, the editor
- * and select lists are asked before (`typing`, `choosing` in `window.ts`) and keep every key.
+ * and select lists are asked before (`typing`, `choosing` in `window/input.ts`) and keep every key.
  */
 
 /** The places where Home and Backspace are left to what has the focus. */

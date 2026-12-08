@@ -68,6 +68,7 @@ import { ZoningDesk } from "./app/zoning-desk.js";
 import { SolutionLists } from "./app/solution-lists.js";
 import { ShowDesk } from "./app/show-desk.js";
 import { LookDesk } from "./app/look-desk.js";
+import { EditorJumpDesk, type EditorJumpInput, type EditorJumpResult } from "./app/editor-jump.js";
 
 export {
   ACCEPT_DELAY_MS,
@@ -106,6 +107,7 @@ export class CodeCivitasServer {
   private readonly lists: SolutionLists;
   private readonly showDesk: ShowDesk;
   private readonly lookDesk: LookDesk;
+  private readonly editorJumpDesk: EditorJumpDesk;
   /**
    * Set at the start of `close`. Work that was under way then (a load from the watch or an export, a re-layout after a
    * comparison or an acceptance, an `open` still binding its port) ends early instead of starting timers, watchers or
@@ -197,6 +199,7 @@ export class CodeCivitasServer {
     this.lists = new SolutionLists(this.host, this.hub, options);
     this.showDesk = new ShowDesk(this.host, this.hub, options);
     this.lookDesk = new LookDesk(this.host, this.hub, options);
+    this.editorJumpDesk = new EditorJumpDesk(this.host, this.hub);
     const churn = options.churn ?? (options.sources === false ? false : {});
     this.churn = churn === false ? null : new ChurnTracker({ ...(options.log ? { log: options.log } : {}), ...churn });
     if (this.churn) this.churn.onChange = (c, city) => this.hub.setChurn(c, city);
@@ -311,12 +314,6 @@ export class CodeCivitasServer {
     return this.options.home ?? join(homedir(), ".codecivitas");
   }
 
-  /**
-   * The home folder holds what the server keeps of the user's solutions (bookmarks, notes, plans, snapshots of models,
-   * the chronicle): on Linux and macOS only its owner may open it (0700), as a folder the server makes and as the
-   * default folder made by an earlier version (0755 under the usual umask). A folder passed in `home` keeps its rights
-   * once it exists. Windows keeps the rights of the user's profile.
-   */
   /** The variables an AICB this server starts for a solution gets (way 2): where its footprint lines go. */
   trailEnvFor(solutionPath: string): Record<string, string> {
     if (!this.trail) return {};
@@ -324,6 +321,12 @@ export class CodeCivitasServer {
     return this.trail.envFor(solutionPath);
   }
 
+  /**
+   * The home folder holds what the server keeps of the user's solutions (bookmarks, notes, plans, snapshots of models,
+   * the chronicle): on Linux and macOS only its owner may open it (0700), as a folder the server makes and as the
+   * default folder made by an earlier version (0755 under the usual umask). A folder passed in `home` keeps its rights
+   * once it exists. Windows keeps the rights of the user's profile.
+   */
   private ensureHome(): void {
     if (process.platform === "win32") return;
     const home = this.home;
@@ -562,6 +565,16 @@ export class CodeCivitasServer {
     return this.showDesk.show(scene, bookmark, panel);
   }
 
+  /** `codecivitas show file:line` from the user's editor: `EditorJumpDesk.jump`. */
+  editorJump(input: EditorJumpInput): Promise<EditorJumpResult> {
+    return this.editorJumpDesk.jump(input);
+  }
+
+  /** The folder of the solution shown (paths of its model are relative to it), or null before one is known. */
+  get solutionFolder(): string | null {
+    return this.solution?.dir ?? this.hub.modelStore?.solutionDir ?? null;
+  }
+
   /** `codecivitas_look`: `LookDesk.look`. */
   look(search?: string, options: Omit<LookInput, "search"> = {}): Promise<LookResult> {
     return this.lookDesk.look(search, options);
@@ -709,6 +722,7 @@ export class CodeCivitasServer {
       // show-desk.ts
       get lastShown() { return self.showDesk.lastShown; },
       // look-desk.ts
+      editorJumpLine: (...a) => self.editorJumpDesk.lookLine(...a),
       get notesToldNo() { return self.lookDesk.notesToldNo; },
       set notesToldNo(v) { self.lookDesk.notesToldNo = v; },
     };

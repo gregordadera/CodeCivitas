@@ -5,7 +5,7 @@
  *
  * This file decides without DOM (tested in Node): the size stage of the window, where each zone lies, which
  * areas the bar shows and what they count, the catalog of lenses, the open panel, and the order in which `F6`
- * walks the zones. `app/window.ts` draws it.
+ * walks the zones. `app/window/cockpit.ts` draws it.
  *
  * Two rules keep it calm:
  * - Left is what I ask and where I go; right is what I clicked.

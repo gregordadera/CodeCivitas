@@ -11,6 +11,7 @@
  */
 export * from "./tools.js";
 export { CodeCivitasServer, modelPathIn, SERVER_VERSION, type ServerOptions } from "./app.js";
+export { jumpInputProblem, JUMP_LINE_MAX, JUMP_PATH_MAX, pathInside, type EditorJumpInput, type EditorJumpResult } from "./app/editor-jump.js";
 export {
   checkTourFolder,
   LINK_MESSAGE as TOURS_LINK_MESSAGE,

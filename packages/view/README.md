@@ -49,8 +49,11 @@ src/render/
   land-scene.ts     all of it for one package, and picking    │
   daylight.ts       appearance × lens → time of day           ┘
   three/            everything that touches three.js
-    renderer.ts     context lifetime, frame loop, wiring
+    renderer.ts     the renderer: hands every member on to its parts
+    renderer/       its parts: lifetime of the context, frame loop, what follows the camera, layers, city, camera
+                    motion, picks, previews, marks, sites, agents, graphics level, postcard, benchmark, stats
     camera-rig.ts   camera-controls plus map logic (pan, zoom to pointer, flights, map from above)
+    camera-rig/     its parts: place, projection, tilt, flights, steering, input, frame, lifetime
     buildings.ts    buildings and far-view blocks, one instanced draw call per tile and level
     plates.ts       ground plates for land, regions, cities, districts: meadow, water, asphalt, paving
     ground.ts       the sky, and the green on free land (parks, meadows, plazas, gravel)
@@ -64,6 +67,7 @@ src/render/
     dusk.ts         day and dusk: one uniform, the GLSL for it, the transition
     shaders.ts      GLSL of plates and labels
     building-shaders.ts  GLSL of the buildings: facade by form, windows, doors, annexes
+    building-shaders/    the GLSL pieces by task: vertex, fragment, walls, roofs, annexes, signs
     town-shaders.ts GLSL of sky, green, soft shadows, trees, people and cars
     arc-shaders.ts  GLSL of the arcs
     airport-shaders.ts  GLSL of the airfield, its buildings, the aircraft and their shadows
@@ -180,6 +184,10 @@ src/render/
 - **Build-up.** `grow(starts)` lets buildings rise: one start delay per building as an instance attribute, one
   clock uniform, the rise itself in the vertex shader. Nothing is rebuilt per frame, and frames are drawn
   continuously only while something grows. The clock ends on a timer, so it also ends in a hidden tab.
+  A far-view block in which some buildings rise and others stand is left out for the time of the build-up, and its
+  buildings are drawn one by one by a mesh that shares the data of the near level. What sits on a rising building is
+  moved on the CPU with every frame of the build-up (`setGrowth` of the layers), from pure rules in
+  `render/growth.ts`. With `sinkSeconds` the buildings sink first: the clock of the shader runs back.
 - **Building land.** A `site` package shows the project names on the lots; long names wrap at their dots.
 
 ### Townscape
@@ -1035,6 +1043,15 @@ parts under `flat-renderer/`: frames (`loop.ts`), the city and what a lens sets 
 (`marks.ts`). What more than one place uses lives in `state.ts`; the parts call each other through `host.ts` (made in
 `wiring.ts`). `test/flat-renderer-trace.test.ts` runs the whole map on recording canvases (`test/flat-trace-kit.ts`);
 with `FLAT_TRACE_DIR` a run writes its trace, with `FLAT_TRACE_EXPECT` it must match one written before.
+`ThreeCityRenderer` (`three/renderer.ts`) hands every member on to one of its parts under `three/renderer/`: the
+lifetime of the WebGL context (`lifetime.ts`), the frame loop (`loop.ts`), what follows the camera (`view.ts`), the
+layers of the scene (`layers.ts`), the city and what a lens sets on it (`city.ts`), camera motion (`motion.ts`), picks
+(`picks.ts`), previews (`previews.ts`), the trail and the mark of pointing (`marks.ts`), building sites (`sites.ts`),
+the agents at the airport (`agents.ts`), the graphics level (`detail.ts`), pictures (`postcard.ts`), the benchmark
+(`bench.ts`) and `stats()` (`report.ts`). What more than one part uses lives in `state.ts`; the parts call each other
+through `host.ts` (made in `wiring.ts`). `test/three-renderer-trace.test.ts` runs the whole 3D city on a WebGL 2
+context that writes down every call (`test/three-trace-kit.ts`): with `THREE_TRACE_DIR` set it writes the traces, with
+`THREE_TRACE_EXPECT` it compares with traces written before a change.
 
 ## Languages
 

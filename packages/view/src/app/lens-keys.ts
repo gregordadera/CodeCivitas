@@ -1,7 +1,7 @@
 /**
  * Keys of the lenses, without DOM: tested in Node.
  *
- * The digits 0 to 9 open ten lenses (`window.ts`, `cockpit.ts`). The three lenses Domain, Health and Security
+ * The digits 0 to 9 open ten lenses (`window/input.ts`, `ui/cockpit.ts`). The three lenses Domain, Health and Security
  * take Shift with the digits 1, 2 and 3, in the order of the catalog (Domain under "Understand", then Health and
  * Security under "Assess"). Effects and Wiring take Shift with 4 and 5: they type "$" and "%" on a
  * US or German layout, which the window does not listen to either.

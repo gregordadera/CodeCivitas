@@ -147,7 +147,7 @@ export class FlatPictures {
     else if (!this.snapshotOn && this.worldMs > SNAPSHOT_FROM_MS) this.snapshotOn = true;
     const same = (s: Snapshot | null | undefined): s is Snapshot => !!s && s.version === this.map.worldVersion && s.ratio === this.map.ratio && s.width === width && s.height === height;
     if (this.snapshotBack && !same(this.snapshotBack.snap)) this.dropSnapshotBack();
-    if (!this.snapshotOn || this.map.growTiles || !this.map.index) {
+    if (!this.snapshotOn || this.map.growTiles || this.map.growNodes || !this.map.index) {
       // The cost is taken with the pixels set (one read back), at rest and now and then while moving; often while
       // the scale changes, which changes the cost.
       const scaling = now - this.map.scaledAt < SNAPSHOT_SETTLE_MS;
@@ -159,7 +159,7 @@ export class FlatPictures {
         this.worldMs = performance.now() - t0;
       }
       this.map.worldFrameMs = this.worldMs;
-      if (resting || this.map.growTiles || !this.map.index) this.dropSnapshot();
+      if (resting || this.map.growTiles || this.map.growNodes || !this.map.index) this.dropSnapshot();
       else this.paintSnapshotAhead(pose, same);
       this.host.paintOver(ctx, camera, this.map.ratio, false, !resting);
       if (this.snapshotBack) this.host.invalidate();

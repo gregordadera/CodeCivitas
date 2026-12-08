@@ -6,6 +6,8 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AicbProvider, DEFAULT_AICB_LAUNCH } from "../src/index.js";
+// `aicb --version` of the stand-in answered without a process (see the module).
+import "./fake-version.js";
 
 const fake = fileURLToPath(new URL("./fake-aicb.mjs", import.meta.url));
 const providers: AicbProvider[] = [];

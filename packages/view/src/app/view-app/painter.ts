@@ -4,7 +4,7 @@
  * the first start.
  */
 
-import { cityGraph, NodeKind, type Arc, type ViewReport } from "@codecivitas/core";
+import { cityGraph, NodeKind, type Arc, type CityPackage, type ViewReport } from "@codecivitas/core";
 import { bodyHeightOf } from "../../render/cutaway.js";
 import { timeOfDay, type LensLight } from "../../render/daylight.js";
 import { NodeState, type LotMark } from "../../render/types.js";
@@ -82,6 +82,8 @@ export class LensPainter {
   arcsHeld = false;
   hovered: number | null = null;
   spotlight: number | null = null;
+  /** The buildings "grown anew" lights for a moment (`new-growth.ts`), with the city they are of. */
+  newlyGrown: { city: CityPackage; nodes: readonly number[] } | null = null;
   /** Counts what the lens paints, so the mini map redraws its areas only when they changed. */
   paintNo = 0;
   memberPaint: MemberPaint | null = null;
@@ -232,6 +234,8 @@ export class LensPainter {
     else states.fill(0);
     for (const i of this.host.selectedIndices()) states[i] = states[i]! | NodeState.Selected;
     if (this.spotlight !== null && this.spotlight < states.length) states[this.spotlight] = states[this.spotlight]! | NodeState.Highlighted;
+    // "Grown anew": lit over whatever the lens dims, so they are found again; what the lens hides stays hidden.
+    if (this.newlyGrown && this.newlyGrown.city === city) for (const i of this.newlyGrown.nodes) if (i < states.length) states[i] = (states[i]! & ~NodeState.Dimmed) | NodeState.Highlighted;
     if (this.hovered !== null && this.hovered < states.length) states[this.hovered] = states[this.hovered]! | NodeState.Hovered;
     this.host.renderer.setStates(states);
     this.host.checkSpecialHidden();
@@ -252,6 +256,12 @@ export class LensPainter {
     const paint = this.paint;
     const focus = paint?.mode === "focus";
     return { buildings, dimmed, incoming: focus ? paint.incoming : 0, outgoing: focus ? paint.outgoing : 0, ...(focus && paint.truncated ? { truncated: true } : {}) };
+  }
+
+  /** Lights the buildings "grown anew" (`new-growth.ts`), or none with null. */
+  markNew(city: CityPackage | null, nodes: readonly number[] | null): void {
+    this.newlyGrown = city && nodes && nodes.length > 0 ? { city, nodes } : null;
+    this.updateStates();
   }
 
   /** The first start changed what it shows: light up the node of its station, tell the shell. */

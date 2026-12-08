@@ -341,10 +341,25 @@ describe("attack 5: zoning and the build mode during a resurvey", () => {
     const model = sample(400);
     const s = await serve(model, { plan: stripPlan(model) });
     const target = model.types.find((t) => t.kind === "class" && !/Test/.test(t.project))!.id;
+    // The re-layout of the zoning waits `USER_RELAYOUT_DELAY_MS` (50 ms) after the answer. On a busy machine that
+    // timer ran out before the resurvey arrived, and the case was another one (two cities). The first re-layout the
+    // zoning asks for is held until the resurvey takes it over; any later one runs as usual.
+    const loader = (s.app as unknown as { loader: { scheduleRelayout(delayMs?: number): void; relayoutTimer: unknown } }).loader;
+    const schedule = loader.scheduleRelayout.bind(loader);
+    let held = false;
+    loader.scheduleRelayout = (delayMs?: number) => {
+      if (held) return schedule(delayMs);
+      held = true;
+      schedule(600_000);
+    };
     const z = await s.v.request({ type: "zoning.set", requestId: "z1", changes: [{ target, form: "post" }] } as never);
     expect(z.type).toBe("zoning");
+    expect(held).toBe(true);
+    expect(loader.relayoutTimer).not.toBeNull();
     const cities = s.v.messages.filter((m) => m.type === "city").length;
     expect(await ask(s.v, "resurvey")).toMatchObject({ type: "resurveyed" });
+    // Taken over: the timer is gone, it never lays the city out a second time.
+    expect(loader.relayoutTimer).toBeNull();
     await pause(1500);
     await settled(s.app);
     expect(s.app.hub.modelStore!.zoning?.layout.types?.get(target)).toBeDefined();

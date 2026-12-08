@@ -15,6 +15,7 @@ import {
   type NoticeBlockers,
 } from "../chronicle.js";
 import { formatNumber } from "../../ui/number.js";
+import { newGrowthButton, newGrowthText, type GrowthPeriod } from "../new-growth.js";
 import { w } from "../window-text.js";
 import { share, type WindowContext } from "./context.js";
 
@@ -30,7 +31,17 @@ export function setupUpkeep(ctx: WindowContext): void {
     get noticeBox() { return noticeBox; },
     get notice() { return notice; },
     get renderNotice() { return renderNotice; },
+    get growNew() { return growNew; },
   });
+
+  // --- "Grown anew": the buildings new since the last visit or the previous analysis rise once more -------------------
+
+  /** Runs it and says how many, since when; or why it cannot run. The city shows the rest. */
+  const growNew = (period: GrowthPeriod) => {
+    const run = app.growNew(period);
+    if ("refused" in run) return ctx.say(run.refused);
+    ctx.say(newGrowthText(run.found, run.still));
+  };
 
   // --- Upkeep: the city chronicle --------------------------------------------------------------------------------
 
@@ -74,7 +85,7 @@ export function setupUpkeep(ctx: WindowContext): void {
   const renderUpkeep = () => {
     const info = app.chronicle;
     const visit = app.changesFilter.visit === true && app.scene.lens === "changes";
-    const key = `${app.chronicleVersion}|${city()?.nodeCount}|${city()?.stage}|${visit}`;
+    const key = `${app.chronicleVersion}|${city()?.nodeCount}|${city()?.stage}|${visit}|${app.newGrowth.still}`;
     // Opening the tab is looking at the report: the badge goes.
     const seen = chronicleKey();
     if (seen !== null && seen !== chronicleSeen) {
@@ -90,6 +101,9 @@ export function setupUpkeep(ctx: WindowContext): void {
         if (tab.updating) body.append(para(w("chronicleUpdating")));
         if (tab.compared) body.append(para(tab.compared));
         if (tab.canPaint) {
+          // New buildings since the last visit: they can grow once more (`new-growth.ts`).
+          const grow = info?.report && info.report.counts.added > 0 ? app.newGrowthChoices.find((c) => c.period === "visit" && c.available && c.count > 0) : undefined;
+          const growLabel = grow ? newGrowthButton(grow, app.newGrowth.still) : null;
           body.append(
             h(
               doc,
@@ -98,6 +112,7 @@ export function setupUpkeep(ctx: WindowContext): void {
               visit
                 ? button(doc, w("sinceAnalysis"), () => app.setChangesFilter({ ...app.changesFilter, visit: false }), { title: w("sinceAnalysisHint") })
                 : button(doc, w("showInCity"), showChangesSinceVisit, { title: w("showInCityHint") }),
+              growLabel ? button(doc, growLabel.label, () => growNew("visit"), { title: growLabel.title }) : null,
             ),
           );
         }

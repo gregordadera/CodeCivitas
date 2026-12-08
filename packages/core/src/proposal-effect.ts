@@ -569,7 +569,7 @@ function relationsAfter(base: EffectBase, after: EffectAfter, delta: Iterable<nu
 }
 
 /** Where relations of the model lie after the steps: in place, or where member moves took places of them. */
-function* links(base: EffectBase, relations: Relations, shift: MemberShift, after: EffectAfter): Generator<{ was: number; from: number; to: number }> {
+function* links(relations: Relations, shift: MemberShift, after: EffectAfter): Generator<{ was: number; from: number; to: number }> {
   for (const r of relations.changed) if (r.was >= 0) yield { was: r.was, from: r.from, to: r.to };
   for (const [e, targets] of shift.went) {
     for (const [from, to] of targets) if (!after.removed[from] && !after.removed[to]) yield { was: e, from, to };
@@ -788,7 +788,7 @@ export function proposalEffectOf(base: EffectBase, after: EffectAfter, layerStyl
 
   const relations = relationsAfter(base, after, delta, shift);
   const { dropped } = relations;
-  const where = () => links(base, relations, shift, after);
+  const where = () => links(relations, shift, after);
   const cycles: { level: EffectCycleLevel; found: Found }[] = [];
   const push = (level: EffectCycleLevel, found: Found[]) => {
     for (const f of found) cycles.push({ level, found: f });

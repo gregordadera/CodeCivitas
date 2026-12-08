@@ -18,7 +18,8 @@ import {
   Vector4,
 } from "three";
 import type { CityIndex } from "../city-index.js";
-import { CUTAWAY_MS, CUTAWAY_STAGGER, type Cutaway } from "../cutaway.js";
+import { bodyHeightOf, CUTAWAY_MS, CUTAWAY_STAGGER, type Cutaway } from "../cutaway.js";
+import { grownHeight, type GrowthShare } from "../growth.js";
 import { BOX_INDEX, boxVertices, type SharedUniforms } from "./buildings.js";
 import { DUSK } from "./dusk.js";
 import { SITE_COLORS } from "./construction.js";
@@ -49,6 +50,10 @@ export class CutawayLayer {
   /** 1 = opening or open, 0 = closing or closed. */
   private target = 0;
   private last = -1;
+  /** The share of its height every building has while a build-up runs (`setGrowth`); null: everything stands. */
+  private share: GrowthShare | null = null;
+  /** Bottom and top of every slab as written, for a building that stands. */
+  private full: number[] = [];
 
   constructor(
     private readonly index: CityIndex,
@@ -121,13 +126,16 @@ export class CutawayLayer {
     const count = Math.min(MAX_SLABS, cut.slabs.length);
     const slab = this.slab.array as Float32Array;
     const color = this.color.array as Uint8Array;
+    this.full = [];
     for (let k = 0; k < count; k++) {
       const s = cut.slabs[k]!;
+      this.full.push(s.bottom, s.top);
       const flags = (s.muted ? FLAG_MUTED : 0) | (k === cut.hover ? FLAG_HOVER : 0) | (k === cut.mark ? FLAG_MARK : 0) | (s.hatched ? FLAG_HATCHED : 0) | (s.construction ? FLAG_CONSTRUCTION : 0);
       slab.set([s.bottom, s.top, flags, count > 1 ? k / (count - 1) : 0], k * 4);
       color.set(hexToBytes(s.color), k * 3);
     }
     this.geometry.instanceCount = count;
+    this.writeGrowth();
     for (const a of [this.slab, this.color]) {
       a.clearUpdateRanges();
       a.addUpdateRange(0, count * a.itemSize);
@@ -136,6 +144,38 @@ export class CutawayLayer {
     this.mesh.visible = true;
     this.target = 1;
     if (!animate) this.openness.value = 1;
+  }
+
+  /**
+   * A build-up runs (`share`: the share of its height every building has now) or is over (null): the slabs of an
+   * opened building end where its walls end at the moment, under the roof that rises with it. Called with every frame
+   * of a build-up; uploads only if a height changed.
+   */
+  setGrowth(share: GrowthShare | null): void {
+    this.share = share;
+    if (!this.writeGrowth()) return;
+    this.slab.clearUpdateRanges();
+    this.slab.addUpdateRange(0, this.geometry.instanceCount * 4);
+    this.slab.needsUpdate = true;
+  }
+
+  /** Bottom and top of the slabs from the build-up; true if one changed. */
+  private writeGrowth(): boolean {
+    if (this.node < 0) return false;
+    const slab = this.slab.array as Float32Array;
+    const s = this.share ? this.share(this.node) : 1;
+    const body = bodyHeightOf(this.index.city, this.node);
+    let changed = false;
+    for (let k = 0; k < this.geometry.instanceCount; k++) {
+      for (let e = 0; e < 2; e++) {
+        const full = Math.fround(this.full[k * 2 + e]!);
+        const y = s < 1 ? Math.fround(grownHeight(full, body, s)) : full;
+        if (slab[k * 4 + e] === y) continue;
+        slab[k * 4 + e] = y;
+        changed = true;
+      }
+    }
+    return changed;
   }
 
   /** Advances opening and closing. Returns true while it runs, so the renderer keeps drawing only that long. */

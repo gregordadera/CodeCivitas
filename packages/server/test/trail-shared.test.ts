@@ -13,6 +13,8 @@ import type { Model, ServerMessage, TypeNode } from "@codecivitas/core";
 import { AicbProvider, DEFAULT_AICB_LAUNCH, FOOTPRINT_DIR_VARIABLE, SHARED_VARIABLE } from "@codecivitas/provider-aicb";
 import { TrailFolder } from "../src/trail-folder.js";
 import { isOwnTrack, ServerTrail, trailFolderFor } from "../src/trail.js";
+// `aicb --version` of the stand-in answered without a process (see the module).
+import "../../provider-aicb/test/fake-version.js";
 
 const fake = fileURLToPath(new URL("../../provider-aicb/test/fake-aicb.mjs", import.meta.url));
 const closers: (() => unknown)[] = [];

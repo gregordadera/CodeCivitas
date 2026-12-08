@@ -113,6 +113,84 @@ export function planGrowth(city: CityPackage, options: GrowthOptions = {}): Grow
   return plan;
 }
 
+/**
+ * Start value of a far-view block that is not drawn while a build-up runs, at any time of its clock: some of its
+ * buildings stand and some rise, so they are drawn one by one until all stand (`blockGrowth`).
+ */
+export const HELD = 2e9;
+
+/**
+ * The share of its height a building has `seconds` into a build-up, from its start and the time one building takes to
+ * rise: 0 until it starts (it is not drawn), then easing out to 1. The vertex shader of the buildings computes the
+ * same for what it draws (`three/building-shaders/vertex.ts`); this is for what sits on or at a building and is not
+ * drawn by that shader.
+ */
+export function growthShare(seconds: number, start: number, riseSeconds: number): number {
+  const g = Math.min(1, Math.max(0, (seconds - start) / riseSeconds));
+  return 1 - (1 - g) * (1 - g) * (1 - g);
+}
+
+/** The share of its height every node has now: 1 for a node that stands, and for one that is no building. */
+export type GrowthShare = (node: number) => number;
+
+/**
+ * The height of something that sits at `y` on or over a building while the building has `share` of its height; `top` is
+ * the top of the building when it stands. What is over the top stays as far over it (a sign over the roof, the rail
+ * of a scaffold); what is on the wall is at most as high as the wall is (the sign of a floor, a band on the facade).
+ */
+export function grownHeight(y: number, top: number, share: number): number {
+  return y >= top ? y - top * (1 - share) : Math.min(y, top * share);
+}
+
+/**
+ * The height of the deck of a scaffold a worker stands on while the building has `share` of its height: the worker's
+ * own deck (`y`) once the scaffold is that high, before that the highest deck it has. `body` is the height of the walls
+ * when the building stands, `lift` the height between two decks (`SCAFFOLD_LIFT`).
+ */
+export function grownDeck(y: number, body: number, share: number, lift: number): number {
+  return Math.min(y, Math.floor((body * share + 0.2) / lift) * lift);
+}
+
+/**
+ * How a far-view block takes part in a build-up, from the starts of its buildings: it stands where all of them stand,
+ * rises with the first where all of them rise, and is held back (`HELD`) where some stand and some rise. A block is
+ * one box; it cannot show a building that rises between others that stand.
+ */
+export function blockGrowth(starts: ArrayLike<number>): number {
+  let first = Infinity;
+  let standing = false;
+  for (let k = 0; k < starts.length; k++) {
+    const s = starts[k]!;
+    if (s > STANDS) first = Math.min(first, s);
+    else standing = true;
+  }
+  return first === Infinity ? STANDS : standing ? HELD : first;
+}
+
+/**
+ * Sinking before a build-up of buildings that stand when it is asked for ("grown anew"): for the first `seconds` they
+ * go into the ground, all at once, then each rises at its start as always. They sink until the first of them starts to
+ * rise at the latest, so `seconds` is at most the smallest start. `starts` are the starts for the time of the
+ * sinking: 0 for every building that will rise, the others as they are. Null where nothing sinks.
+ */
+export function sinkPlan(starts: ArrayLike<number>, sinkSeconds: number): { seconds: number; starts: Float32Array } | null {
+  if (!(sinkSeconds > 0)) return null;
+  let first = Infinity;
+  for (let i = 0; i < starts.length; i++) if (starts[i]! >= 0 && starts[i]! < first) first = starts[i]!;
+  const seconds = Math.min(sinkSeconds, first);
+  if (first === Infinity || !(seconds > 0)) return null;
+  return { seconds, starts: Float32Array.from(starts, (s) => (s >= 0 ? 0 : s)) };
+}
+
+/**
+ * The clock of a build-up while its buildings sink (`sinkPlan`): it runs back from `riseSeconds` to 0 within
+ * `sinkSeconds`. A building that started at 0 so goes from its full height into the ground along the curve it rises
+ * by, slowly first, with nothing but this clock changing.
+ */
+export function sinkClock(seconds: number, sinkSeconds: number, riseSeconds: number): number {
+  return riseSeconds * Math.min(1, Math.max(0, 1 - seconds / sinkSeconds));
+}
+
 /** Length of a build-up from its start delays: when the last building stands. 0 if nothing grows. */
 export function growthSeconds(starts: ArrayLike<number>, riseSeconds: number): number {
   let last = -1;

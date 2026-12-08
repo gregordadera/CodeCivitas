@@ -5,7 +5,7 @@
  *
  * This file decides without DOM (tested in Node): the entries and their order, which rows are visible (expanded
  * nodes, the filter), keyboard navigation in the ARIA tree pattern, type-ahead, the window of rows a virtual list
- * draws, and counts per folder. `ui/structure-panel.ts` draws it; `app/window.ts` feeds it.
+ * draws, and counts per folder. `ui/structure-panel.ts` draws it; `app/window/structure.ts` feeds it.
  *
  * Built for a second source of entries: a source is anything that answers `TreeSource`. The namespace view reads the
  * city package; a later view by project folders and files (and members as the last level) may load its children

@@ -44,6 +44,7 @@ import type { SceneryNotice } from "../scenery-choice.js";
 import type { GraphicsControl, GRAPHICS_SETTINGS } from "../graphics.js";
 import type { PathAction } from "../path.js";
 import type { ChronicleNotice } from "../chronicle.js";
+import type { GrowthPeriod } from "../new-growth.js";
 import type { ChangeMarks } from "../changes-marks.js";
 import type { ConstructionFilter } from "../construction.js";
 import type { ProposalGhosts } from "../proposal-ghosts.js";
@@ -411,6 +412,7 @@ export interface WindowContext {
   readonly noticeBox: HTMLElement;
   readonly notice: ChronicleNotice;
   readonly renderNotice: () => void;
+  readonly growNew: (period: GrowthPeriod) => void;
 
   // motion-notice.ts
   readonly motionNotice: MotionNotice;

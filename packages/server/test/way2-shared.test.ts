@@ -12,6 +12,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { AicbProvider, DEFAULT_AICB_LAUNCH, SHARED_VARIABLE } from "@codecivitas/provider-aicb";
 import { CodeCivitasServer } from "../src/app.js";
 import { shopWorkspace } from "./fixtures.js";
+// `aicb --version` of the stand-in answered without a process (see the module).
+import "../../provider-aicb/test/fake-version.js";
 
 const fake = fileURLToPath(new URL("../../provider-aicb/test/fake-aicb.mjs", import.meta.url));
 const closers: (() => unknown)[] = [];

@@ -20,6 +20,8 @@ import {
   processOf,
   SHARED_VARIABLE,
 } from "../src/index.js";
+// `aicb --version` of the stand-in answered without a process (see the module).
+import "./fake-version.js";
 
 const fake = fileURLToPath(new URL("./fake-aicb.mjs", import.meta.url));
 const providers: AicbProvider[] = [];

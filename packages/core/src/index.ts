@@ -96,3 +96,4 @@ export * from "./tour-live.js";
 export * from "./file-tree.js";
 export * from "./source-language.js";
 export * from "./start-check.js";
+export * from "./editor-place.js";

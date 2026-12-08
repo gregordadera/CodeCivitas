@@ -4,7 +4,7 @@
  * buttons of a building (`proposal.create`); the server previews it, the card of the building lists it with its facts
  * and estimates apart, and only the user orders it.
  *
- * The card (`window.ts`) draws the section like its other parts: `key()` joins the key of the card, so the card is
+ * The card (`app/window/card.ts`) draws the section like its other parts: `key()` joins the key of the card, so the card is
  * drawn again when the floor being read, its open proposals, its relations or the draft change, and only then;
  * `section()` gives the section to append. Words and drafts come from `app/proposals.ts` (pure, tested in Node); names
  * from the model are set as text only.
@@ -121,7 +121,7 @@ export function floorKey(c: CurrentFloor | null, draft: FloorDraft | null): stri
   ]);
 }
 
-/** The section of the card for the floor being read: one per window, kept by `window.ts` across redraws of the card. */
+/** The section of the card for the floor being read: one per window, kept by `app/window/proposals.ts` across redraws of the card. */
 export class FloorProposals {
   private draft: FloorDraft | null = null;
   /** Put the caret back into the field once the section is drawn. */

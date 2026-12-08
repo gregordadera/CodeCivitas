@@ -34,6 +34,8 @@ export const UNLOCK_SENTENCE =
 
 /** The first AICB version that may know `LIVE_TOOL_SET`; an older one is not started with it (it would cost a start). */
 export const MIN_LIVE_VERSION = "0.5.530.217";
+/** The first AICB version whose `LIVE_TOOL_SET` lists `find_usages`. */
+export const MIN_USAGES_VERSION = "0.5.530.218";
 /** From here a parameter list after a member name picks one overload. */
 export const MIN_OVERLOAD_VERSION = "0.5.530.226";
 /** From here a qualified type name beside a namesake answers that declaration alone. */

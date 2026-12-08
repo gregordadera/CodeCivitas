@@ -56,6 +56,7 @@ export type LookDeskHost = Pick<
   | "compactsNext"
   | "coverage"
   | "domainAskLines"
+  | "editorJumpLine"
   | "endpoint"
   | "exportInclude"
   | "exportParts"
@@ -248,6 +249,9 @@ export class LookDesk {
   private selectionLines(store: ModelStore | null, select: readonly string[]): string[] {
     const label = (id: string) => (store ? `${store.label(id)} = ${id}` : id);
     const out = [select.length > 0 ? `Selected: ${select.slice(0, 5).map(label).join("; ")}` : "Nothing selected."];
+    // The user jumped here from their editor (`codecivitas show`): the file and line they are at.
+    const fromEditor = this.host.editorJumpLine(select);
+    if (fromEditor) out.push(fromEditor);
     // Why the selection is used, as the analysis of use reached it (`reachedVia`), where the model says.
     if (store) out.push(...whyUsedLines(store.model, select, (id) => store.label(id)));
     if (store) out.push(...selectionFactLines(store.model, select, (id) => store.label(id)));
@@ -269,10 +273,6 @@ export class LookDesk {
   }
 
   /**
-   * What `look` and `open` say about the analysis shown: a new one running, one that failed, or that the code is newer
-   * (with the call to make on way 1). Waits a moment for the first look at the files of a new analysis.
-   */
-  /**
    * Whether the analysis shown is older than the code (and no new one runs): the chronicle then says that it compared
    * that analysis (on way 1). Read after `freshnessLines`, which waits for the count.
    */
@@ -282,6 +282,10 @@ export class LookDesk {
     return { auto: f.auto };
   }
 
+  /**
+   * What `look` and `open` say about the analysis shown: a new one running, one that failed, or that the code is newer
+   * (with the call to make on way 1). Waits a moment for the first look at the files of a new analysis.
+   */
   private async freshnessLines(): Promise<string[]> {
     const f = this.host.freshness;
     if (this.hub.status.state !== "ready") return [];

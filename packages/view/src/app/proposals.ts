@@ -2,7 +2,7 @@
  * Proposals in the window: planned changes to the code as data, made by a click in the card or
  * suggested by the agent, ordered only by the user. Pure logic without DOM or three.js: the requests to the
  * server and what came back, the words of the card and the list, and the offer when the build mode refuses a swap
- * across a district border. The window (`window.ts`) draws it.
+ * across a district border. The window (`window/proposals.ts`) draws it.
  *
  * - The card keeps facts and estimates apart: what the model says (lines, places, who refers to it) and what
  *   the preview assumes (everything that follows from "all references move with it").

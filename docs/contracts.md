@@ -1002,8 +1002,28 @@ web and mail addresses become code spans, emphasis is written only where it open
 links are made only to source files, relative, when asked (`linkBase`). The same tour gives the same bytes.
 `codecivitas tours markdown [solution|folder|file.tour.json] [--tour <name>] [--model <file>] [--lang <tag>]
 [--output <file>]` reads the tours with the server's reader and writes the document to stdout (notes on stderr) or into
-a file (then with links from its folder). Exit 1 when a tour cannot be read (the others are written), there is none, or
+a file (then with links from its folder, but only when that folder lies in the solution's Git repository, or in the
+solution folder when there is none: a link never climbs out of the repository, which would spell the folders above it;
+elsewhere the files are named, not linked). Exit 1 when a tour cannot be read (the others are written), there is none, or
 the file cannot be written; 2 when the command cannot run.
+
+**Pictures and PDF.** `codecivitas tours markdown … --output <file.md> --pictures [--map] [--browser <path>]` also
+writes a picture of the city at each station into the folder `<document>-pictures/` beside the document
+(`<tour>-01.png`, 1600 × 900, names stable for the same tours) and shows it under the station's title
+(`![<station title>](<document>-pictures/<tour>-01.png)`); without `--pictures` the document is unchanged.
+`codecivitas tours pdf [solution|folder|file.tour.json] [--tour <name>] [--model <file>] [--lang <tag>] [--output
+<file.pdf>] [--map] [--browser <path>]` prints the same document as one PDF (A4), with the pictures when there is an
+analysis; files are named, not linked; default name `<tour>.pdf` or `<solution>-tours.pdf`. Pictures and PDF need
+Chrome, Edge or Chromium installed (or named with `--browser` / `CODECIVITAS_BROWSER`); it runs headless with a profile
+of its own that is removed afterwards. The city is drawn from the analysis with the user's city plan, zoning and
+settings, copied into a temporary home: the CodeCivitas home is only read, no analysis is started. Each picture shows
+the city alone as the station shows it (no panels, no address, reduced motion, light mode); `--map` draws the 2D map.
+The PDF has no address, path, user or computer name, no links and no script; its creator is `CodeCivitas <version>`.
+Exit code 2 when pictures are asked for without an analysis or without a browser, or a file that is no PDF is in the
+way; 1 when a station has no picture or the browser fails. Pictures of an earlier run of the same tours that this run
+no longer writes (`<tour>-NN.png`) are removed; other files in the folder stay. The driver in the page is
+`view/demo/city-pictures.ts`, typed against `ViewApp`, `TourPlayback` and `CityRenderer`; core adds
+`TourMarkdownOptions.pictures`.
 
 ## Proposal
 
@@ -2511,6 +2531,15 @@ Additions to the renderer contract (`view/src/render/types.ts`) for this: `grow(
 delay per node, animated in the shader), `orbit(secondsPerTurn)` (slow turn until a flight or an input ends it) and
 `FrameRequest.durationMs` (unhurried flights).
 
+`grow(starts, riseSeconds?, sinkSeconds?)`: `sinkSeconds` (optional, default 0) is for buildings that stand when the
+call comes ("grown anew"). Those that will rise go into the ground first, all at once, within `sinkSeconds` and at
+the latest until the first of them starts to rise; the starts count from the call as before, so the build-up takes
+as long as without it. Without the parameter a building is not drawn before its start, as before. A renderer may
+ignore it: the 3D city sinks, the 2D map does not. During a build-up of some buildings among buildings that stand,
+the 3D city draws a far-view block that holds both building by building; no tile changes its level for it, and what
+sits on or at a rising building (scaffold, workers, signs and names, marks, the pointer, the trail, the floors of
+the opened building) follows its height.
+
 Additions for the flight (all optional):
 
 | Addition | Why |
@@ -3615,6 +3644,35 @@ meaning.
 - `LabelCandidate.thin?` and `Tag.thin?`: a name of lower rank than its kind (the names abroad and of agents, which
   are landmarks) has the thin frame of a sign (`THIN_RIM` = 1 px, `thinLook(look)`); the strong frame stays with
   cities, landmarks and the selection. Building sites keep theirs.
+
+## From the editor into the city (`codecivitas show`)
+
+The lock folder of the command line (`<home>/running/`), additions in 0.2:
+
+- Lock record (`<key>.json`, format 1 unchanged): optional `folder`, the real path of the folder of the solution shown
+  (paths of its model are relative to it). Absent until known, and in locks of versions before 0.2.
+- Ask (`<key>.ask-<id>.json`): optional `show: { path, line? }`, an absolute path (at most 4096 characters, no control
+  characters) and a line from 1 to 10 000 000. An ask whose `show` is not clean is not answered. Versions before 0.2
+  ignore `show` and only bring their window up.
+- Answer (`<key>.answer-<id>.json`): optional `jump: { status, file?, line?, type?, member?, how?, window?,
+  durationMs?, reason? }`. `status`: `shown` | `unknown-file` | `no-type` | `no-city` | `outside` | `refused`; `how`:
+  `member` | `type` | `nearest` | `file`; `window`: `flown` | `opening` | `timeout` | `rejected`. The answer to a `show`
+  is written once the window flew (at most about 4 s after the ask).
+- The server selects only inside the folder of the solution it shows, by the exact path relative to it; never by a
+  file's name or tail, never for a path the model names outside the folder.
+- Protocol `codecivitas.ws/0.1`: unchanged. A jump is sent as a `scene` with `origin: "tour"` and no `tour` field: a
+  scene the user started, applied at once, never held back as a suggestion.
+- core: `editorPlaceOf(model, { path, line? })` (new, pure).
+
+## Grown anew (view)
+
+No contract changes. A start of `STANDS` (`render/growth.ts`) in `CityRenderer.grow` stands from the first frame; only
+the others rise. A build-up in which some buildings stand and others rise (a reload, "grown anew") is drawn by the 2D
+map building by building: the rising ones leave their tiles and grow from the middle of their lots over the map that
+stands; a build-up in which every building rises (a new city) grows tile by tile. In the city in 3D a far-view block
+stands as long as one of its buildings stands. The choice of buildings is pure in `view/src/app/new-growth.ts`: only
+types of kind `added` (from the chronicle report since the last visit, or from `changes` since the previous analysis)
+rise; renamed, moved and changed ones stand.
 
 ## Test data
 

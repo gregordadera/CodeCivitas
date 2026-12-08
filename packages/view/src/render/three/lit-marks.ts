@@ -17,6 +17,7 @@ import {
   type IUniform,
 } from "three";
 import type { CityIndex } from "../city-index.js";
+import type { GrowthShare } from "../growth.js";
 import { LIT_FEW, LIT_MARK, litMarks } from "../lit-marks.js";
 import { THEME } from "./theme.js";
 import type { SharedUniforms } from "./buildings.js";
@@ -92,6 +93,10 @@ export class LitMarkLayer {
   private readonly at: InstancedBufferAttribute;
   private readonly color: InstancedBufferAttribute;
   private readonly room: InstancedBufferAttribute;
+  /** The share of its height every building has while a build-up runs (`setGrowth`); null: everything stands. */
+  private share: GrowthShare | null = null;
+  /** The building of each mark as written. */
+  private nodes: number[] = [];
 
   constructor(
     private readonly index: CityIndex,
@@ -135,8 +140,10 @@ export class LitMarkLayer {
     const marks = litMarks(states, city.kind, lot, height, this.index.buildingCount);
     const color = new Color();
     let n = 0;
+    this.nodes = [];
     for (const m of marks) {
       const o = m.node * 4;
+      this.nodes.push(m.node);
       this.at.setXYZW(n, lot[o]! + lot[o + 2]! / 2, height[m.node] ?? 0, lot[o + 1]! + lot[o + 3]! / 2, m.size);
       color.set(colorOf(m.node));
       this.color.setXYZW(n, color.r, color.g, color.b, m.hollow ? 1 : 0);
@@ -145,10 +152,34 @@ export class LitMarkLayer {
     }
     this.count = n;
     this.geometry.instanceCount = n;
+    this.writeGrowth();
     this.at.needsUpdate = true;
     this.color.needsUpdate = true;
     this.room.needsUpdate = true;
     this.mesh.visible = n > 0;
+  }
+
+  /**
+   * A build-up runs (`share`: the share of its height every building has now) or is over (null): a mark stands on the
+   * roof of its building as high as that is. Called with every frame of a build-up; uploads only if a height changed.
+   */
+  setGrowth(share: GrowthShare | null): void {
+    this.share = share;
+    if (this.writeGrowth()) this.at.needsUpdate = true;
+  }
+
+  /** The heights of the marks from those of their buildings and the build-up; true if one changed. */
+  private writeGrowth(): boolean {
+    const { height } = this.index.city;
+    let changed = false;
+    this.nodes.forEach((node, k) => {
+      const full = height[node] ?? 0;
+      const y = Math.fround(this.share ? full * this.share(node) : full);
+      if (this.at.getY(k) === y) return;
+      this.at.setY(k, y);
+      changed = true;
+    });
+    return changed;
   }
 
   dispose(): void {

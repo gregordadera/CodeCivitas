@@ -384,10 +384,10 @@ export interface UserAction {
   target?: string;
 }
 
-/** Current state of a view, sent on every user change. */
 /** Why a window shows the 2D map instead of the 3D city (`ViewState.map2d`). */
 export type Map2dReason = "no-webgl" | "context-lost" | "software" | "chosen";
 
+/** Current state of a view, sent on every user change. */
 export interface ViewState {
   scene: ResolvedScene;
   /** Timestamp (ms since epoch) of the last user input, 0 if none. */
@@ -1392,8 +1392,10 @@ export interface ProposalEntry {
   staleProblems?: { code: ProposalProblemCode; step?: number }[];
   /** For an order: when the user sent it, whether an agent read it (`look`), how often it was sent. */
   order?: { at: string; read: boolean; sent: number };
-  /** The last acceptance: verdict and short English sentences, the verdict first. */
-  /** `notes`: the sentences as keys and values, in the same order (absent in acceptances made before). */
+  /**
+   * The last acceptance: verdict and short English sentences, the verdict first. `notes`: the sentences as keys and
+   * values, in the same order (absent in acceptances made before).
+   */
   acceptance?: { at: string; verdict: "asPlanned" | "deviates" | "notStarted" | "notChecked"; sentences: string[]; notes?: SentenceNote[] };
   /**
    * What the layout after the steps grows or moves around the lots of its moves and splits (`ProposalPreview.ground`):
@@ -1479,8 +1481,6 @@ export type ServerMessage =
   /**
    * `panel` stands beside the scene, not in it: a panel the sender would like open with it. The view opens it when
    * it applies the scene; with a suggestion it opens when the user accepts.
-   */
-  /**
    * `tour`: with origin "tour", the tour and the station (0-based) this scene belongs to. The view applies it at
    * once, starts the station's text when the camera has arrived, and sends `tour.control` with `auto` when it is done.
    */
@@ -1494,8 +1494,6 @@ export type ServerMessage =
   /**
    * The curated tours in `.codecivitas/tours/` of the open solution (read and checked), after `hello` and on change.
    * `broken`: the files there that cannot play, with the reason; absent when there are none and from older servers.
-   */
-  /**
    * `builtins`: tours CodeCivitas makes from the model shown when they start (`REPAIR_TOUR_NAME`),
    * started like a saved one by their `name`; listed only when they can be made. Absent: none, or an older server.
    */

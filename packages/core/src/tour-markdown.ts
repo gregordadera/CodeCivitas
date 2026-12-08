@@ -289,6 +289,12 @@ export interface TourMarkdownOptions {
    * Absent: files are named, not linked.
    */
   linkBase?: string;
+  /**
+   * A picture of the city at each station, by the station's index: its address relative to the document ("/"-separated,
+   * inside the document's folder; `relativeSourcePath` checks it), shown under the station's title. Absent, or null for
+   * a station: no picture there, and the document is as without this option.
+   */
+  pictures?: readonly (string | null)[];
 }
 
 /** The lenses in words, as the window names them. */
@@ -523,6 +529,9 @@ export function tourMarkdown(tour: Tour, options: TourMarkdownOptions = {}): str
   }
   tour.stations.forEach((station, i) => {
     out.push(`## ${i + 1}. ${titles[i]}`, "");
+    const picture = options.pictures?.[i];
+    const src = typeof picture === "string" ? relativeSourcePath(picture) : null;
+    if (src !== null) out.push(`![${titles[i]}](${linkHref(src)})`, "");
     const text = textIn(station, tour, lang);
     if (text.fallback) out.push(`*No ${markdownText(lang ?? "")} text for this station; it is shown in ${markdownText(tour.lang)}.*`, "");
     const body = tourTextMarkdown(text.text);

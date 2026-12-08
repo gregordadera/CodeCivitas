@@ -190,7 +190,6 @@ export class AnalysisChain implements ChainRule {
 export class ApproximationChain implements ChainRule {
   readonly basis = "approximation" as const;
   private dependants: Int32Array;
-  private wasCandidate: Uint8Array;
   private gone: Uint8Array;
 
   constructor(
@@ -200,12 +199,8 @@ export class ApproximationChain implements ChainRule {
     private counted: Uint8Array,
   ) {
     this.dependants = new Int32Array(n);
-    this.wasCandidate = new Uint8Array(n);
     this.gone = new Uint8Array(n);
-    for (let i = 0; i < n; i++) {
-      this.dependants[i] = refIn.start[i + 1]! - refIn.start[i]!;
-      if (this.dependants[i] === 0) this.wasCandidate[i] = 1;
-    }
+    for (let i = 0; i < n; i++) this.dependants[i] = refIn.start[i + 1]! - refIn.start[i]!;
   }
 
   fork(): ApproximationChain {
@@ -227,7 +222,9 @@ export class ApproximationChain implements ChainRule {
       for (const w of neighboursOf(this.refOut, v)) {
         if (this.gone[w]) continue;
         this.dependants[w]!--;
-        if (this.dependants[w] !== 0 || !this.counted[w] || this.wasCandidate[w]) continue;
+        // `refIn` is `refOut` turned around, one entry per pair: a type reached here had a dependant, so it was no
+        // candidate before (no test of the stage it started at is needed).
+        if (this.dependants[w] !== 0 || !this.counted[w]) continue;
         this.gone[w] = 1;
         out.push({ index: w, depth: d + 1, testsOnly: false });
         queue.push([w, d + 1]);

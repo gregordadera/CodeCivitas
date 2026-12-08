@@ -159,6 +159,31 @@ describe("lens Path: from A to B", () => {
     expect(between(d, "S", "T").limited).toBe(false);
   });
 
+  it("says when the variants run out before any way passed every type once", () => {
+    // Stages in series: S(i) implements I(i), I(i) and C(i) call each other, S(i+1) implements I(i); beside it the
+    // uses S(i) → D(i) → C(i) → E(i) → S(i+1). Every stage holds walks that pass I(i) twice, so each needs a split of
+    // its own: the search goes deep first and needs one variant more per stage. At 65 stages the variants
+    // (`PATH_VARIANTS`, 64) run out before the first way.
+    const stages = (n: number) => {
+      const types = Array.from({ length: n + 1 }, (_, i) => `S${i}`);
+      const edges: [string, string, EdgeKind][] = [];
+      for (let i = 0; i < n; i++) {
+        types.push(`I${i}`, `C${i}`, `D${i}`, `E${i}`);
+        edges.push([`S${i}`, `I${i}`, "inherit"], [`I${i}`, `C${i}`, "call"], [`C${i}`, `I${i}`, "call"], [`S${i + 1}`, `I${i}`, "inherit"]);
+        edges.push([`S${i}`, `D${i}`, "use"], [`D${i}`, `C${i}`, "call"], [`C${i}`, `E${i}`, "use"], [`E${i}`, `S${i + 1}`, "use"]);
+      }
+      return city(graph(types, edges));
+    };
+    const found = between(stages(64), "S0", "S64");
+    expect(found.ways[0]!.hops).toBe(256);
+    expect(found.limited).toBe(true);
+    const c = stages(65);
+    const none = between(c, "S0", "S65");
+    expect(none.ways).toEqual([]);
+    expect(none.limited).toBe(true);
+    expect(pathSummaryText(c, none)).toBe("no way from S0 to S65 found within the search limit");
+  });
+
   it("counts different sequences of types, not the ways to take a step", () => {
     // A uses B and inherits from it: one way to C, not two.
     const c = city(graph(["A", "B", "C"], [["A", "B", "use"], ["A", "B", "inherit"], ["B", "C", "call"]]));

@@ -6,6 +6,7 @@
 
 import { execFile, type ChildProcess } from "node:child_process";
 import { existsSync, statSync } from "node:fs";
+import { homedir } from "node:os";
 import { delimiter, extname, isAbsolute, join } from "node:path";
 import type { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { AicbError, saidLast } from "./errors.js";
@@ -33,6 +34,12 @@ export function probeVersion(executable: string, args: readonly string[], timeou
     }
   });
 }
+
+/**
+ * How `AicbProvider.start` asks AICB its version: `probeVersion`. The tests of a stand-in AICB answer here what it
+ * would print, so which tool set a provider starts with does not hang on how fast a process starts on a busy machine.
+ */
+export const versionProbe: { ask: typeof probeVersion } = { ask: probeVersion };
 
 export function notFound(launch: AicbLaunch): AicbError {
   return new AicbError(
@@ -82,6 +89,19 @@ export function startError(launch: AicbLaunch, e: Error & { code?: string | numb
   if (e.code === "ENOENT") return notFound(launch);
   const why = e.code === -32000 ? "its process ended before it answered." : e.message;
   return new AicbError("start-failed", `AICB did not start (command "${launch.command}"): ${why}${saidLast(lastWords)}`);
+}
+
+/**
+ * A text with the user's home folder written as "~" (both slash forms; any case on Windows), so an error that quotes
+ * AICB's output names no folder of the user. A home of fewer than three characters (such as "/") is left alone.
+ */
+export function withoutHome(text: string, home: string = homedir()): string {
+  if (home.length < 3 || text === "") return text;
+  let out = text;
+  for (const form of new Set([home, home.replace(/\\/g, "/")])) {
+    out = out.replace(new RegExp(form.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), process.platform === "win32" ? "gi" : "g"), "~");
+  }
+  return out;
 }
 
 /** How many of AICB's last stderr lines an error names, and how long each may be. */

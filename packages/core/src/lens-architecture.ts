@@ -672,7 +672,6 @@ export function layerUndirectedOf(city: CityPackage | null, graph?: CityGraph | 
   return count;
 }
 
-/** The layer directions a solution can have; `auto` is the default. */
 /**
  * What one type relation between two layers of the legend is: a breach, nothing to judge (`null`: it follows the order),
  * left out by a rule (`undirected`, `sameLayer`, `alongReference`), or `unsure`.
@@ -722,6 +721,7 @@ export function layerRuleOf(entries: readonly { value: string; rank?: number; ot
   };
 }
 
+/** The layer directions a solution can have; `auto` is the default. */
 export const LAYER_STYLES: readonly LayerStyle[] = ["auto", "clean", "classic"];
 
 export function isLayerStyle(value: unknown): value is LayerStyle {

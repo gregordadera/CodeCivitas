@@ -21,7 +21,7 @@ import {
 import type { CityIndex } from "../city-index.js";
 import { tileInstances, tileOfInstance } from "../city-index.js";
 import { DEFAULT_DETAIL, DETAIL, type DetailSettings } from "../detail.js";
-import { STANDS } from "../growth.js";
+import { blockGrowth, HELD, STANDS } from "../growth.js";
 import { blockWeight, BlockStates, litTilesNear, standOut } from "../hatch.js";
 import { TileLod } from "../lod.js";
 import { facadeDetailAt, levelOfSettings, packGuessAndTrim, trimOf } from "../facade-detail.js";
@@ -113,7 +113,15 @@ interface TileMeshes {
   nearGrow: InstancedBufferAttribute;
   farMeta: InstancedBufferAttribute;
   farGrow: InstancedBufferAttribute;
+  /**
+   * While a build-up runs in which some buildings of a block of this tile stand and some rise: those blocks building by
+   * building, drawn with the far level in place of their boxes (`setGrowth`); null otherwise.
+   */
+  risers: Mesh | null;
 }
+
+/** What the buildings of a tile drawn one by one in a build-up share with its near level: everything but their starts. */
+const RISER_SHARED = ["position", "aPart", "iLot", "iHeight", "iSpire", "iMeta", "iColor", "iForm"];
 
 export class BuildingLayer {
   readonly group = new Group();
@@ -320,7 +328,7 @@ export class BuildingLayer {
       farMesh.visible = false;
       shadowMesh.renderOrder = -8; // first of what is blended: under arcs and labels
       this.geometries.push(near, far, shadow);
-      this.tiles.push({ near: nearMesh, far: farMesh, shadow: shadowMesh, close: true, nearMeta, nearColor, nearGrow, farMeta, farGrow });
+      this.tiles.push({ near: nearMesh, far: farMesh, shadow: shadowMesh, close: true, nearMeta, nearColor, nearGrow, farMeta, farGrow, risers: null });
     }
     this.updateBlockColors();
   }
@@ -335,6 +343,7 @@ export class BuildingLayer {
       const tile = this.tiles[t]!;
       tile.near.visible = lod[t] === TileLod.Near;
       tile.far.visible = lod[t] === TileLod.Far;
+      if (tile.risers) tile.risers.visible = tile.far.visible;
       const close = tile.near.visible && (!size || size[t]! >= this.annexPixels || t === this.openTile);
       tile.shadow.visible = close && this.shadows;
       if (close !== tile.close) {
@@ -499,22 +508,87 @@ export class BuildingLayer {
 
   /**
    * Build-up start per node in seconds (`planGrowth`), null = everything stands. A far-view block starts with
-   * its first building; one that holds a standing building stands as well.
+   * its first building where all its buildings rise, and stands where all of them stand. Where some stand and some
+   * rise the box of the block cannot show it: it is left out until `endGrowth`, and its buildings are drawn one by one
+   * with the far level of their tile (plain boxes with their roofs, as a tile shows them from a middle distance). The
+   * level of no tile changes for it.
    */
   setGrowth(starts: Float32Array | null): void {
     const { index, grow, blockGrow } = this;
-    for (let b = 0; b < index.blockCount; b++) {
-      let first = Infinity;
-      for (let j = index.blockStart[b]!; j < index.blockStart[b + 1]!; j++) {
-        const s = starts ? starts[index.order[j]!]! : STANDS;
-        grow[j] = s;
-        if (s < first) first = s;
+    this.dropRisers();
+    for (let t = 0; t < index.tileCount; t++) {
+      const tile = this.tiles[t]!;
+      const [s, e] = tileInstances(index, t);
+      let risers: Float32Array | null = null;
+      for (let b = index.tileBlockStart[t]!; b < index.tileBlockStart[t + 1]!; b++) {
+        const from = index.blockStart[b]!;
+        const to = index.blockStart[b + 1]!;
+        for (let j = from; j < to; j++) grow[j] = starts ? starts[index.order[j]!]! : STANDS;
+        const start = blockGrowth(grow.subarray(from, to));
+        blockGrow[b] = start;
+        if (start !== HELD) continue;
+        // Every other building of the tile is drawn by its block: held back here for good.
+        risers ??= new Float32Array(e - s).fill(HELD);
+        risers.set(grow.subarray(from, to), from - s);
       }
-      blockGrow[b] = first === Infinity ? STANDS : first;
-    }
-    for (const tile of this.tiles) {
+      if (risers) this.addRisers(tile, risers);
       tile.nearGrow.needsUpdate = true;
       tile.farGrow.needsUpdate = true;
+    }
+  }
+
+  /**
+   * The build-up is over: the blocks that were left out stand as boxes again, and what drew their buildings one by one
+   * is gone. Draws and uploads nothing where no block was left out.
+   */
+  endGrowth(): void {
+    const { index, blockGrow } = this;
+    for (let t = 0; t < index.tileCount; t++) {
+      const tile = this.tiles[t]!;
+      if (!tile.risers) continue;
+      for (let b = index.tileBlockStart[t]!; b < index.tileBlockStart[t + 1]!; b++) if (blockGrow[b] === HELD) blockGrow[b] = STANDS;
+      tile.farGrow.needsUpdate = true;
+    }
+    this.dropRisers();
+  }
+
+  /** Tiles that draw buildings one by one with their far level at the moment (`setGrowth`). */
+  get riserTiles(): number {
+    let count = 0;
+    for (const tile of this.tiles) if (tile.risers) count++;
+    return count;
+  }
+
+  /**
+   * The buildings of a tile once more, from the data of its near level with starts of their own (`grow`: the start of
+   * a building of a block that is left out, `HELD` for every other one, which is then not drawn).
+   */
+  private addRisers(tile: TileMeshes, grow: Float32Array): void {
+    const near = tile.near.geometry as InstancedBufferGeometry;
+    const geometry = new InstancedBufferGeometry();
+    geometry.setIndex(near.index);
+    for (const name of RISER_SHARED) geometry.setAttribute(name, near.getAttribute(name));
+    geometry.setAttribute("iGrow", new InstancedBufferAttribute(grow, 1));
+    geometry.instanceCount = near.instanceCount;
+    geometry.setDrawRange(0, PLAIN_INDICES);
+    const mesh = new Mesh(geometry, this.nearMaterial);
+    mesh.frustumCulled = false;
+    mesh.matrixAutoUpdate = false;
+    mesh.visible = tile.far.visible;
+    this.group.add(mesh);
+    tile.risers = mesh;
+  }
+
+  private dropRisers(): void {
+    for (const tile of this.tiles) {
+      const mesh = tile.risers;
+      if (!mesh) continue;
+      tile.risers = null;
+      this.group.remove(mesh);
+      // What it shares with the near level stays on the graphics card: only its own starts go.
+      mesh.geometry.setIndex(null);
+      for (const name of RISER_SHARED) mesh.geometry.deleteAttribute(name);
+      mesh.geometry.dispose();
     }
   }
 
@@ -580,6 +654,7 @@ export class BuildingLayer {
   }
 
   dispose(): void {
+    this.dropRisers();
     for (const g of this.geometries) g.dispose();
     this.nearMaterial.dispose();
     this.farMaterial.dispose();

@@ -1,5 +1,6 @@
 /**
- * Texts of the window shell (`window.ts`) in English and German: header, commands, card, forms, panels, messages.
+ * Texts of the window shell (`window.ts` and its parts under `window/`) in English and German: header, commands, card,
+ * forms, panels, messages.
  * The modules of the lenses, the panels and the tour bar have their own tables next to their code.
  */
 

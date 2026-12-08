@@ -42,8 +42,10 @@ export type ViewAppEvent =
   | { type: "understood"; id: string; action: UnderstoodAction }
   /** A scene came with a panel of the cockpit to open (beside the scene, see `ServerMessage` "scene"). */
   | { type: "panel"; panel: PanelId }
-  /** `request` says which kind of request failed, if the error answers one. */
-  /** `reason`, `values`: which sentence `message` is, for the window's own words (protocol `error`). */
+  /**
+   * `request` says which kind of request failed, if the error answers one. `reason`, `values`: which sentence `message`
+   * is, for the window's own words (protocol `error`).
+   */
   | { type: "error"; code: string; message: string; request?: RequestKind; reason?: string; values?: ErrorValues }
   /** The server answered a change of the build mode: done, undone, redone, or refused with its reason. */
   | { type: "build"; note: BuildNote }

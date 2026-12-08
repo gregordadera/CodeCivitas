@@ -334,10 +334,6 @@ export function changesInfo(changes: ModelChanges): ModelChangesInfo {
 }
 
 /**
- * What `look` says about the changes since the previous analysis. Short: the line about the types, the weak matches and
- * what followed them, and a pointer to the rest. `full`: every sentence of the summary and the types by name and ID.
- */
-/**
  * How the lists of `look changes` name a type, by ID: the short name when it names this type alone, else the full
  * name, else the full name with the ID. `names` says whether a name leads to the type in the model shown (as `show`
  * and `look` read names); without it, a name must be unique among the entries. A type that is gone keeps a name only
@@ -360,6 +356,10 @@ function shortNames(entries: readonly { name: string; qualifiedName: string; id:
   return (id) => byId.get(id) ?? id;
 }
 
+/**
+ * What `look` says about the changes since the previous analysis. Short: the line about the types, the weak matches and
+ * what followed them, and a pointer to the rest. `full`: every sentence of the summary and the types by name and ID.
+ */
 export function changesLook(
   changes: ModelChanges,
   options: { full?: boolean; names?: (name: string, id: string) => boolean; taken?: (name: string) => boolean } = {},

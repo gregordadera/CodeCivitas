@@ -30,6 +30,7 @@ import {
 } from "three";
 import type { CityIndex } from "../city-index.js";
 import { bodyHeightOf } from "../cutaway.js";
+import { grownHeight, type GrowthShare } from "../growth.js";
 import { NodeState } from "../types.js";
 import {
   TRAIL_FLOORS_MAX,
@@ -392,6 +393,12 @@ export class TrailLayer {
   private readonly floorColor: InstancedBufferAttribute;
   private readonly floorLook: InstancedBufferAttribute;
   private readonly phase: IUniform<number> = { value: -1 };
+  /** The share of its height every building has while a build-up runs (`setGrowth`); null: everything stands. */
+  private share: GrowthShare | null = null;
+  /** The building of each glow and of each band on a facade as written, and the band when its building stands. */
+  private glowNodes: number[] = [];
+  private floorNodes: number[] = [];
+  private floorFull: number[] = [];
 
   constructor(
     private readonly index: CityIndex,
@@ -478,8 +485,12 @@ export class TrailLayer {
     let glows = 0;
     let rays = 0;
     let rising = 0;
+    this.glowNodes = [];
+    this.floorNodes = [];
+    this.floorFull = [];
     for (const g of picture?.glows ?? []) {
       if (glows >= TRAIL_GLOWS_MAX || !valid(g.node)) continue;
+      this.glowNodes.push(g.node);
       rect(this.glowRect, glows, g.node);
       this.glowLight.setXYZW(glows, TRAIL_GLOW_STRENGTH[g.distance] * quiet(g.node), TRAIL_GLOW_REACH[g.distance], TRAIL_GLOW_RISE[g.distance], city.height[g.node] ?? 0);
       if (TRAIL_GLOW_RISE[g.distance] > 0) rising++;
@@ -509,6 +520,8 @@ export class TrailLayer {
       if (!(body > 0)) continue;
       rect(this.floorRect, floors, f.node);
       this.floorSpan.setXY(floors, body * (1 - Math.min(1, f.to)), body * (1 - Math.max(0, f.from)));
+      this.floorNodes.push(f.node);
+      this.floorFull.push(this.floorSpan.getX(floors), this.floorSpan.getY(floors));
       rgbOf(this.floorColor, floors, trailColor(f.color, f.stale));
       this.floorLook.setXY(floors, trailAlpha(f.age) * 0.9 * quiet(f.node), f.stale ? 1 : 0);
       floors++;
@@ -522,6 +535,7 @@ export class TrailLayer {
     this.prints = prints;
     this.floors = floors;
     this.fresh = trailPulses(picture) && prints > 0;
+    this.writeGrowth();
     // The glow that rises is drawn over all buildings of the cone and collapses where nothing rises.
     const counts = [glows, prints, floors, rising > 0 ? glows : 0, rays];
     for (const [k, geometry] of [this.glowGeometry, this.printGeometry, this.floorGeometry, this.riseGeometry, this.rayGeometry].entries()) {
@@ -529,6 +543,43 @@ export class TrailLayer {
       for (const a of Object.values(geometry.attributes)) if (a instanceof InstancedBufferAttribute) a.needsUpdate = true;
       this.meshes[k]!.visible = counts[k]! > 0;
     }
+  }
+
+  /**
+   * A build-up runs (`share`: the share of its height every building has now) or is over (null): the light at a
+   * building reaches as high as the building is, and a band on its facade is at most as high as its walls are.
+   * Footprints and rays lie on the ground. Called with every frame of a build-up; uploads only if a height changed.
+   */
+  setGrowth(share: GrowthShare | null): void {
+    this.share = share;
+    const [light, span] = this.writeGrowth();
+    if (light) this.glowLight.needsUpdate = true;
+    if (span) this.floorSpan.needsUpdate = true;
+  }
+
+  /** The heights from those of the buildings and the build-up; whether one of the glows changed, and one of the bands. */
+  private writeGrowth(): [boolean, boolean] {
+    const { city } = this.index;
+    const share = this.share;
+    let light = false;
+    this.glowNodes.forEach((node, k) => {
+      const full = city.height[node] ?? 0;
+      const top = Math.fround(share ? full * share(node) : full);
+      if (this.glowLight.getW(k) === top) return;
+      this.glowLight.setW(k, top);
+      light = true;
+    });
+    let span = false;
+    this.floorNodes.forEach((node, k) => {
+      const s = share ? share(node) : 1;
+      const body = bodyHeightOf(city, node);
+      const from = s < 1 ? Math.fround(grownHeight(this.floorFull[k * 2]!, body, s)) : this.floorFull[k * 2]!;
+      const to = s < 1 ? Math.fround(grownHeight(this.floorFull[k * 2 + 1]!, body, s)) : this.floorFull[k * 2 + 1]!;
+      if (this.floorSpan.getX(k) === from && this.floorSpan.getY(k) === to) return;
+      this.floorSpan.setXY(k, from, to);
+      span = true;
+    });
+    return [light, span];
   }
 
   dispose(): void {

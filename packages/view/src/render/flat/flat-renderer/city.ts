@@ -1,7 +1,7 @@
 /**
  * The city on the 2D map and what a lens sets on it: a new city (`load`), the states as drawn (with what a preview
  * shows elsewhere hidden), lens colours, arcs, the time of day and the landscape, the ground the camera may reach, and
- * the growing of a new city tile by tile.
+ * the growing of a new city tile by tile, and of a few buildings one by one while the others stand.
  */
 
 import { DEFAULT_SCENERY, Flag, NodeKind, type CityPackage, type Scenery } from "@codecivitas/core";
@@ -34,12 +34,31 @@ export type FlatCityHost = Pick<
   | "watchAirport"
 >;
 
+/**
+ * The buildings that rise when some others stand from the first frame (a start so early that the building has risen
+ * before the clock starts, `STANDS`); null when all of them rise (a new city, which grows tile by tile) or none.
+ */
+export function risingOf(order: ArrayLike<number>, buildings: number, starts: Float32Array, riseSeconds: number): { nodes: Int32Array; starts: Float32Array } | null {
+  const nodes: number[] = [];
+  const own: number[] = [];
+  let standing = false;
+  for (let j = 0; j < buildings; j++) {
+    const i = order[j]!;
+    const s = starts[i]!;
+    if (s + riseSeconds <= 0) standing = true;
+    else {
+      nodes.push(i);
+      own.push(s);
+    }
+  }
+  return standing && nodes.length > 0 ? { nodes: Int32Array.from(nodes), starts: Float32Array.from(own) } : null;
+}
+
 /** The city and what a lens sets on it. */
 export class FlatCity {
   private arcs: ReadonlyArray<RenderArc> = [];
   private daylight: Daylight = "day";
   private scenery: Scenery = DEFAULT_SCENERY;
-  private growTotal = 0;
   private growDone: (() => void) | null = null;
   private growTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -163,6 +182,19 @@ export class FlatCity {
     if (starts.length !== index.city.nodeCount) throw new Error(`grow: expected ${index.city.nodeCount} entries, got ${starts.length}`);
     const total = growthSeconds(starts, riseSeconds);
     if (total <= 0) return Promise.resolve();
+    // Some stand from the first frame (`STANDS`), some rise: only those rise, one by one, over the map that stands.
+    const rising = risingOf(index.order, index.buildingCount, starts, riseSeconds);
+    if (rising) {
+      this.map.growNodes = rising;
+      this.map.growRise = Math.max(0.05, riseSeconds);
+      this.map.growStart = performance.now();
+      this.applyStates(this.map.drawnStates);
+      return new Promise<void>((resolve) => {
+        this.growDone = resolve;
+        this.growTimer = setTimeout(() => this.endGrowth(), total * 1000);
+        this.host.invalidate();
+      });
+    }
     // The map grows tile by tile: a tile fades in when its first building would rise in the city.
     const tiles = new Float32Array(index.tileCount).fill(Infinity);
     for (let j = 0; j < index.buildingCount; j++) {
@@ -174,7 +206,6 @@ export class FlatCity {
     this.map.growTiles = tiles;
     this.map.growRise = Math.max(0.05, riseSeconds);
     this.map.growStart = performance.now();
-    this.growTotal = total;
     return new Promise<void>((resolve) => {
       this.growDone = resolve;
       // On a timer, so it also ends in a hidden tab that draws no frames.
@@ -187,8 +218,14 @@ export class FlatCity {
   private applyStates(before: Uint8Array | null): void {
     const index = this.map.index;
     if (!index) return;
-    const drawn = this.map.states ? new Uint8Array(this.map.states) : null;
+    let drawn = this.map.states ? new Uint8Array(this.map.states) : null;
     if (drawn) for (const n of this.map.shown?.hidden ?? []) if (n >= 0 && n < drawn.length) drawn[n]! |= NodeState.Hidden;
+    // Buildings that rise are not in the tiles: they are drawn over them as they rise.
+    const rising = this.map.growNodes;
+    if (rising) {
+      drawn ??= new Uint8Array(index.city.nodeCount);
+      for (const n of rising.nodes) if (n < drawn.length) drawn[n]! |= NodeState.Hidden;
+    }
     this.map.drawnStates = drawn;
     const litMin = litMinPx(drawn, index.city.kind);
     if (litMin !== this.map.litMin) this.map.worldVersion++;
@@ -240,8 +277,12 @@ export class FlatCity {
   endGrowth(): void {
     if (this.growTimer !== null) clearTimeout(this.growTimer);
     this.growTimer = null;
-    const was = this.map.growTiles !== null;
+    const was = this.map.growTiles !== null || this.map.growNodes !== null;
+    const rose = this.map.growNodes !== null;
     this.map.growTiles = null;
+    this.map.growNodes = null;
+    // The risen buildings go back into their tiles.
+    if (rose && this.map.state !== "disposed") this.applyStates(this.map.drawnStates);
     const done = this.growDone;
     this.growDone = null;
     done?.();

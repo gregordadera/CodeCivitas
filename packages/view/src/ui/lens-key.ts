@@ -2,7 +2,7 @@
  * The full legend of a lens that counts (Complexity, Layers; later Impact, Architecture), without DOM: a heading,
  * one row per colour with what it means, the range, how many buildings and their share, and the notes that say
  * where the numbers come from. The legend line at the bottom is the short form (`LegendItem`); this is what the panel
- * Lenses shows under "Legend". The window draws it as a table (`app/window.ts`, `renderLensKey`).
+ * Lenses shows under "Legend". The window draws it as a table (`app/window/legend.ts`, `renderLensKey`).
  *
  * Every row has a word and, where it has a colour, a sample drawn as the city draws it (colour is never
  * the only carrier; a doubt has its pattern in the sample too).

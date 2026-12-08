@@ -22,6 +22,7 @@ import { hotspotMetricOptions, hotspotsCommandLabel, shownHotspotMetric } from "
 import { frontIndex, pathChoices, shownWays } from "../path.js";
 import { changesBasisChoice, changesSwitches } from "../changes.js";
 import { chronicleHasNews } from "../chronicle.js";
+import { isGrowthPeriod, newGrowthCommand } from "../new-growth.js";
 import { shiftDigitOf } from "../lens-keys.js";
 import type { TourBarAction } from "../tour-player.js";
 import { w } from "../window-text.js";
@@ -130,6 +131,8 @@ export function setupCommands(ctx: WindowContext): void {
       if (!noChanges()) for (const o of changesBasisChoice(app.changesFilter, app.visitBasis).options) if (!o.disabled) list.push({ id: `since:${o.next.visit ? "visit" : "analysis"}`, label: w("cmdChangesSince", { what: o.text }) + (o.on ? " ✓" : "") });
     }
     if (chronicleHasNews(app.chronicle?.report)) list.push({ id: "chronicle", label: w("cmdChronicle") });
+    // "Grown anew": for each period the data of the window gives, with the number of new buildings (0 says so).
+    if (app.newGrowthBlocked === null) for (const c of app.newGrowthChoices) if (c.available) list.push({ id: `grownew:${c.period}`, label: newGrowthCommand(c, app.newGrowth.still) });
     if (app.scene.lens === "impact") {
       const fi = app.impactFilter;
       list.push({ id: "impact:tests", label: w("cmdImpactTests") + (fi.tests ? " ✓" : "") }, { id: "impact:uncertain", label: w("cmdImpactUncertain") + (fi.uncertain ? " ✓" : "") });
@@ -176,6 +179,8 @@ export function setupCommands(ctx: WindowContext): void {
         return app.setChangesFilter({ ...app.changesFilter, visit: arg === "visit" });
       case "chronicle":
         return ctx.openChronicle();
+      case "grownew":
+        return isGrowthPeriod(arg) ? ctx.growNew(arg) : undefined;
       case "impact":
         return app.setImpactFilter(toggleImpactList(app.impactFilter, `impact:${arg}`));
       case "architecture": {

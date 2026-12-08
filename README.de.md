@@ -7,7 +7,7 @@
 
 **Erkunde deinen Code als Stadt, gemeinsam mit deinem KI-Agenten.**
 
-> **Version 0.1 ist da:** die erste Vorschau. Siehe [Loslegen](#loslegen).
+> **Version 0.1.2 ist da:** siehe [was neu ist](#neu-in-012) und [Loslegen](#loslegen).
 
 [English](README.md) · Deutsch
 
@@ -90,6 +90,22 @@ spricht.
   gewachsen ist, was umbenannt wurde und was nicht mehr benutzt wird.
 - **Vermerke.** Markiere, was du bewusst behältst, und die Stadt und dein Agent merken es sich.
 - **Auf Deutsch und Englisch.**
+
+## Neu in 0.1.2
+
+- **Aus dem Editor in die Stadt.** `npx codecivitas show src/Shop/Cart.cs:42` fliegt die offene Stadt zum Gebäude
+  dieser Datei und Zeile. Leg es in VS Code, Visual Studio oder Rider auf eine Taste (siehe
+  [CLI-README](packages/cli/README.md)), und die Stadt folgt dem Code, den du gerade liest.
+- **Neue Gebäude wachsen sehen.** Der Reiter Chronik und die Suche bieten „Neue Gebäude wachsen lassen“: Die Gebäude,
+  die seit deinem letzten Besuch oder seit der vorigen Analyse neu sind, sinken in den Boden und wachsen noch einmal,
+  die anderen bleiben stehen. In der 3D-Stadt siehst du sie auch aus der Ferne wachsen, und ihre Gerüste, Schilder und
+  Namen wachsen mit. Mit reduzierter Bewegung leuchten sie stattdessen auf.
+- **Touren mit Bildern und als PDF.** `npx codecivitas tours markdown --output docs/onboarding.md --pictures` fügt zu
+  jeder Station ein Bild der Stadt hinzu, und `npx codecivitas tours pdf` schreibt eine Tour als PDF zum Weitergeben.
+  Beides nutzt Chrome oder Edge auf deinem Rechner.
+- **Korrektur: keine Pfade in Tour-Dokumenten.** Eine Tour, die mit `--output` außerhalb des Repositorys der Solution
+  geschrieben wurde, verlinkte ihre Dateien über einen Weg hinauf bis zum Laufwerk und schrieb so die Ordner deines
+  Rechners ins Dokument. Links gibt es jetzt nur noch innerhalb des Repositorys; anderswo stehen die Dateien ohne Link.
 
 ## Neu in 0.1.1
 

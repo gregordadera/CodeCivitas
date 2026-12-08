@@ -4,12 +4,13 @@
  * and writes what this module makes of them: the document (`tourMarkdown` of core per tour) and the words around it.
  *
  * The document goes to stdout, or into the file named with `--output`; only then are the source files linked, relative
- * from the folder of that file to the folder of the solution (never an absolute path: a document on another drive
- * names its files without links). Exit code 1 when a tour cannot be read (the others are still written) or there is
+ * from the folder of that file to the folder of the solution, and only when the file lies in the solution's Git
+ * repository (or its folder, without one). Never an absolute path, never a way up out of the repository: a document
+ * elsewhere names its files without links. Exit code 1 when a tour cannot be read (the others are still written) or there is
  * no tour, 2 when the command cannot run.
  */
 
-import { isAbsolute, relative, sep } from "node:path";
+import { dirname, isAbsolute, relative, sep } from "node:path";
 import { relativeLinkBase, TOUR_FILE_SUFFIX, tourMarkdown, type Tour, type TourMarkdownOptions } from "@codecivitas/core";
 
 /** A tour read for the document: its file name (without `.tour.json`) and the tour. */
@@ -21,9 +22,12 @@ export interface NamedTour {
 /** Between two tours in one document. */
 const BETWEEN = "\n---\n\n";
 
-/** The document of the tours, one after the other, each from its own title; ends with a line break. */
-export function toursMarkdownDocument(tours: readonly NamedTour[], options: TourMarkdownOptions): string {
-  return tours.map((t) => tourMarkdown(t.tour, options)).join(BETWEEN);
+/**
+ * The document of the tours, one after the other, each from its own title; ends with a line break. `pictures`: per
+ * tour, the address of each station's picture relative to the document (`TourMarkdownOptions.pictures`).
+ */
+export function toursMarkdownDocument(tours: readonly NamedTour[], options: TourMarkdownOptions, pictures?: readonly (readonly (string | null)[])[]): string {
+  return tours.map((t, i) => tourMarkdown(t.tour, pictures?.[i] ? { ...options, pictures: pictures[i] } : options)).join(BETWEEN);
 }
 
 /**
@@ -36,13 +40,31 @@ export function pickTour(names: readonly string[], wanted: string): string | nul
 }
 
 /**
- * The folder of the solution seen from the folder of the document (`linkBase` of `tourMarkdown`), or undefined when it
- * cannot be said relatively (another drive): the files are then named without links.
+ * The folder of the solution seen from the folder of the document (`linkBase` of `tourMarkdown`), or undefined when the
+ * files are to be named without links: the document lies outside `boundary` (`linkBoundary`), or the way cannot be said
+ * relatively (another drive). A link that climbs out of the repository would spell the folders above it, the user's
+ * own path, into a document that is meant to be shared.
  */
-export function markdownLinkBase(documentDir: string, solutionDir: string): string | undefined {
+export function markdownLinkBase(documentDir: string, solutionDir: string, boundary: string): string | undefined {
+  const inside = relative(boundary, documentDir);
+  if (isAbsolute(inside) || inside === ".." || inside.startsWith(`..${sep}`)) return undefined;
   const rel = relative(documentDir, solutionDir);
   if (isAbsolute(rel)) return undefined;
   return relativeLinkBase(rel.split(sep).join("/")) ?? undefined;
+}
+
+/**
+ * Where a document may lie to link the files of the solution: the Git repository around the solution folder (the
+ * nearest folder above it, itself included, that holds `.git`), or the solution folder itself when there is none.
+ * `hasGit` asks whether a folder holds `.git` (a folder, or the file of a worktree).
+ */
+export function linkBoundary(solutionDir: string, hasGit: (dir: string) => boolean): string {
+  for (let dir = solutionDir; ; ) {
+    if (hasGit(dir)) return dir;
+    const up = dirname(dir);
+    if (up === dir) return solutionDir;
+    dir = up;
+  }
 }
 
 /** "1 tour" / "2 tours". */

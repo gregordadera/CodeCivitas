@@ -46,6 +46,7 @@ import {
   type Spire,
 } from "../labels-layout.js";
 import type { CutSlab } from "../cutaway.js";
+import { grownHeight, type GrowthShare } from "../growth.js";
 import { FrameKind, frameQuads, type FrameQuad } from "../label-frame.js";
 import { GlyphStyle, glyphStyle, LABEL_LOOKS, labelInks, plainLook, thinLook, type LabelLook } from "../label-look.js";
 import type { Vec3 } from "../math.js";
@@ -147,6 +148,13 @@ export class LabelLayer {
   private thinLooks = THIN_LOOKS;
   private readonly viewport = new Vector2(1, 1);
   private atlasVersion = -1;
+  /** The share of its height every building has while a build-up runs (`setGrowth`); null: everything stands. */
+  private share: GrowthShare | null = null;
+  /** Per quad of the last layout: the node its label belongs to, and the height of its anchor when that node stands. */
+  private readonly quadNode = new Int32Array(MAX_GLYPHS);
+  private readonly quadHeight = new Float32Array(MAX_GLYPHS);
+  /** Anchors stand lower than the last layout put them: a build-up moved them. */
+  private risen = false;
 
   constructor(
     private readonly index: CityIndex,
@@ -196,6 +204,49 @@ export class LabelLayer {
     this.mesh.frustumCulled = false;
     this.mesh.matrixAutoUpdate = false;
     this.mesh.renderOrder = 100;
+  }
+
+  /**
+   * A build-up runs (`share`: the share of its height every building has now) or is over (null): what is anchored on
+   * or over a building that rises goes up with it (`grownHeight`), from the ground of its lot before it starts. Which
+   * labels are placed, and where on the screen they keep clear of each other, stays as the last `layout` chose it for
+   * the city that stands. Called with every frame of a build-up; uploads only if a height changed.
+   */
+  setGrowth(share: GrowthShare | null): void {
+    this.share = share;
+    if (this.writeGrowth()) {
+      this.anchor.clearUpdateRanges();
+      this.anchor.addUpdateRange(0, this.geometry.instanceCount * 3);
+      this.anchor.needsUpdate = true;
+    }
+  }
+
+  /**
+   * The heights of the anchors from those of the last layout and the build-up; true if one changed. `fresh`: the
+   * layout has just written them for a city that stands, so without a build-up there is nothing to do.
+   */
+  private writeGrowth(fresh = false): boolean {
+    const share = this.share;
+    if (!share && (fresh || !this.risen)) {
+      this.risen = false;
+      return false;
+    }
+    this.risen = share !== null;
+    const anchor = this.anchor.array as Float32Array;
+    const top = this.index.city.height;
+    let changed = false;
+    for (let q = 0; q < this.geometry.instanceCount; q++) {
+      let y = this.quadHeight[q]!;
+      if (share) {
+        const node = this.quadNode[q]!;
+        const s = share(node);
+        if (s < 1) y = Math.fround(grownHeight(y, top[node] ?? 0, s));
+      }
+      if (anchor[q * 3 + 1] === y) continue;
+      anchor[q * 3 + 1] = y;
+      changed = true;
+    }
+    return changed;
   }
 
   /** Replaces the badges. They take effect with the next `layout`. */
@@ -313,6 +364,8 @@ export class LabelLayer {
       const { day, night: dark, rimDay, rimNight, tube, alpha } = inkOf(cand);
       for (const q of quads) {
         anchor.set(cand.anchor, n * 3);
+        this.quadNode[n] = cand.node;
+        this.quadHeight[n] = cand.anchor[1];
         rect.set(q.rect, n * 4);
         // Without a glyph: the radius of the corners twice (equal ends mark such a quad), its kind, and its reach.
         const radius = q.radius ?? 0;
@@ -353,6 +406,8 @@ export class LabelLayer {
           const glyph = this.atlas.glyph(ch);
           if (glyph.width > 0 && n < MAX_GLYPHS) {
             anchor.set(cand.anchor, n * 3);
+            this.quadNode[n] = cand.node;
+            this.quadHeight[n] = cand.anchor[1];
             rect.set([pen + glyph.left * label.size, baseline + (glyph.top - glyph.height) * label.size, glyph.width * label.size, glyph.height * label.size], n * 4);
             uv.set([glyph.u0, glyph.v0, glyph.u1, glyph.v1], n * 4);
             color.set([r, g, b, alpha], n * 4);
@@ -366,6 +421,7 @@ export class LabelLayer {
     });
     this.count = placed.length;
     this.geometry.instanceCount = n;
+    this.writeGrowth(true);
     for (const a of [this.anchor, this.rect, this.uv, this.color, this.night]) {
       a.clearUpdateRanges();
       a.addUpdateRange(0, n * a.itemSize);

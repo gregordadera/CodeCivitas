@@ -212,8 +212,20 @@ station with its title, its text, what the city shows there in words, and the sy
 and line from the last analysis in the CodeCivitas home (or the model named with `--model`). Without an analysis the
 symbols are listed as the tour names them. Files are named relative to the solution folder, never by an absolute path.
 `--lang de` takes the texts in that language where the tour has them. The document goes to stdout; with
-`--output docs/onboarding.md` it is written there, with links to the source files relative to it. Exit code 1 when a
+`--output docs/onboarding.md` it is written there, with links to the source files relative to it (when the file lies in
+the solution's Git repository; elsewhere the files are named without links, so the document never spells the folders
+above the repository). Exit code 1 when a
 tour cannot be read (the others are still written) or there is none, 2 when the command cannot run.
+
+```sh
+codecivitas tours markdown --output docs/onboarding.md --pictures   # a picture of the city at each station
+codecivitas tours pdf --tour onboarding                             # the tour as onboarding.pdf
+```
+
+Pictures and PDF are made by Chrome, Edge or Chromium as installed on your computer, without a window
+(`--browser <path>` or `CODECIVITAS_BROWSER` names one). The city is drawn from the last analysis, as your window lays
+it out; your CodeCivitas home is only read. `--map` takes the 2D map instead of the 3D city. A PDF names the source
+files without linking them.
 
 ## Share the planned city
 
@@ -266,6 +278,55 @@ one found writes nothing. Without `--output` the file is `<Solution>.city.html` 
 export is never written over. Exit code 1 when there is no analysis, the export would name this computer or the file
 cannot be written, 2 when the command cannot run. `city` is a command word: to open a folder named `city`, write
 `codecivitas ./city`.
+
+## From your editor into the city
+
+```sh
+codecivitas show src/Shop/Cart.cs:42
+```
+
+The running CodeCivitas whose solution holds the file flies to the type at that line and selects it (the innermost
+type; a line outside every type selects the nearest type of the file; without a line, the file's first type). When no
+window is open, it opens one with that selection (`--no-browser`: it prints the address instead). Your agent sees the
+selection in `look`, with the file and line it came from.
+
+Accepted forms: `path:line`, `path:line:column`, `path(line,column)`, `file:///…` URLs, or the line as a word of its own
+(`codecivitas show Cart.cs 42`). Paths may be relative or absolute.
+
+Exit codes: 0 shown · 1 not shown (the analysis does not know the file, it declares no type, or the city is not ready)
+· 2 wrong call (no such file, no line number) · 3 no CodeCivitas runs for the file's solution · 4 the one that runs did
+not answer.
+
+**VS Code**: a task in `.vscode/tasks.json`
+
+```json
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Show in CodeCivitas",
+      "type": "shell",
+      "command": "codecivitas",
+      "args": ["show", "${file}:${lineNumber}"],
+      "presentation": { "reveal": "silent", "close": true },
+      "problemMatcher": []
+    }
+  ]
+}
+```
+
+and a key in `keybindings.json`:
+
+```json
+{ "key": "ctrl+alt+c", "command": "workbench.action.tasks.runTask", "args": "Show in CodeCivitas" }
+```
+
+**Visual Studio**: Tools › External Tools › Add, with Title `Show in CodeCivitas`, Command the path `where codecivitas`
+prints (e.g. `%APPDATA%\npm\codecivitas.cmd`), Arguments `show "$(ItemPath)" $(CurLine)`, Initial directory
+`$(SolutionDir)`, Use Output window on. Then bind a key under Tools › Options › Environment › Keyboard to
+`Tools.ExternalCommandN` (N = its place in the list).
+
+**Rider**: Settings › Tools › External Tools, Program `codecivitas`, Arguments `show "$FilePath$:$LineNumber$"`.
 
 ## Formats
 

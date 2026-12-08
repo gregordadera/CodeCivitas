@@ -7,7 +7,7 @@
 
 **Explore your codebase as a city, together with your AI agent.**
 
-> **Version 0.1 is out:** the first preview. See [Get started](#get-started).
+> **Version 0.1.2 is out:** see [what is new](#new-in-012) and [Get started](#get-started).
 
 English · [Deutsch](README.de.md)
 
@@ -90,6 +90,22 @@ card tells you what the class is, who uses it and what it uses.
   no longer used since your last visit.
 - **Keep notes.** Mark what you keep on purpose, and the city and your agent will remember it.
 - **In English and German.**
+
+## New in 0.1.2
+
+- **From your editor into the city.** `npx codecivitas show src/Shop/Cart.cs:42` flies the open city to the building
+  of that file and line. Bind it to a key in VS Code, Visual Studio or Rider (see the
+  [CLI README](packages/cli/README.md)), and the city follows the code you are reading.
+- **Watch the new buildings grow.** The tab Chronicle and the search offer "Let the new buildings grow": the buildings
+  that are new since your last visit or since the previous analysis sink into the ground and grow once more, and the
+  others stand. In the 3D city you see them grow from afar too, and their scaffolds, signs and names grow with them.
+  With reduced motion they light up instead.
+- **Tours with pictures, and as a PDF.** `npx codecivitas tours markdown --output docs/onboarding.md --pictures` adds
+  a picture of the city at each station, and `npx codecivitas tours pdf` writes a tour as a PDF to hand on. Both use
+  the Chrome or Edge on your machine.
+- **Fixed: no paths in tour documents.** A tour written with `--output` outside the solution's repository linked its
+  files by a way up to the drive, which spelled the folders of your machine into the document. Links are now made only
+  from inside the repository; elsewhere the files are named without a link.
 
 ## New in 0.1.1
 

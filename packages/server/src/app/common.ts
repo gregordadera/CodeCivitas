@@ -12,7 +12,7 @@ import type { IdFollow, ModelChanges } from "../changes.js";
 import type { WorkerComparison } from "../model-worker.js";
 import type { ModelStore } from "../store.js";
 
-export const SERVER_VERSION = "0.1.1";
+export const SERVER_VERSION = "0.1.2";
 
 /**
  * Where the model of a solution is expected in a CodeCivitas home (`<home>/models/<name>-<hash>.model.json`, way 1):

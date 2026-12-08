@@ -16,7 +16,6 @@
  */
 
 import {
-  Flag,
   NodeKind,
   type CityKeepNote,
   type CityPackage,

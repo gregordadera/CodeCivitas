@@ -261,11 +261,6 @@ export class SolutionDesk {
   }
 
   /**
-   * The window's `exportParts`: keeps the parts for the solution and, when one was turned on and the server analyses
-   * the solution itself (way 2), analyses again so the part comes. A part turned off stays in the model shown until the
-   * next analysis. On way 1 the setting is kept and the agent asks for the parts (`look`).
-   */
-  /**
    * The window's `coverage.use`: a path names the coverage file (kept for the solution), null goes
    * back to looking under the solution directory, none looks again. A refused path is answered and changes nothing.
    */
@@ -299,6 +294,11 @@ export class SolutionDesk {
     return { url: this.host.url, status: this.hub.status, note: this.host.coverage.lookLines(label, []).join("\n") };
   }
 
+  /**
+   * The window's `exportParts`: keeps the parts for the solution and, when one was turned on and the server analyses
+   * the solution itself (way 2), analyses again so the part comes. A part turned off stays in the model shown until the
+   * next analysis. On way 1 the setting is kept and the agent asks for the parts (`look`).
+   */
   exportPartsRequest(message: { requestId?: string; testedBy?: boolean; diagnostics?: boolean; memberEdges?: boolean; insights?: boolean }, reply: (m: ServerMessage) => void): void {
     const requestId = message.requestId;
     const fail = (code: string, text: string) => reply({ type: "error", ...(requestId !== undefined ? { requestId } : {}), code, message: text });

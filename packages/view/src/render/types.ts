@@ -418,8 +418,11 @@ export interface CityRenderer {
    * building then rises for `riseSeconds`; see `planGrowth` in `growth.ts`. Runs in the shader from per-instance
    * attributes. Resolves when everything stands, on a timer, so also in a hidden tab that draws no frames.
    * `null` ends a running build-up at once.
+   * `sinkSeconds` (default 0) is for buildings that stand when the call comes ("grown anew"): those that will rise
+   * go into the ground first, all at once, within `sinkSeconds` and at the latest until the first of them starts to
+   * rise; the starts count from the call as before. A renderer may ignore it; its buildings are then gone at once.
    */
-  grow(starts: Float32Array | null, riseSeconds?: number): Promise<void>;
+  grow(starts: Float32Array | null, riseSeconds?: number, sinkSeconds?: number): Promise<void>;
   /**
    * Turns the camera slowly around the centre of the view (`secondsPerTurn` for a full turn) until a flight, a
    * user input or `orbit(null)` ends it. Resolves with what ended it.

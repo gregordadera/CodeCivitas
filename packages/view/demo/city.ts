@@ -10,6 +10,8 @@ import { CITY_DATA_ID, CityFileError, cityFiles, cityJson, readCityFile, type Ci
 import { locale, messages } from "../src/i18n/i18n.js";
 import { h } from "../src/ui/dom.js";
 import { addPageChip, showFailure } from "./chip.js";
+// The driver of `codecivitas tours markdown --pictures` and `tours pdf`; idle unless the command calls it.
+import "./city-pictures.js";
 
 /** The `id` of the JSON block with the license texts, by file name. */
 const LICENSES_ID = "codecivitas-licenses";

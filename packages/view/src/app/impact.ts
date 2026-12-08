@@ -420,13 +420,13 @@ export function impactHover(city: CityPackage | null, r: ImpactResult | null, no
   return parts.join(" · ");
 }
 
-/** What the card says first in this lens. */
 /** The card of a selection of several: the impact of all of them together. */
 export function impactSelectionCard(city: CityPackage | null, r: ImpactResult | null): string[] | null {
   if (!city || !r || !r.available || r.selection.length === 0) return null;
   return [m("impactOf", { summary: impactSummaryText(r) }), `${capital(impactStagesText(r))}.`];
 }
 
+/** What the card says first in this lens. */
 export function impactCard(city: CityPackage | null, r: ImpactResult | null, node: number): string[] | null {
   if (!city || !r || !r.available || r.selection.length === 0) return null;
   const kind = city.kind[node];

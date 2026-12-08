@@ -110,11 +110,6 @@ export class SolutionLists {
   }
 
   /**
-   * Follows the orders: done is what the city shows, not what the agent says. A file that changed is read
-   * for the line; a new model confirms it; an order that waits too long counts as not seen. `modelChanged` re-reads
-   * every file and asks the new model.
-   */
-  /**
    * `checkOrders` from a timer or the file watcher: a state that cannot be written now (the home is full or locked)
    * is said in the log and tried again at the next beat, instead of ending the server as an uncaught exception.
    */
@@ -131,6 +126,11 @@ export class SolutionLists {
   /** Why the last timed check of the orders failed, so the log says it once and not every second. */
   private ordersFailed: string | null = null;
 
+  /**
+   * Follows the orders: done is what the city shows, not what the agent says. A file that changed is read
+   * for the line; a new model confirms it; an order that waits too long counts as not seen. `modelChanged` re-reads
+   * every file and asks the new model.
+   */
   checkOrders(modelChanged = false): void {
     const notes = this.hub.notes;
     const store = this.hub.modelStore;

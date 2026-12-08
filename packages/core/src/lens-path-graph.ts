@@ -23,7 +23,10 @@ export interface PathGraph {
   /** Outgoing: the types building `v` depends on, plus dispatch steps to the types that implement or derive from `v`. */
   outStart: Uint32Array;
   outTo: Uint32Array;
-  /** Bits: certain kinds (bits 0..4, `EDGE_KINDS`), uncertain kinds (5..9), dispatch (10), dispatch only uncertain (11). */
+  /**
+   * Bits: certain kinds (bits 0..4, `EDGE_KINDS`), uncertain kinds (5..9), dispatch (10), uncertain dispatch (11). A pair
+   * with both dispatch bits counts as certain: every reader asks for bit 10 first.
+   */
   outBits: Uint16Array;
   outLoc: Uint32Array;
   /** Incoming, the same entries the other way round: the entry `e` of row `v` is the relation `inFrom[e]` → `v`. */
@@ -129,8 +132,6 @@ export function pathGraphOf(city: CityPackage, graph: CityGraph): PathGraph {
   }
   const out = mergedCsr(n, count, from, to, bits, loc);
   const inn = mergedCsr(n, count, to, from, bits, loc);
-  // A pair with a certain dispatch keeps only that one.
-  for (const arr of [out.bits, inn.bits]) for (let k = 0; k < arr.length; k++) if (arr[k]! & DISPATCH_BIT) arr[k]! &= ~DISPATCH_UNCERTAIN;
   const implementers = new Uint32Array(n);
   const fanOut = new Uint32Array(n);
   for (let v = 0; v < n; v++) {

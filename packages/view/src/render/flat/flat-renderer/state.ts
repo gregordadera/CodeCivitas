@@ -95,6 +95,11 @@ export class MapState {
   traffic: AirportTraffic | null = null;
   growStart = 0;
   growTiles: Float32Array | null = null;
+  /**
+   * Some buildings rise while the others stand (a build-up with standing nodes, "grown anew"): the rising ones with
+   * their starts in seconds. They are left out of the tiles and drawn over them as they rise (`FlatWorld`).
+   */
+  growNodes: { nodes: Int32Array; starts: Float32Array } | null = null;
   growRise = 0.8;
   frameTimes: number[] = [];
   fills = 0;

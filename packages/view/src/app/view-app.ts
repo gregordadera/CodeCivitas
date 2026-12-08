@@ -31,7 +31,7 @@
  *   (`notePresent`, `ViewState.presentAt`); it is no input, so neither a tour pauses nor a scene of the agent waits.
  *
  * No DOM access here, so the logic runs in Node tests with a fake bridge and a fake renderer. The window shell
- * (`window.ts`) wires pointer and keyboard input to the methods in "user input".
+ * (`window/input.ts`) wires pointer and keyboard input to the methods in "user input".
  *
  * The class itself keeps no logic: it makes its parts (`view-app/*.ts`, each with the state it owns, named in the
  * constructor) and hands every member of its surface on to the part that owns it. The parts read and call each other
@@ -79,6 +79,8 @@ import type { CityRenderer, LotMark, TrailPicture } from "../render/types.js";
 import type { Floor } from "../ui/code.js";
 import type { FloorLens, FloorStack } from "./floors.js";
 import { FirstStart } from "./first-start.js";
+import { growthChoices, NewGrowth, newBuildingsOf, newGrowthBlocked, type GrowthChoice, type GrowthPeriod, type NewBuildings, type NewGrowthOutcome } from "./new-growth.js";
+import { reducedMotion } from "../render/motion-pref.js";
 import type { TrailAgentRow, TrailCardText } from "./trail.js";
 import type { TimelineFilter, TimelinePanel } from "./timeline.js";
 import { BuildMode } from "./build-mode.js";
@@ -142,6 +144,8 @@ export class ViewApp {
   private readonly unsubscribe: Unsubscribe[] = [];
   /** Building land, build-up and first flight. The shell reads its captions. */
   readonly firstStart: FirstStart;
+  /** "Grown anew" (`new-growth.ts`): the buildings new since a point in time rise once more; the others stand. */
+  readonly newGrowth: NewGrowth;
   /**
    * The build mode: its requests go out with this view's bridge (IDs starting with "z"), its answers come in
    * through `onMessage`. The window draws it.
@@ -197,6 +201,11 @@ export class ViewApp {
     this.walks = parts.walks = new Walks(host);
     parts.app = this;
     this.firstStart = new FirstStart(renderer, { now: this.core.now, monotonic: this.core.monotonic, ...options.firstStart });
+    this.newGrowth = new NewGrowth(renderer, {
+      reducedMotion: options.firstStart?.reducedMotion ?? reducedMotion,
+      mark: (city, nodes) => this.painter.markNew(city, nodes),
+      city: () => this.core.cityPackage,
+    });
     this.build = new BuildMode(
       (m) => this.bridge.send(m),
       () => this.core.nextId("z"),
@@ -295,6 +304,7 @@ export class ViewApp {
     if (this.reports.flightReport !== null) clearTimeout(this.reports.flightReport);
     this.reports.flightReport = null;
     this.firstStart.dispose();
+    this.newGrowth.stop();
     this.bridge.close();
   }
 
@@ -796,6 +806,34 @@ export class ViewApp {
    */
   frameNodes(nodes: readonly number[]): void {
     this.nav.frameNodes(nodes);
+  }
+
+  /**
+   * "Grown anew": the periods it can count from (since the last visit, since the previous analysis), each with its
+   * words, the number of new buildings in the city shown, and why it is off.
+   */
+  get newGrowthChoices(): GrowthChoice[] {
+    return growthChoices({ city: this.core.cityPackage, analysis: this.history.cityChanges, analysisPending: this.history.cityChangesPending, chronicle: this.history.chronicleInfo });
+  }
+
+  /** Why "grown anew" cannot run now (no city, the first start runs, the build mode); null when it can. */
+  get newGrowthBlocked(): string | null {
+    return newGrowthBlocked({ city: this.core.cityPackage, firstStart: this.firstStart.phase, buildMode: this.build.on });
+  }
+
+  /**
+   * Lets the buildings new in `period` sink and rise again, the others stand; where motion is reduced they light up
+   * instead (`still`). The camera frames them first when they are not in view. Returns what was found and the run, or
+   * why it cannot run; the window says it.
+   */
+  growNew(period: GrowthPeriod): { found: NewBuildings; still: boolean; done: Promise<NewGrowthOutcome> } | { refused: string } {
+    const blocked = this.newGrowthBlocked;
+    if (blocked !== null) return { refused: blocked };
+    const choice = this.newGrowthChoices.find((c) => c.period === period);
+    const found = choice?.available ? newBuildingsOf(this.core.cityPackage, choice.changes, period) : null;
+    if (!found) return { refused: choice?.reason ?? "" };
+    const still = this.newGrowth.still;
+    return { found, still, done: this.newGrowth.start(found) };
   }
 
   /**

@@ -95,7 +95,9 @@ export function passState(
   };
   /**
    * Metres group g, or the building field of district g (`northField`), grew to the north in this layout: its content
-   * moved as much further from its northern border and so kept its place. Set by `reconcile` and `reconcileField`.
+   * moved as much further from its northern border and so kept its place. Written by `arrange` (`layout-arrange.ts`)
+   * with what `reconcile` carried, and by `layoutField` (`layout-field.ts`) with what `reconcileField` carried; read by
+   * `itemOf` here and by the pass (`layout-pass.ts`) for the field of a district.
    */
   const north = new Int32Array(groupCount);
   const northField = new Int32Array(groupCount);

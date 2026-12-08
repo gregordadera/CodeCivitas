@@ -1,7 +1,7 @@
 /**
  * The city chronicle in the window (panel Upkeep, tab Chronicle; a short note on opening): what
  * changed since the user's last visit of the solution, as the server reports it (`chronicle` message,
- * `ChronicleInfo` in core). Pure logic without DOM, tested in Node; `window.ts` draws it.
+ * `ChronicleInfo` in core). Pure logic without DOM, tested in Node; `window/upkeep.ts` draws it.
  *
  * - **The notice.** When the report of the visit has news, the window says it once per visit, calmly: the sentence of
  *   `look` ("Since your last visit (…): 3 types changed …") with "Show what changed" and "Dismiss". It waits while

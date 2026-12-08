@@ -10,6 +10,7 @@ import { CHANGE_SET_BYTES_MAX, LIVE_TOOL_SET } from "@codecivitas/core";
 import {
   AicbProvider,
   DEFAULT_AICB_LAUNCH,
+  EXPORT_ONLY_TOOLS,
   LIVE_NAME_MAX,
   aicbCodeOf,
   findExecutable,
@@ -17,6 +18,8 @@ import {
   sidecarPathOf,
   type AicbLaunch,
 } from "../src/index.js";
+// `aicb --version` of the stand-in answered without a process (see the module).
+import "./fake-version.js";
 
 const fake = fileURLToPath(new URL("./fake-aicb.mjs", import.meta.url));
 const providers: AicbProvider[] = [];
@@ -78,8 +81,7 @@ describe("the environment AICB starts with", () => {
   it("is the whole environment of this process, beside the launch's own variables", async () => {
     // The SDK alone would pass a short safe list, without this variable.
     vi.stubEnv("FAKE_AICB_VERSION", "0.5.530.218");
-    // The version AICB reports over MCP (the tool set also depends on `aicb --version` answering within its limit,
-    // which a busy machine may miss).
+    // The version AICB reports over MCP.
     const p = await start();
     expect(p.version).toBe("0.5.530.218");
   }, STARTS_MS);
@@ -117,7 +119,7 @@ describe("what the provider reads from AICB's version and tool list", () => {
 
   it("says which tool set lacks a call, and that an ended AICB cannot make one", async () => {
     const p = await start({ FAKE_AICB_VERSION: "0.5.530.218" }, { live: false });
-    // model-export-only, or the lean set when `aicb --version` did not answer in time on a busy machine.
+    expect(p.toolSet).toBe(EXPORT_ONLY_TOOLS);
     await expect(p.diagnostics("Shop.sln")).rejects.toMatchObject({
       code: "no-tool",
       message: `AICB 0.5.530.218 does not offer get_diagnostics with this launch (tool set ${p.toolSet}); it comes with the tool set ${LIVE_TOOL_SET}.`,

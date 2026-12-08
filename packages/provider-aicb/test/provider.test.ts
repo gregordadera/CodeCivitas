@@ -1,5 +1,5 @@
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -16,6 +16,8 @@ import {
   type AicbLaunch,
   type ExportProgress,
 } from "../src/index.js";
+// `aicb --version` of the stand-in answered without a process (see the module).
+import "./fake-version.js";
 
 const fake = fileURLToPath(new URL("./fake-aicb.mjs", import.meta.url));
 const providers: AicbProvider[] = [];
@@ -453,6 +455,17 @@ describe("AICB 0.5.530.210 and .211", () => {
     const second = await p.exportModel({ solution, outputPath: out, include: ["members", "semantics"] });
     expect(second.unchanged).toBeUndefined();
     expect(model(out)).toMatchObject({ export: 2, refreshes: 1, domainRules: JSON.parse(RULES) });
+  }, THREE_STARTS_MS);
+
+  it("says what the lean AICB wrote last when it does not start, without the user's home folder", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "codecivitas-aicb-"));
+    const p = await start({ FAKE_AICB_VERSION: "0.5.530.211", FAKE_AICB_LEAN_FAILS: "1" });
+    expect(p.toolSet).toBe(EXPORT_ONLY_TOOLS);
+    const e = (await p.applyDomainRules(join(dir, "Shop.sln"), RULES).catch((x: unknown) => x)) as AicbError;
+    expect(e).toBeInstanceOf(AicbError);
+    expect(e.code).toBe("start-failed");
+    expect(e.message).toMatch(/AICB's last output: Unhandled exception\. System\.IO\.IOException: ~[\\/]\.aicb[\\/]config\.db is locked\.$/);
+    expect(e.message.toLowerCase()).not.toContain(homedir().toLowerCase());
   }, THREE_STARTS_MS);
 
   it("writes it with its own AICB when that lists the tool, and exports again though AICB says nothing changed", async () => {

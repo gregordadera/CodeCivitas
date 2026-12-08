@@ -141,7 +141,7 @@ describe("a tour that the guide ends", () => {
     const { p, sent } = setup();
     p.update(info("playing"));
     expect(p.active).toBe(true);
-    // What the guide does when it begins (window.ts).
+    // What the guide does when it begins (window/guide.ts).
     p.control("stop");
     p.dismiss();
     expect(sent.some((m) => m.type === "tour.control" && m.action === "stop")).toBe(true);

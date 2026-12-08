@@ -67,7 +67,7 @@ export class FlatLoop {
     const before = this.map.camera.pose;
     let moving = this.host.advance(now, dt);
     if (!poseEquals(before, this.map.camera.pose)) for (const h of this.map.handlers) h();
-    if (this.map.growTiles) moving = true;
+    if (this.map.growTiles || this.map.growNodes) moving = true;
     if (this.fade) {
       if (now - this.fade.start >= FADE_MS) this.fade = null;
       else moving = true;

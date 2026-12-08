@@ -32,7 +32,7 @@ import {
   type RefreshAnswer,
 } from "./export.js";
 import { partsKey, solutionKey } from "./keys.js";
-import { VERSION_PROBE_MS, exitCodeOf, findExecutable, forwardLines, inheritedEnvironment, keepChild, notFound, probeVersion, startError } from "./launch.js";
+import { VERSION_PROBE_MS, exitCodeOf, findExecutable, forwardLines, inheritedEnvironment, keepChild, notFound, startError, versionProbe } from "./launch.js";
 import * as liveCalls from "./live-calls.js";
 import { fileStamp, revisionOfHead, sameFile, type LastExport } from "./model-file.js";
 import { FOOTPRINT_DIR_VARIABLE, SERVER_GONE_EXIT_CODE, SERVER_INFO_TOOL, SHARED_VARIABLE, asksShared, closeAnswerOf, footprintsOf, processOf, serverInfo } from "./shared.js";
@@ -256,7 +256,7 @@ export class AicbProvider implements ModelProvider {
     // The launches to try, best first: the set with the runtime calls, the set for exports, the launch as given.
     const tries: AicbLaunch[] = [];
     if (options.exportOnly !== false && launch.env?.AICB_MCP_TOOLS === DEFAULT_AICB_LAUNCH.env!.AICB_MCP_TOOLS) {
-      const version = await probeVersion(executable, launch.args, VERSION_PROBE_MS, launch.env);
+      const version = await versionProbe.ask(executable, launch.args, VERSION_PROBE_MS, launch.env);
       if (version !== null && isAtLeast(version, MIN_EXPORT_ONLY_VERSION)) {
         if (options.live !== false && isAtLeast(version, MIN_LIVE_VERSION)) tries.push({ ...launch, env: { ...launch.env, AICB_MCP_TOOLS: LIVE_TOOL_SET } });
         tries.push({ ...launch, env: { ...launch.env, AICB_MCP_TOOLS: EXPORT_ONLY_TOOLS } });
@@ -284,7 +284,7 @@ export class AicbProvider implements ModelProvider {
     const lastWords = forwardLines(transport, options.log);
     const childOf = keepChild(transport);
 
-    const client = new Client({ name: "codecivitas", version: "0.1.1" });
+    const client = new Client({ name: "codecivitas", version: "0.1.2" });
     try {
       await client.connect(transport);
     } catch (e) {

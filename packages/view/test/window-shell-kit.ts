@@ -9,6 +9,7 @@ import { fileURLToPath } from "node:url";
 import { NodeKind, type ServerMessage, type ViewCapabilities, type ViewMessage, type ViewPanelId } from "@codecivitas/core";
 import { ensureSample } from "../../cli/src/sample.js";
 import { CodeCivitasServer } from "../../server/src/app.js";
+import type { ServerOptions } from "../../server/src/app/options.js";
 import type { Bridge, HostLimits, Unsubscribe } from "../src/bridge/types.js";
 import type { ViewApp } from "../src/app/view-app.js";
 import { startWindow } from "../src/app/window.js";
@@ -191,11 +192,11 @@ export const shell = {} as Shell;
 /**
  * Starts a server on the sample city and the window on the page, and waits until the window shows the city. `limits`:
  * what the bridge says its host cannot do, as the static demo does. `start`: a home and what to open instead of the
- * sample city.
+ * sample city. `server`: options of the server other than those of every shell (the city chronicle on, say).
  */
-export async function startShell(limits?: HostLimits, start?: { home: string; open(server: CodeCivitasServer): Promise<unknown> }): Promise<Shell> {
+export async function startShell(limits?: HostLimits, start?: { home: string; open(server: CodeCivitasServer): Promise<unknown> }, server: Partial<ServerOptions> = {}): Promise<Shell> {
   shell.home = start?.home ?? mkdtempSync(join(tmpdir(), "window-shell-"));
-  shell.server = new CodeCivitasServer({ home: shell.home, port: 0, openBrowser: false, sources: false, trail: false, chronicle: false, buildWorker: false, compareWorker: false, lotWorker: false });
+  shell.server = new CodeCivitasServer({ home: shell.home, port: 0, openBrowser: false, sources: false, trail: false, chronicle: false, buildWorker: false, compareWorker: false, lotWorker: false, ...server });
   // The sample city, or what the test opens (a solution of its own).
   if (start) await start.open(shell.server);
   else await shell.server.open(ensureSample(shell.home, "window-test").model);

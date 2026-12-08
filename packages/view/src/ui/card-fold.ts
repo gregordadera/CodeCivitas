@@ -2,7 +2,7 @@
  * The selection card folded to its title and its buttons. With the code below the city a narrow
  * window keeps a strip of the city (321 px at 375 × 812), and the full card took half of it. There the card shows
  * its title and its actions; a click on the title unfolds it for the selection shown. Closing the code makes it whole
- * again, and opening the code again folds it again. Decided here without DOM, drawn by `app/window.ts`.
+ * again, and opening the code again folds it again. Decided here without DOM, drawn by `app/window/card.ts`.
  */
 import type { Layout } from "./cockpit.js";
 

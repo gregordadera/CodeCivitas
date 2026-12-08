@@ -286,3 +286,33 @@ describe("the document", () => {
     expect(typeId("Shop.Core", "Shop.Billing.InvoiceService")).toBe(model.types[0]!.id);
   });
 });
+
+describe("pictures of the stations", () => {
+  const tour = tourOf([station("One."), station("Two.", [], {}, "A [title] *with* `marks`"), station("Three.")]);
+
+  it("leaves the document as it was without pictures, or with none for any station", () => {
+    const plain = tourMarkdown(tour);
+    expect(tourMarkdown(tour, { pictures: [] })).toBe(plain);
+    expect(tourMarkdown(tour, { pictures: [null, null, null] })).toBe(plain);
+    expect(plain).not.toContain("![");
+  });
+
+  it("puts each picture under its station's title, with the title as its text and a relative address", () => {
+    const md = tourMarkdown(tour, { pictures: ["tour-pictures/shop-01.png", null, "tour-pictures/shop-03.png"] });
+    expect(md).toContain("## 1. Station 1\n\n![Station 1](tour-pictures/shop-01.png)\n\nOne.");
+    expect(md).toContain("## 2. A \\[title\\] \\*with\\* \\`marks\\`\n\nTwo.");
+    expect(md).toContain("## 3. Station 3\n\n![Station 3](tour-pictures/shop-03.png)\n\nThree.");
+    expect(md.match(/^!\[/gm)).toHaveLength(2);
+  });
+
+  it("escapes the title in the picture's text and encodes its address, so neither ends the picture early", () => {
+    const md = tourMarkdown(tour, { pictures: [null, "my pictures/a (1).png", null] });
+    expect(md).toContain("![A \\[title\\] \\*with\\* \\`marks\\`](my%20pictures/a%20%281%29.png)");
+  });
+
+  it("shows no picture at an absolute address, a drive, outside the document's folder or with control characters", () => {
+    for (const bad of ["/tmp/a.png", "C:\\x\\a.png", "C:a.png", "../a.png", "a/../../b.png", "~/a.png", "\\\\server\\a.png", "a\u0000.png", ""]) {
+      expect(tourMarkdown(tour, { pictures: [bad, null, null] }), bad).toBe(tourMarkdown(tour));
+    }
+  });
+});

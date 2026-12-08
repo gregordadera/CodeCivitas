@@ -6,6 +6,7 @@
  *   codecivitas mcp                       MCP server over stdio for an agent (way 1).
  *   codecivitas zoning export [solution]  The user's zoning into .codecivitas/zoning.json, for the repository.
  *   codecivitas tours markdown [solution] The curated tours as a Markdown document, for readers without CodeCivitas.
+ *   codecivitas tours pdf [solution]      The same as one PDF file, with a picture of the city at each station.
  *   codecivitas bookmarks export [solution] [--name <bookmark>]  The user's bookmarks into .codecivitas/bookmarks.json.
  *   codecivitas city export [solution]    The city as one HTML file without source code, for readers without CodeCivitas.
  *
@@ -18,13 +19,13 @@
  * second window start on it brings up that window and ends.
  */
 
-import { existsSync, lstatSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { styleText } from "node:util";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
-import { BOOKMARKS_MAX, hasMemberData, modelRefExists, TOUR_FILE_SUFFIX, TOURS_DIR, tourSymbolLookup, type Model, type ModelStatus, type TourMarkdownOptions } from "@codecivitas/core";
+import { BOOKMARKS_MAX, hasMemberData, modelRefExists, TOUR_FILE_SUFFIX, TOURS_DIR, tourSymbolLookup, tourTitleIn, type Model, type ModelStatus, type TourMarkdownOptions } from "@codecivitas/core";
 import { AicbProvider, DEFAULT_AICB_LAUNCH, findExecutable, SHARED_VARIABLE } from "@codecivitas/provider-aicb";
 import {
   BOOKMARK_FILE_BYTES,
@@ -59,14 +60,19 @@ import {
   type ServerOptions,
 } from "@codecivitas/server";
 import { tourFileLines, toursCheckAnnotations, toursCheckJson, toursCheckText, toursFolderShown } from "./tours-check.js";
-import { markdownLinkBase, noToursText, pickTour, tourLeftOutText, tourNotFoundText, toursMarkdownDocument, toursMarkdownWrittenText, type NamedTour } from "./tours-markdown.js";
+import { linkBoundary, markdownLinkBase, noToursText, pickTour, tourLeftOutText, tourNotFoundText, toursMarkdownDocument, toursMarkdownWrittenText, type NamedTour } from "./tours-markdown.js";
 import { zoningExportNothingText, zoningExportText } from "./zoning-export.js";
 import { bookmarkFileShown, bookmarksExportNothingText, bookmarksExportText, bookmarksMissingText, bookmarksUnreadableText } from "./bookmarks-export.js";
 import { cityExportText, cityPage, defaultCityFile, findTraces, isCityPage, isPageName, machineNames, noAnalysisText, notACityPageText, tracesText } from "./city-export.js";
 import { collectCity, exportHome } from "./city-data.js";
+import { BrowserError, findBrowser, isFile, launchBrowser, type Browser } from "./browser.js";
+import { defaultPdfFile, isPdf, isPdfName, noBrowserText, PDF_PICTURE_QUALITY, pdfWrittenText, PICTURE_HEIGHT, PICTURE_WIDTH, pictureNames, picturesFolderName, picturesNeedModelText, picturesWrittenText, stalePictures } from "./tour-pictures.js";
+import { tourPrintPage } from "./tour-print.js";
+import { printPdf, takePictures, type Pictures } from "./tour-shots.js";
 import { parseArgs, targetKind, type RunOptions } from "./args.js";
 import { findSolutions } from "./find.js";
-import { acquireLock, lockKey, type AskHandler, type HeldLock } from "./lock.js";
+import { acquireLock, lockKey, type AskHandler, type AskReply, type HeldLock, type JumpAnswer, type ShowPlace } from "./lock.js";
+import { parsePlace, SHOW_EXIT, showInRunning, showRunText } from "./show.js";
 import { installFailed, installSkills, installText, recipeListText, type InstallPlace } from "./recipe-files.js";
 import { ensureSample, sampleModelPath } from "./sample.js";
 import {
@@ -204,6 +210,8 @@ async function main(): Promise<void> {
       return runToursCheck(command.target, command.model, command.format);
     case "tours-markdown":
       return runToursMarkdown(command);
+    case "tours-pdf":
+      return runToursPdf(command);
     case "zoning-export":
       return runZoningExport(command.target);
     case "bookmarks-export":
@@ -221,6 +229,8 @@ async function main(): Promise<void> {
     }
     case "recipes-install":
       return runRecipesInstall(command);
+    case "show":
+      return runShow(command);
   }
 }
 
@@ -229,6 +239,71 @@ function isFolder(path: string): boolean {
     return statSync(path).isDirectory();
   } catch {
     return false;
+  }
+}
+
+// --- show: from the editor into the city ----------------------------------------------------------
+
+/**
+ * `codecivitas show <file>[:line[:column]] [line]`: the running CodeCivitas whose solution holds the file flies to the
+ * building at that line and selects it, or opens its window with it (`show.ts`, exit codes there). The file must exist;
+ * it is named to the running one by its real path, so a link or another spelling of the drive finds the same folder.
+ */
+async function runShow(command: Extract<ReturnType<typeof parseArgs>, { kind: "show" }>): Promise<void> {
+  const place = parsePlace(command.place, command.line);
+  if ("error" in place) return fail(place.error, SHOW_EXIT.usage);
+  let typed = place.path;
+  let line = place.line;
+  let full = resolve(typed);
+  // "notes:12" may be a file of that very name (not on Windows): then it is the file, without a line.
+  if (!existsSync(full) && place.whole !== typed && existsSync(resolve(place.whole))) {
+    typed = place.whole;
+    full = resolve(typed);
+    line = undefined;
+  }
+  if (!existsSync(full)) return fail(`No such file: ${quote(typed)}`, SHOW_EXIT.usage);
+  if (isFolder(full)) return fail(`${quote(typed)} is a folder; show takes a file of the solution: codecivitas show src/Shop/Cart.cs:42`, SHOW_EXIT.usage);
+  try {
+    full = realpathSync.native(full);
+  } catch {
+    // Keeps its resolved spelling.
+  }
+  const run = await showInRunning({
+    dir: join(homeDir(), "running"),
+    place: { path: full, ...(line !== undefined ? { line } : {}) },
+    browser: command.browser,
+    onWait: () => progress(paint("dim", "The CodeCivitas for this solution is still starting; waiting for its city …")),
+  });
+  clearProgress();
+  const text = showRunText(run, typed);
+  if (text.error) return fail(text.lines.join("\n"), text.code);
+  text.lines.forEach((l, i) => say(i === 0 ? l : paint("dim", l)));
+}
+
+/** What a running window does when `codecivitas show` asks it for a place of the editor (`editor-jump.ts`). */
+async function jumpAsk(app: CodeCivitasServer, place: ShowPlace, browser: boolean, mayGiveAddress: boolean, note: (line: string) => void): Promise<AskReply> {
+  const result = await app.editorJump(place);
+  let jump: JumpAnswer;
+  if (result.status === "shown") {
+    const { typeId: _id, ...shown } = result;
+    jump = shown;
+    note(`Your editor asked for ${result.file}${result.line !== undefined ? `:${result.line}` : ""}: selected ${result.type}.`);
+  } else jump = result;
+  if (result.status !== "shown" || result.window !== "opening") return { opened: false, jump };
+  // No window open: it comes with the selection (the server sends it once the window connects).
+  if (!browser) return mayGiveAddress ? { opened: false, launchUrl: app.endpoint.launchUrl(), jump } : { opened: false, jump };
+  // Two jumps at the same moment would each open a tab: one is enough.
+  if (Date.now() - lastBrowserAt >= BROWSER_AGAIN_MS) openInBrowser(app.endpoint.launchUrl(), note);
+  return { opened: true, jump };
+}
+
+/** The real path of a solution's folder for its lock (`LockRecord.folder`), or undefined. */
+function lockFolder(dir: string | null): string | undefined {
+  if (!dir) return undefined;
+  try {
+    return realpathSync.native(dir);
+  } catch {
+    return resolve(dir);
   }
 }
 
@@ -433,12 +508,6 @@ function readHead(file: string): string {
 
 // --- tours check ------------------------------------------------------------------------------------
 
-/**
- * `codecivitas tours check [solution|folder] [--model <file>]`: reads the curated tours of a solution with the reader
- * of the window and checks them against the last analysis in the home (or the model named). Exit code 1 on any
- * problem, 2 when the command cannot run (no such folder, the model named cannot be read). `format`: `json` prints one
- * JSON object (`toursCheckJson`), `github` the lines and then annotations for GitHub Actions.
- */
 /** The model a tour command looks symbols up in, and why there is none. */
 interface ToursModel {
   model: Model | null;
@@ -470,6 +539,12 @@ function readToursModel(modelTyped: string | undefined, solution: string | null)
   return noModel !== undefined ? { model, modelInfo, noModel } : { model, modelInfo };
 }
 
+/**
+ * `codecivitas tours check [solution|folder] [--model <file>]`: reads the curated tours of a solution with the reader
+ * of the window and checks them against the last analysis in the home (or the model named). Exit code 1 on any
+ * problem, 2 when the command cannot run (no such folder, the model named cannot be read). `format`: `json` prints one
+ * JSON object (`toursCheckJson`), `github` the lines and then annotations for GitHub Actions.
+ */
 function runToursCheck(typed: string | null, modelTyped: string | undefined, format: "json" | "github" | undefined): void {
   const where = locateSolution(typed);
   const { model, modelInfo, noModel } = readToursModel(modelTyped, where.solution);
@@ -507,15 +582,25 @@ function runToursCheck(typed: string | null, modelTyped: string | undefined, for
 
 // --- tours markdown ---------------------------------------------------------------------------------
 
+/** The tours of `tours markdown` and `tours pdf`, read as the window reads them, with the analysis to look up in. */
+interface ToursDocument {
+  tours: NamedTour[];
+  /** Tours left out because they cannot be read (said on stderr already). */
+  leftOut: number;
+  /** The folder of the solution (or of the tour file). */
+  dir: string;
+  model: Model | null;
+  /** The model file the analysis was read from, for the pictures. */
+  modelFile: string | null;
+  noModel?: string | undefined;
+  options: TourMarkdownOptions;
+}
+
 /**
- * `codecivitas tours markdown [solution|folder|file.tour.json] [--tour <name>] [--model <file>] [--lang <tag>]
- * [--output <file>]`: the curated tours of a solution (all, or the one named) or one tour file, read with the reader
- * of the window, as a Markdown document (`tours-markdown.ts`). Symbols get their files and lines from the model named
- * or the last analysis in the home; without one they are listed as the tours name them. The document goes to stdout,
- * or into `--output` (then with links to the files). Exit code 1 when a tour cannot be read (the others are written)
- * or there is none, or the file cannot be written; 2 when the command cannot run.
+ * The curated tours of a solution (all, or the one named) or one tour file, read with the reader of the window, and the
+ * model named or the last analysis in the home. Fails (exit 1 or 2) when there is nothing to write.
  */
-function runToursMarkdown(command: Extract<ReturnType<typeof parseArgs>, { kind: "tours-markdown" }>): void {
+function readToursDocument(command: { target: string | null; tour?: string; model?: string; lang?: string }): ToursDocument {
   const typed = command.target;
   const leftOut: string[] = [];
   let tours: NamedTour[] = [];
@@ -560,6 +645,24 @@ function runToursMarkdown(command: Extract<ReturnType<typeof parseArgs>, { kind:
   if (model) options.analysis = { analyzedAt: model.source?.analyzedAt, types: Array.isArray(model.types) ? model.types.length : 0 };
   if (where.solution) options.solution = basename(where.solution).replace(/\.sln[xf]?$/i, "");
   if (command.lang !== undefined) options.lang = command.lang;
+  const modelFile = !model ? null : command.model !== undefined ? resolve(command.model) : where.solution ? modelPathIn(homeDir(), where.solution) : null;
+  return { tours, leftOut: leftOut.length, dir: where.dir, model, modelFile, noModel, options };
+}
+
+/**
+ * `codecivitas tours markdown [solution|folder|file.tour.json] [--tour <name>] [--model <file>] [--lang <tag>]
+ * [--output <file>] [--pictures [--map] [--browser <path>]]`: the curated tours of a solution (all, or the one named)
+ * or one tour file, read with the reader of the window, as a Markdown document (`tours-markdown.ts`). Symbols get their
+ * files and lines from the model named or the last analysis in the home; without one they are listed as the tours name
+ * them. The document goes to stdout, or into `--output` (then with links to the files). `--pictures`: a picture of the
+ * city at each station in the folder `<document>-pictures` beside it (`tour-pictures.ts`, `tour-shots.ts`). Exit code
+ * 1 when a tour cannot be read (the others are written) or there is none, a station has no picture, or the file cannot
+ * be written; 2 when the command cannot run (also: pictures without an analysis or without a browser).
+ */
+async function runToursMarkdown(command: Extract<ReturnType<typeof parseArgs>, { kind: "tours-markdown" }>): Promise<void> {
+  const doc = readToursDocument(command);
+  const { tours, options } = doc;
+  let failed = doc.leftOut > 0;
 
   if (command.output === undefined) {
     process.stdout.write(toursMarkdownDocument(tours, options));
@@ -568,17 +671,204 @@ function runToursMarkdown(command: Extract<ReturnType<typeof parseArgs>, { kind:
     if (command.output.toLowerCase().endsWith(".json")) fail(`${quote(command.output)} would be a JSON file; name a .md file for the document.`, 2);
     if (isFolder(file)) fail(`${quote(command.output)} is a folder; name the file to write, such as ${quote(join(command.output, "tour.md"))}.`, 2);
     if (!isFolder(dirname(file))) fail(`The folder of ${quote(command.output)} does not exist.`, 2);
-    const linkBase = markdownLinkBase(dirname(file), where.dir);
+    const linkBase = markdownLinkBase(dirname(file), doc.dir, linkBoundary(doc.dir, (d) => existsSync(join(d, ".git"))));
     if (linkBase !== undefined) options.linkBase = linkBase;
+
+    let pictures: (string | null)[][] | undefined;
+    let picturesLine: string | null = null;
+    if (command.pictures) {
+      const folder = picturesFolderName(command.output);
+      const folderPath = join(dirname(file), folder);
+      if (existsSync(folderPath) && (lstatSync(folderPath).isSymbolicLink() || !isFolder(folderPath))) fail(`${quote(join(dirname(command.output), folder))} is in the way of the pictures: it is no folder, or a link.`, 2);
+      if (!doc.model || !doc.modelFile) fail(picturesNeedModelText(doc.noModel), 2);
+      const shots = await stationPictures(doc, { browser: command.browser, map: command.map === true, format: "png" });
+      const names = pictureNames(tours.map((t) => ({ name: t.name, stations: t.tour.stations.length })), "png");
+      try {
+        mkdirSync(folderPath, { recursive: true });
+        shots.pictures.forEach((list, t) =>
+          list.forEach((png, i) => {
+            if (!png) return;
+            const at = join(folderPath, names[t]![i]!);
+            // A link there is replaced by the picture, never written through.
+            if (existsSync(at) && lstatSync(at).isSymbolicLink()) rmSync(at, { force: true });
+            writeFileSync(at, png);
+          }),
+        );
+      } catch (e) {
+        const code = (e as NodeJS.ErrnoException).code;
+        fail(`The pictures cannot be written into ${quote(join(dirname(command.output), folder))}${code ? ` (${code})` : `: ${(e as Error).message}`}.`, 1);
+      }
+      // Pictures of an earlier run of these tours that this one does not write again (a tour with fewer stations now).
+      const written = names.map((list, t) => list.filter((_, i) => shots.pictures[t]![i] !== null));
+      const stale = stalePictures(readdirSync(folderPath), names);
+      for (const f of stale) rmSync(join(folderPath, f), { force: true });
+      pictures = names.map((list, t) => list.map((name, i) => (shots.pictures[t]![i] !== null ? `${folder}/${name}` : null)));
+      const missing = shots.pictures.flat().filter((p) => p === null).length;
+      if (missing > 0) failed = true;
+      if (shots.uncertain > 0) note(uncertainText(shots.uncertain));
+      picturesLine = picturesWrittenText({ folder, pictures: written.flat().length, view: shots.view, missing, removed: stale.length });
+    }
     try {
-      writeFileSync(file, toursMarkdownDocument(tours, options));
+      writeFileSync(file, toursMarkdownDocument(tours, options, pictures));
     } catch (e) {
       const code = (e as NodeJS.ErrnoException).code;
       fail(code ? `${quote(command.output)} cannot be written (${code}).` : (e as Error).message, 1);
     }
-    say(toursMarkdownWrittenText({ file: command.output, tours, model: model !== null, linked: linkBase !== undefined }));
+    say(toursMarkdownWrittenText({ file: command.output, tours, model: doc.model !== null, linked: linkBase !== undefined }));
+    if (picturesLine !== null) say(picturesLine);
   }
-  process.exitCode = leftOut.length > 0 ? 1 : 0;
+  process.exitCode = failed ? 1 : 0;
+}
+
+// --- tours pdf --------------------------------------------------------------------------------------
+
+/**
+ * `codecivitas tours pdf [solution|folder|file.tour.json] [--tour <name>] [--model <file>] [--lang <tag>] [--output
+ * <file.pdf>] [--map] [--browser <path>]`: the document of `tours markdown`, with a picture of the city at each station
+ * when there is an analysis, printed as one PDF by a browser without a window (`tour-print.ts`, `tour-shots.ts`). The
+ * source files are named, not linked: a PDF has no solution beside it. Written to `--output`, else `<tour>.pdf` or
+ * `<solution>-tours.pdf` here; a file in the way that is no PDF stays. Exit codes as `tours markdown`.
+ */
+async function runToursPdf(command: Extract<ReturnType<typeof parseArgs>, { kind: "tours-pdf" }>): Promise<void> {
+  const doc = readToursDocument(command);
+  const { tours, options } = doc;
+  let failed = doc.leftOut > 0;
+  const output = command.output ?? defaultPdfFile(tours, options.solution);
+  const file = resolve(output);
+  if (!isPdfName(output)) fail(`${quote(output)} would be no PDF; name a .pdf file, such as ${quote(defaultPdfFile(tours, options.solution))}.`, 2);
+  if (isFolder(file)) fail(`${quote(output)} is a folder; name the file to write, such as ${quote(join(output, defaultPdfFile(tours, options.solution)))}.`, 2);
+  if (!isFolder(dirname(file))) fail(`The folder of ${quote(output)} does not exist.`, 2);
+  if (existsSync(file) && !isPdf(readHeadBytes(file))) fail(`${quote(output)} exists and is no PDF; it is left as it is. Name another file with --output, or delete it first.`, 2);
+  const exe = browserFor("pdf", command.browser);
+
+  let shots: Pictures | null = null;
+  if (doc.model && doc.modelFile) shots = await stationPictures(doc, { browser: command.browser, map: command.map === true, format: "jpeg", exe });
+  else note("The PDF has no pictures: they show the city of an analysis, and there is none.");
+  const names = pictureNames(tours.map((t) => ({ name: t.name, stations: t.tour.stations.length })), "jpg");
+  const data = new Map<string, string>();
+  const pictures = shots
+    ? names.map((list, t) =>
+        list.map((name, i) => {
+          const jpeg = shots.pictures[t]![i];
+          if (!jpeg) return null;
+          data.set(`pictures/${name}`, `data:image/jpeg;base64,${jpeg.toString("base64")}`);
+          return `pictures/${name}`;
+        }),
+      )
+    : undefined;
+  const missing = shots ? shots.pictures.flat().filter((p) => p === null).length : 0;
+  if (shots && shots.uncertain > 0) note(uncertainText(shots.uncertain));
+  if (missing > 0) {
+    note(`${missing === 1 ? "1 station has" : `${missing} stations have`} no picture: the city did not arrive there in time.`);
+    failed = true;
+  }
+  // No `linkBase`: a PDF has no folder of the solution beside it, so the files are named, not linked.
+  const markdown = toursMarkdownDocument(tours, options, pictures);
+  const title = tours.length === 1 ? tourTitleIn(tours[0]!.tour, options.lang) : options.solution ? `Tours of ${options.solution}` : "Tours";
+  const lang = options.lang ?? (tours.length === 1 ? tours[0]!.tour.lang : undefined);
+  const html = tourPrintPage({ markdown, title, ...(lang !== undefined ? { lang } : {}), pictures: data });
+
+  if (tty) progress("Printing the PDF …");
+  const pdf = await withBrowser(exe, "The PDF could not be printed", (browser) => printPdf(browser, html));
+  clearProgress();
+  try {
+    writeFileSync(file, pdf);
+  } catch (e) {
+    const code = (e as NodeJS.ErrnoException).code;
+    fail(code ? `${quote(output)} cannot be written (${code}).` : (e as Error).message, 1);
+  }
+  say(pdfWrittenText({ file: output, bytes: pdf.length, tours, model: doc.model !== null, pictures: data.size, view: shots?.view ?? null }));
+  process.exitCode = failed ? 1 : 0;
+}
+
+/** The browser for the pictures or the PDF, or the end of the command (exit 2) with how to name one. */
+function browserFor(what: "pictures" | "pdf", typed: string | undefined): string {
+  const found = findBrowser(typed, { platform: process.platform, env: process.env, isFile, onPath: (c) => findExecutable(c) });
+  if (found.path === null) fail(noBrowserText(what, found.named), 2);
+  return found.path;
+}
+
+/** Runs `work` with a browser without a window, ended afterwards; a failure of the browser ends the command (exit 1). */
+async function withBrowser<T>(exe: string, failure: string, work: (browser: Browser) => Promise<T>): Promise<T> {
+  let browser: Browser;
+  try {
+    // The browser names itself so: also as the creator of a PDF, instead of its version and this system.
+    browser = await launchBrowser(exe, { userAgent: `CodeCivitas ${VERSION}` });
+  } catch (e) {
+    fail(`${failure}: ${(e as Error).message}.`, 1);
+  }
+  try {
+    return await work(browser);
+  } catch (e) {
+    if (e instanceof BrowserError) fail(`${failure}: ${e.message}.`, 1);
+    throw e;
+  } finally {
+    await browser.close();
+  }
+}
+
+/**
+ * A picture of the city at each station of the tours, drawn by a browser without a window from the city of the
+ * analysis (`doc.modelFile`), laid out with the user's city plan, zoning and settings as `city export` does: copied
+ * into a temporary home, so the user's home is only read. The tours go into the page under names of its own.
+ */
+async function stationPictures(doc: ToursDocument, how: { browser: string | undefined; map: boolean; format: "png" | "jpeg"; exe?: string }): Promise<Pictures> {
+  const exe = how.exe ?? browserFor("pictures", how.browser);
+  const template = cityTemplate();
+  if (template === null) fail("The page template of this CodeCivitas is missing (city.html beside the command); reinstall it.", 2);
+  const temp = mkdtempSync(join(tmpdir(), "codecivitas-pictures-"));
+  // Gone however the command ends, `fail` included.
+  process.once("exit", () => rmSync(temp, { recursive: true, force: true }));
+  let prepared: ReturnType<typeof exportHome>;
+  try {
+    prepared = exportHome(temp, homeDir(), doc.modelFile!);
+  } catch (e) {
+    fail(`The analysis cannot be read as a model: ${(e as Error).message}`, 1);
+  }
+  const solutionPath = typeof prepared.parsed.source?.solution === "string" ? prepared.parsed.source.solution : null;
+  const solution = basename(solutionPath ?? doc.modelFile!);
+  if (!prepared.plan) note("Your city plan was not found in the CodeCivitas home: the pictures show the city laid out anew, which may stand differently than in your window.");
+  const total = doc.tours.reduce((n, t) => n + t.tour.stations.length, 0);
+  if (tty) progress(`Drawing the city of ${solution} …`);
+  const page = join(temp, "city.html");
+  try {
+    // A tour file may be named as the tour the page makes itself ("demo"): in the page the tours are numbered.
+    const { city } = await collectCity({ home: prepared.home, model: prepared.model, solution, example: false, version: VERSION, tours: doc.tours.map((t, i) => ({ name: `tour-${i + 1}`, tour: t.tour })) });
+    writeFileSync(page, cityPage(template!, city));
+  } catch (e) {
+    fail(`The pictures could not be taken: ${(e as Error).message}`, 1);
+  }
+  const shots = await withBrowser(exe, "The pictures could not be taken", (browser) =>
+    takePictures(browser, {
+      page,
+      tours: doc.tours.map((t, i) => ({ name: `tour-${i + 1}`, stations: t.tour.stations.length })),
+      width: PICTURE_WIDTH,
+      height: PICTURE_HEIGHT,
+      format: how.format,
+      quality: PDF_PICTURE_QUALITY,
+      map: how.map,
+      lang: (doc.options.lang ?? "en").toLowerCase().startsWith("de") ? "de" : "en",
+      progress: (done) => {
+        if (tty) progress(`Taking pictures: station ${done + 1} of ${total} …`);
+      },
+    }),
+  );
+  clearProgress();
+  return shots;
+}
+
+/** Pictures of stations the window confirmed only after its own time limit. */
+function uncertainText(n: number): string {
+  return `${n === 1 ? "1 picture" : `${n} pictures`} may show less than the station (arcs, or the camera not quite there): the window confirmed ${n === 1 ? "it" : "them"} only after its time limit, as on a busy computer.`;
+}
+
+/** The first bytes of a file, to see what it is. */
+function readHeadBytes(file: string): Buffer {
+  try {
+    return readFileSync(file).subarray(0, 8);
+  } catch {
+    return Buffer.alloc(0);
+  }
 }
 
 /** A line beside the document: stderr, so that stdout carries the document alone. */
@@ -746,6 +1036,9 @@ async function runWindow(target: Target, options: RunOptions, prepare?: () => vo
     else say(paint("dim", "Without AICB: the window shows the last analysis and loads the model file again when an agent writes it."));
     if (options.verbose && result.nextStep) logTo("server")(`next step: ${result.nextStep}`);
   }
+  // The folder of the solution, for `codecivitas show` (a model file names it once it is read).
+  const folder = target.sample ? undefined : lockFolder(app.solutionFolder);
+  if (folder) lock?.update({ folder });
   lock?.serve(portOf(app.url), windowAsks(app, (line) => say(paint("dim", line)), "the one printed here"));
   followStatus(app, target);
 }
@@ -763,6 +1056,8 @@ async function claimWindow(target: Target, options: RunOptions): Promise<HeldLoc
     key: lockKey(target.file),
     role: "window",
     version: VERSION,
+    // A solution names its folder at once, so `codecivitas show` finds (and waits for) a start that is still starting.
+    ...(target.kind === "solution" ? { folder: lockFolder(solutionDirOf(target.file))! } : {}),
     handOff: !options.newWindow,
     browser: options.browser,
     startWaitMs,
@@ -810,6 +1105,8 @@ async function claimWindow(target: Target, options: RunOptions): Promise<HeldLoc
 /** What a running window does when a second start asks for it: opens it in the browser, or hands out an address. */
 function windowAsks(app: CodeCivitasServer, note: (line: string) => void, addressAt: string): AskHandler {
   return (ask, mayGiveAddress) => {
+    // `codecivitas show`: a place of the user's editor.
+    if (ask.show) return jumpAsk(app, ask.show, ask.browser, mayGiveAddress, note);
     if (!ask.browser) {
       if (!mayGiveAddress) {
         note(`Another start asked for the address of this window: it is ${addressAt}.`);
@@ -976,7 +1273,11 @@ function lockAgentOpens(app: CodeCivitasServer, log: (line: string) => void): vo
       await app.endpoint.start();
       await claim(key, portOf(app.url)).catch(() => {});
       try {
-        return await open(path);
+        const result = await open(path);
+        // The folder of the solution, for `codecivitas show`.
+        const folder = lockFolder(app.solutionFolder);
+        if (folder && held?.key === key) held.update({ folder });
+        return result;
       } catch (e) {
         if (held?.key === key) drop();
         throw e;

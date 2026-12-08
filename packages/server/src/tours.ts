@@ -628,6 +628,11 @@ export class TourPlayer {
     if (this.run?.state === "playing" || this.run?.state === "waiting") this.pause("agent", "show");
   }
 
+  /** The user jumped from their editor into the city (`codecivitas show`): a playing tour pauses, as when they move. */
+  userJumped(): void {
+    if (this.run?.state === "playing" || this.run?.state === "waiting") this.pause("user");
+  }
+
   private pause(by: TourPauseReason, agentAction?: "show" | "pause"): void {
     const run = this.run!;
     this.dropHeldStep();

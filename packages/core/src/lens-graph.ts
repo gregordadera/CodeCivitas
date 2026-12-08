@@ -335,6 +335,9 @@ export interface CycleCut {
   cutWeight: number;
 }
 
+/** Local numbers of the members of the component in `cutCycle`, reused between calls (only members are read). */
+let scratch = new Int32Array(0);
+
 /**
  * A cut of one strongly connected component with a small weight: the nodes get a linear order with the greedy
  * heuristic of Eades, Lin and Smyth (nodes nobody depends on first, nodes that depend on nothing last, else the node
@@ -342,9 +345,6 @@ export interface CycleCut {
  * the cut. Exact minimum cuts are NP-hard; this one is linear up to a logarithm and usually close. `keep` limits the
  * edges returned (the weakest); the counts are always over all of them.
  */
-/** Local numbers of the members of the component in `cutCycle`, reused between calls (only members are read). */
-let scratch = new Int32Array(0);
-
 export function cutCycle(g: Csr, members: readonly number[], component: Int32Array, keep = Infinity): CycleCut {
   const k = members.length;
   const id = component[members[0]!]!;

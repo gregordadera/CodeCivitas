@@ -6,9 +6,12 @@
  *
  * The files (all in `<home>/running/`, which only the user can read on Linux and macOS, like the rest of the home):
  *
- *   <key>.json                 the lock: pid, port, state, role, instance (random), start time, version; no token
- *   <key>.ask-<id>.json        a second start asks the instance named in it for its window
- *   <key>.answer-<id>.json     the instance answers: it opened the browser, or (asked without a browser) a launch URL
+ *   <key>.json                 the lock: pid, port, state, role, instance (random), start time, version, the folder
+ *                              of the solution shown (once known); no token
+ *   <key>.ask-<id>.json        a second start asks the instance named in it for its window; `codecivitas show`
+ *                              asks it to fly to a file and line of the user's editor (`show`)
+ *   <key>.answer-<id>.json     the instance answers: it opened the browser, or (asked without a browser) a launch URL;
+ *                              to a `show`, what it selected (`jump`)
  *
  *   <key>.takeover            held for a moment while a stale lock is replaced, so that two starts never both win
  *
@@ -16,6 +19,11 @@
  * what the command line of the browser carries anyway; the token itself is never written. On Linux and macOS an ask is
  * answered only when the user who owns the process wrote it; on Windows a launch code is written only inside the
  * user's profile (`addressMayBeWritten`).
+ *
+ * A `show` ask names an absolute path and a line. The path and line are checked when the ask is read (length, no
+ * control characters, a line number) and again by the server, which selects only inside the folder of the solution it
+ * shows (`server/src/app/editor-jump.ts`). The folder in the lock only helps `codecivitas show` find the instance to
+ * ask; it is no more than the model files in the home name anyway.
  *
  * A lock never blocks a start for good: its process no longer running, a port that does not answer as CodeCivitas
  * (`/health`), a start that never bound its port, or an instance that does not answer within `askWaitMs` make it
@@ -36,7 +44,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { homedir } from "node:os";
-import { basename, join, resolve, win32 } from "node:path";
+import { basename, join, posix, resolve, win32 } from "node:path";
 
 /** The format of the lock file; a lock of another format is left alone by older and newer versions alike. */
 export const LOCK_FORMAT = 1;
@@ -56,12 +64,45 @@ export interface LockRecord {
   instance: string;
   startedAt: string;
   version: string;
+  /**
+   * The folder of the solution shown, as its real path, for `codecivitas show` to find the instance whose solution holds
+   * a file. Absent until it is known, and in locks of versions before 0.2 (which cannot show a place either).
+   */
+  folder?: string;
+}
+
+/** The longest path a `show` ask takes, and the highest line (the server takes the same). */
+export const SHOW_PATH_MAX = 4096;
+export const SHOW_LINE_MAX = 10_000_000;
+
+/** A place of the user's editor: an absolute path, a line from 1 (absent: the file). */
+export interface ShowPlace {
+  path: string;
+  line?: number;
 }
 
 export interface Ask {
   instance: string;
   /** Open the browser (true), or hand back a launch URL to print (false: the asker runs with --no-browser). */
   browser: boolean;
+  /** `codecivitas show`: fly to this place and select what is there. Older versions ignore it and bring the window up. */
+  show?: ShowPlace;
+}
+
+/**
+ * What became of a `show` (`server/src/app/editor-jump.ts`, `EditorJumpResult`), as the asker reads it back: the
+ * statuses and fields it knows, strings of bounded length without control characters.
+ */
+export interface JumpAnswer {
+  status: "refused" | "outside" | "no-city" | "unknown-file" | "no-type" | "shown";
+  file?: string;
+  line?: number;
+  type?: string;
+  member?: string;
+  how?: "member" | "type" | "nearest" | "file";
+  window?: "flown" | "opening" | "timeout" | "rejected";
+  durationMs?: number;
+  reason?: string;
 }
 
 export interface Answer {
@@ -71,13 +112,23 @@ export interface Answer {
   opened: boolean;
   /** With `browser: false`: a one-time address of the window. */
   launchUrl?: string;
+  /** To a `show`: what was selected. Absent from an instance that does not know `show` (before 0.2). */
+  jump?: JumpAnswer;
+}
+
+/** What the holder answers to an ask (`port` and `instance` are added). */
+export interface AskReply {
+  opened: boolean;
+  launchUrl?: string;
+  jump?: JumpAnswer;
 }
 
 /**
  * What the instance that holds the lock does for an ask. `mayGiveAddress`: a launch URL may go into the answer file
- * (see `addressMayBeWritten`); otherwise one given is left out.
+ * (see `addressMayBeWritten`); otherwise one given is left out. A `show` may take a moment (the window flies): the
+ * reply may come as a promise, and the answer is written once it is there.
  */
-export type AskHandler = (ask: Ask, mayGiveAddress: boolean) => { opened: boolean; launchUrl?: string };
+export type AskHandler = (ask: Ask, mayGiveAddress: boolean) => AskReply | Promise<AskReply>;
 
 /** What the lock needs from the machine; tests replace it. */
 export interface LockProbe {
@@ -111,6 +162,8 @@ export interface AcquireOptions {
   port?: number;
   /** The state to claim in; default `starting`. */
   state?: LockRecord["state"];
+  /** The folder of the solution, when known at the claim (`LockRecord.folder`). */
+  folder?: string;
   /** Called once when a live holder is still starting and the start waits for it. */
   onWait?: (holder: LockRecord) => void;
   /** Called once when a ready holder has not answered the ask after a second. */
@@ -248,6 +301,7 @@ export async function acquireLock(options: AcquireOptions): Promise<Acquired> {
     instance: options.instance && /^[A-Za-z0-9_-]{1,64}$/.test(options.instance) ? options.instance : randomBytes(9).toString("base64url"),
     startedAt: new Date().toISOString(),
     version: options.version,
+    ...(cleanText(options.folder, SHOW_PATH_MAX) ? { folder: options.folder } : {}),
   };
   try {
     mkdirSync(dir, { recursive: true, mode: 0o700 });
@@ -421,9 +475,10 @@ export class HeldLock {
    * throws: a lock that cannot be written (a virus scanner holding the file) only makes a second start wait or take
    * over, and is no reason to end this one.
    */
-  update(patch: Partial<Pick<LockRecord, "port" | "state">>): void {
+  update(patch: Partial<Pick<LockRecord, "port" | "state" | "folder">>): void {
     if (this.released) return;
     this.record = { ...this.record, ...patch };
+    if (this.record.folder !== undefined && !cleanText(this.record.folder, SHOW_PATH_MAX)) delete this.record.folder;
     if (!this.ours) return; // taken over meanwhile (see `acquireLock`)
     const text = JSON.stringify(this.record, null, 2) + "\n";
     try {
@@ -491,20 +546,27 @@ export class HeldLock {
       }
       remove(file);
       if (!writtenByUs(ask.stat)) continue;
-      let reply: { opened: boolean; launchUrl?: string };
       const mayGiveAddress = this.mayGiveAddress;
+      const answerFile = join(this.dir, `${this.key}.answer-${asked[2]}.json`);
+      const write = (reply: AskReply) => {
+        if (this.released) return;
+        const launchUrl = mayGiveAddress ? reply.launchUrl : undefined;
+        const answer: Answer = { instance: this.record.instance, port, opened: reply.opened, ...(launchUrl ? { launchUrl } : {}), ...(reply.jump ? { jump: reply.jump } : {}) };
+        try {
+          writeAtomic(answerFile, JSON.stringify(answer) + "\n");
+        } catch {
+          // The asker takes the silence as an answer it does not get, and says so.
+        }
+      };
+      let reply: AskReply | Promise<AskReply>;
       try {
-        reply = handler({ instance: ask.instance, browser: ask.browser }, mayGiveAddress);
+        reply = handler({ instance: ask.instance, browser: ask.browser, ...(ask.show ? { show: ask.show } : {}) }, mayGiveAddress);
       } catch {
         continue;
       }
-      const launchUrl = mayGiveAddress ? reply.launchUrl : undefined;
-      const answer: Answer = { instance: this.record.instance, port, opened: reply.opened, ...(launchUrl ? { launchUrl } : {}) };
-      try {
-        writeAtomic(join(this.dir, `${this.key}.answer-${asked[2]}.json`), JSON.stringify(answer) + "\n");
-      } catch {
-        // The asker takes the silence as an answer it does not get, and says so.
-      }
+      // A `show` answers once the window flew; the next asks are not held up meanwhile.
+      if (reply instanceof Promise) reply.then(write, () => {});
+      else write(reply);
     }
   }
 }
@@ -518,6 +580,8 @@ function readRecord(path: string): LockRecord | null {
     if (r.port !== null && typeof r.port !== "number") return null;
     if (r.state !== "starting" && r.state !== "ready") return null;
     if (r.role !== "window" && r.role !== "agent") return null;
+    // A folder that is no clean path is left out: the lock still counts, `show` only does not find it by its folder.
+    if (r.folder !== undefined && !cleanText(r.folder, SHOW_PATH_MAX)) delete r.folder;
     return r as LockRecord;
   } catch {
     return null;
@@ -602,15 +666,39 @@ function writeAtomic(path: string, text: string): void {
   }
 }
 
+/** The longest ask file read: a path of `SHOW_PATH_MAX` and the rest, with room for escapes. */
+const ASK_BYTES = 64 * 1024;
+
 function readAsk(file: string): (Ask & { stat: { uid: number } }) | null {
   try {
     const stat = statSync(file);
+    if (stat.size > ASK_BYTES) return null;
     const a = JSON.parse(readFileSync(file, "utf8")) as Partial<Ask>;
     if (typeof a.instance !== "string" || typeof a.browser !== "boolean") return null;
-    return { instance: a.instance, browser: a.browser, stat };
+    if (a.show === undefined) return { instance: a.instance, browser: a.browser, stat };
+    // A place that is not clean is no ask at all: nothing is opened or shown for it.
+    const show = showPlaceOf(a.show);
+    return show ? { instance: a.instance, browser: a.browser, show, stat } : null;
   } catch {
     return null;
   }
+}
+
+/** A place of a `show` ask as written by another process: an absolute path and a line number, or null. */
+export function showPlaceOf(raw: unknown): ShowPlace | null {
+  if (raw === null || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const { path, line } = raw as { path?: unknown; line?: unknown };
+  if (typeof path !== "string" || !cleanText(path, SHOW_PATH_MAX)) return null;
+  if (!posix.isAbsolute(path) && !win32.isAbsolute(path)) return null;
+  if (line === undefined) return { path };
+  if (typeof line !== "number" || !Number.isInteger(line) || line < 1 || line > SHOW_LINE_MAX) return null;
+  return { path, line };
+}
+
+/** A string of 1 to `max` characters without control characters (also C1, line and paragraph separators). */
+function cleanText(text: unknown, max: number): text is string {
+  // eslint-disable-next-line no-control-regex
+  return typeof text === "string" && text.length > 0 && text.length <= max && !/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/.test(text);
 }
 
 /** On Linux and macOS: the file belongs to the user of this process. Windows has no uid; the home's rights decide. */
@@ -681,5 +769,74 @@ function readAnswer(file: string, holder: LockRecord): Answer | null {
   if (a.instance !== holder.instance || a.port !== holder.port || typeof a.opened !== "boolean") return null;
   // Only an address of the holder's own window is passed on.
   const launch = typeof a.launchUrl === "string" && a.launchUrl.startsWith(`http://localhost:${a.port}/?launch=`) ? a.launchUrl : undefined;
-  return { instance: a.instance, port: a.port, opened: a.opened, ...(launch ? { launchUrl: launch } : {}) };
+  const jump = a.jump !== undefined ? jumpAnswerOf(a.jump) : undefined;
+  return { instance: a.instance, port: a.port, opened: a.opened, ...(launch ? { launchUrl: launch } : {}), ...(jump ? { jump } : {}) };
 }
+
+const JUMP_STATUSES: readonly JumpAnswer["status"][] = ["refused", "outside", "no-city", "unknown-file", "no-type", "shown"];
+const JUMP_HOWS: readonly NonNullable<JumpAnswer["how"]>[] = ["member", "type", "nearest", "file"];
+const JUMP_WINDOWS: readonly NonNullable<JumpAnswer["window"]>[] = ["flown", "opening", "timeout", "rejected"];
+
+/**
+ * The answer to a `show` as the asker prints it: known statuses and fields only, names of bounded length without
+ * control characters (the terminal shows them), numbers in range; null when the status is unknown.
+ */
+export function jumpAnswerOf(raw: unknown): JumpAnswer | undefined {
+  if (raw === null || typeof raw !== "object" || Array.isArray(raw)) return undefined;
+  const j = raw as Record<string, unknown>;
+  if (!JUMP_STATUSES.includes(j.status as JumpAnswer["status"])) return undefined;
+  const out: JumpAnswer = { status: j.status as JumpAnswer["status"] };
+  for (const key of ["file", "type", "member", "reason"] as const) {
+    const text = j[key];
+    if (cleanText(text, 1000)) out[key] = text;
+  }
+  if (typeof j.line === "number" && Number.isInteger(j.line) && j.line >= 1 && j.line <= SHOW_LINE_MAX) out.line = j.line;
+  if (JUMP_HOWS.includes(j.how as NonNullable<JumpAnswer["how"]>)) out.how = j.how as NonNullable<JumpAnswer["how"]>;
+  if (JUMP_WINDOWS.includes(j.window as NonNullable<JumpAnswer["window"]>)) out.window = j.window as NonNullable<JumpAnswer["window"]>;
+  if (typeof j.durationMs === "number" && Number.isFinite(j.durationMs) && j.durationMs >= 0 && j.durationMs < 600_000) out.durationMs = Math.round(j.durationMs);
+  return out;
+}
+
+// --- codecivitas show ---------------------------------------------------------------------------------
+
+/** A lock of `<home>/running` and its record. */
+export interface RunningLock {
+  key: string;
+  record: LockRecord;
+}
+
+/** The locks in `dir` whose process runs (of any format this version reads). */
+export function runningLocks(dir: string, probe: Pick<LockProbe, "alive"> = defaultProbe): RunningLock[] {
+  let names: string[];
+  try {
+    names = readdirSync(dir);
+  } catch {
+    return [];
+  }
+  const out: RunningLock[] = [];
+  for (const name of names) {
+    // `<key>.json` only: asks, answers and temporary files carry a second dot-part.
+    const m = /^([A-Za-z0-9._-]+)\.json$/.exec(name);
+    if (!m || /\.(ask|answer)-/.test(name)) continue;
+    const record = readRecord(join(dir, name));
+    if (!record || record.pid === process.pid || !probe.alive(record.pid)) continue;
+    out.push({ key: m[1]!, record });
+  }
+  return out;
+}
+
+/** The record of the lock `key` as it is now; null when it is gone or cannot be read. */
+export function lockRecordOf(dir: string, key: string): LockRecord | null {
+  return readRecord(join(dir, `${key}.json`));
+}
+
+/** Asks the holder of `key` to show a place of the editor; its answer, or null when none came in time. */
+export function askToShow(dir: string, key: string, holder: LockRecord, place: ShowPlace, browser: boolean, options: { probe?: LockProbe; waitMs?: number; pollMs?: number } = {}): Promise<Answer | null> {
+  const probe = options.probe ?? defaultProbe;
+  const show = showPlaceOf(place);
+  if (!show) return Promise.resolve(null);
+  return ask(dir, key, holder, { instance: holder.instance, browser, show }, probe, options.waitMs ?? SHOW_WAIT_MS, options.pollMs ?? POLL_MS, () => {});
+}
+
+/** How long `show` waits for the answer: the window flies first (the server waits up to 4 s for it to confirm). */
+const SHOW_WAIT_MS = 9_000;

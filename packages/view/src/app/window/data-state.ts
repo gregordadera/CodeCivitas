@@ -79,8 +79,10 @@ export function setupDataState(ctx: WindowContext): void {
     dataBox.setAttribute("aria-expanded", "true");
   };
 
-  /** Settings of the relations focus (direction, steps, kinds, the rest), in the panel Lenses. */
-  /** Direction, steps, kinds and the rest of the focus; the lens Impact has only the kinds (its direction is "used by"). */
+  /**
+   * Settings of the relations focus (direction, steps, kinds, the rest), in the panel Lenses; the lens Impact has only
+   * the kinds (its direction is "used by").
+   */
   const focusSettings = (kindsOnly = false): HTMLElement => {
     const f = focusOf();
     const grid = h(doc, "div", { cls: "grid2" });

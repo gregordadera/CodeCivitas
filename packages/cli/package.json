@@ -1,6 +1,6 @@
 {
   "name": "codecivitas",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Your .NET solution as a 3D city, explored together with your AI assistant.",
   "keywords": ["dotnet", "csharp", "visualization", "code-city", "mcp", "architecture"],
   "license": "Apache-2.0",

@@ -10,7 +10,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import type { AicbCaller } from "./caller.js";
 import { AicbError } from "./errors.js";
-import { forwardLines, inheritedEnvironment, startError } from "./launch.js";
+import { forwardLines, inheritedEnvironment, startError, withoutHome } from "./launch.js";
 import { LAYERING_POLICIES, type AicbLaunch, type AicbProviderOptions, type DomainRulesResult, type ExportOptions, type LayerRulesFile, type LayerRulesOptions, type LayerRulesResult, type ToolInfo } from "./types.js";
 import { CONFIG_TOOL, DEFAULT_AICB_LAUNCH, MIN_DOMAIN_RULES_VERSION, MIN_LAYER_RULE_PROJECT_VERSION, MIN_LAYER_RULES_VERSION, isAtLeast } from "./versions.js";
 
@@ -119,17 +119,20 @@ export function keepsRuleProjects(version: string): boolean {
   return isAtLeast(version, MIN_LAYER_RULE_PROJECT_VERSION);
 }
 
-/** Starts an AICB with the lean tool set, runs one job with it and ends it. */
+/**
+ * Starts an AICB with the lean tool set, runs one job with it and ends it. A start that fails says what that AICB wrote
+ * last, as the provider's own start does (`startError`), with the user's home folder as "~".
+ */
 export async function withLeanAicb<T>(launch: AicbLaunch, options: AicbProviderOptions, job: (client: Client, tools: readonly ToolInfo[]) => Promise<T>): Promise<T> {
   const lean: AicbLaunch = { ...launch, env: { ...launch.env, AICB_MCP_TOOLS: DEFAULT_AICB_LAUNCH.env!.AICB_MCP_TOOLS! } };
   const transport = new StdioClientTransport({ command: lean.command, args: lean.args, env: { ...inheritedEnvironment(), ...lean.env }, stderr: "pipe" });
-  forwardLines(transport, options.log);
-  const client = new Client({ name: "codecivitas", version: "0.1.1" });
+  const lastWords = forwardLines(transport, options.log);
+  const client = new Client({ name: "codecivitas", version: "0.1.2" });
   try {
     await client.connect(transport);
   } catch (e) {
     await client.close().catch(() => {});
-    throw startError(lean, e as Error & { code?: string });
+    throw startError(lean, e as Error & { code?: string }, withoutHome(lastWords()));
   }
   try {
     const { tools } = await client.listTools();

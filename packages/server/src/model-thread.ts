@@ -47,7 +47,6 @@ import {
   readUsage,
   withPrintLots,
   type ChronicleReport,
-  type CodeFacts,
   type CityPackage,
   type CityChanges,
   type CityPlan,

@@ -12,7 +12,7 @@ import { describe, expect, it } from "vitest";
 import { readTour, type Tour } from "@codecivitas/core";
 import { parseArgs } from "../src/args.js";
 import { helpText } from "../src/text.js";
-import { markdownLinkBase, pickTour, toursMarkdownDocument, toursMarkdownWrittenText } from "../src/tours-markdown.js";
+import { linkBoundary, markdownLinkBase, pickTour, toursMarkdownDocument, toursMarkdownWrittenText } from "../src/tours-markdown.js";
 
 const pkgDir = fileURLToPath(new URL("..", import.meta.url));
 const repo = join(pkgDir, "..", "..");
@@ -50,9 +50,27 @@ describe("codecivitas tours markdown: words", () => {
 
   it("links from the document's folder to the solution's, never by an absolute path", () => {
     const root = process.platform === "win32" ? "C:\\repo" : "/repo";
-    expect(markdownLinkBase(join(root, "docs"), join(root, "src", "Shop"))).toBe("../src/Shop/");
-    expect(markdownLinkBase(root, root)).toBe("");
-    if (process.platform === "win32") expect(markdownLinkBase("D:\\out", "C:\\repo")).toBeUndefined();
+    expect(markdownLinkBase(join(root, "docs"), join(root, "src", "Shop"), root)).toBe("../src/Shop/");
+    expect(markdownLinkBase(root, root, root)).toBe("");
+    if (process.platform === "win32") expect(markdownLinkBase("D:\\out", "C:\\repo", "C:\\repo")).toBeUndefined();
+  });
+
+  it("never links up out of the repository: that way would spell the folders above it", () => {
+    const top = process.platform === "win32" ? "C:\\Users\\someone" : "/home/someone";
+    const repo = join(top, "work", "repo");
+    // The document beside the repository, or far away on the same drive: the files are named without links.
+    expect(markdownLinkBase(join(top, "work"), repo, repo)).toBeUndefined();
+    expect(markdownLinkBase(join(top, "Desktop"), join(repo, "src"), repo)).toBeUndefined();
+    // A folder whose name only starts with ".." is still inside.
+    expect(markdownLinkBase(join(repo, "..docs"), repo, repo)).toBe("../");
+  });
+
+  it("finds the repository around the solution, or keeps to the solution's folder without one", () => {
+    const top = process.platform === "win32" ? "C:\\x" : "/x";
+    const repo = join(top, "repo");
+    expect(linkBoundary(join(repo, "src", "Shop"), (d) => d === repo)).toBe(repo);
+    expect(linkBoundary(repo, (d) => d === repo)).toBe(repo);
+    expect(linkBoundary(join(repo, "src"), () => false)).toBe(join(repo, "src"));
   });
 
   it("puts several tours one after the other, and says what it wrote", () => {
@@ -104,6 +122,14 @@ describe.skipIf(!built)("codecivitas tours markdown: the command", () => {
     const md = readFileSync(join(t.dir, "docs", "shop.md"), "utf8");
     expect(md).toContain("[`src/Shop.Core/Billing/InvoiceService.cs:12`](../src/Shop.Core/Billing/InvoiceService.cs#L12)");
     expect(md).not.toContain(t.dir);
+    // Outside the solution's folder (no repository around it here): named, not linked, and no way up into the tree.
+    const outside = mkdtempSync(join(tmpdir(), "codecivitas-tours-md-out-"));
+    const away = run([t.dir, "--model", MODEL, "--output", join(outside, "shop.md")], t.home, t.dir);
+    expect(away.status, away.stderr).toBe(0);
+    const awayMd = readFileSync(join(outside, "shop.md"), "utf8");
+    expect(awayMd).toContain("`src/Shop.Core/Billing/InvoiceService.cs:12`");
+    expect(awayMd).not.toContain("](");
+    expect(awayMd).not.toContain("../");
     expect(run([t.dir, "--output", "docs"], t.home, t.dir).status).toBe(2);
     expect(run([t.dir, "--output", join("nowhere", "x.md")], t.home, t.dir).status).toBe(2);
     expect(run([t.dir, "--output", "x.json"], t.home, t.dir).status).toBe(2);

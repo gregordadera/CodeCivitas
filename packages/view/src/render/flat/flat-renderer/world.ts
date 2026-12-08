@@ -10,7 +10,7 @@ import { THEME } from "../../theme-data.js";
 import { townColor, townRgb } from "../../town-colors.js";
 import { NodeState } from "../../types.js";
 import type { FlatCamera } from "../flat-camera.js";
-import { landColor, outsideColor, patternInk } from "../flat-paint.js";
+import { buildingColor, heightShade, landColor, outsideColor, patternInk } from "../flat-paint.js";
 import {
   groundPicture,
   groundScale,
@@ -275,6 +275,7 @@ export class FlatWorld {
     // What stands on the buildings, when there is time left for it in this frame (or nothing else was painted in it).
     if (p.stage === WORLD_TOP && (!sliced || first || budgetMs - (now - t0) > 0)) {
       ctx.setTransform(a, 0, 0, a, e, f);
+      if (this.map.growNodes) this.paintRising(ctx, pose.scale);
       this.paintLandmarks(ctx, pose.scale);
       this.paintSpires(ctx, pose.scale);
       p.stage = WORLD_DONE;
@@ -370,6 +371,44 @@ export class FlatWorld {
     }
     this.map.patterns = { key, hatch: ctx.createPattern(stripes, "repeat"), dots: ctx.createPattern(dotsTile, "repeat") };
     return this.map.patterns;
+  }
+
+  /**
+   * The buildings that rise while the others stand (`MapState.growNodes`): each grows from the middle of its lot to
+   * its whole lot over the rise, eased as in the city, in the colour its tile gives it; a lit one up to the least size
+   * of lit buildings. They are out of their tiles meanwhile, with their landmark band and spire.
+   */
+  private paintRising(ctx: CanvasRenderingContext2D, scale: number): void {
+    const rising = this.map.growNodes;
+    const index = this.map.index;
+    if (!rising || !index) return;
+    const { city } = index;
+    const { lot, flags, color, height } = city;
+    const colors = this.map.colors && this.map.colors.length === city.nodeCount ? this.map.colors : null;
+    const palette = colors && this.map.palette ? this.map.palette : city.palette;
+    const states = this.map.states && this.map.states.length === city.nodeCount ? this.map.states : null;
+    const elsewhere = this.map.shown?.hidden ?? [];
+    const tallest = Math.max(1e-3, city.bounds.maxHeight || index.subtreeHeight[0] || 1);
+    const t = (performance.now() - this.map.growStart) / 1000;
+    for (let k = 0; k < rising.nodes.length; k++) {
+      const i = rising.nodes[k]!;
+      const p = Math.min(1, Math.max(0, (t - rising.starts[k]!) / this.map.growRise));
+      if (p <= 0) continue;
+      const state = states ? states[i]! : 0;
+      // What the lens hides, or a preview moves elsewhere, does not rise here either.
+      if (state & NodeState.Hidden || elsewhere.includes(i)) continue;
+      const grown = 1 - (1 - p) * (1 - p) * (1 - p);
+      const o = i * 4;
+      const least = (state & (NodeState.Highlighted | NodeState.Dimmed)) === NodeState.Highlighted && scale > 0 ? this.map.litMin / scale : 0;
+      const w = Math.max(lot[o + 2]!, least) * grown;
+      const d = Math.max(lot[o + 3]!, least) * grown;
+      const raw = this.paletteCache.rgb(palette[colors ? colors[i]! : color[i]!]);
+      ctx.globalAlpha = Math.min(1, 0.4 + p);
+      ctx.fillStyle = this.paletteCache.hex(buildingColor(raw, flags[i]!, state, this.map.light, heightShade(height[i]!, tallest)));
+      ctx.fillRect(lot[o]! + (lot[o + 2]! - w) / 2, lot[o + 1]! + (lot[o + 3]! - d) / 2, w, d);
+      this.map.fills++;
+    }
+    ctx.globalAlpha = 1;
   }
 
   private paintLandmarks(ctx: CanvasRenderingContext2D, scale: number): void {

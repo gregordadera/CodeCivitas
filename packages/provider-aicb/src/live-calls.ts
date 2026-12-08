@@ -10,7 +10,7 @@ import type { AicbCaller } from "./caller.js";
 import { AicbError } from "./errors.js";
 import { solutionKey } from "./keys.js";
 import { EVALUATE_POLICIES, type EvaluateOptions, type ExplainOptions, type ExplainResult, type LiveAnswer, type LiveCallOptions, type ToolInfo, type UsagesOptions } from "./types.js";
-import { MIN_LIVE_VERSION, isAtLeast } from "./versions.js";
+import { MIN_LIVE_VERSION, MIN_USAGES_VERSION, isAtLeast } from "./versions.js";
 
 /**
  * Limits of the runtime calls, measured with AICB 0.5.530.218 on AICB itself (5,254 types; ColorMixer in brackets):
@@ -50,7 +50,7 @@ export function compilesChanges(tools: readonly ToolInfo[]): boolean {
 export function requireTool(caller: AicbCaller, tool: LiveTool, what: string): void {
   if (caller.ended) throw new AicbError("start-failed", `AICB has ended; ${what} needs a running AICB.`);
   if (caller.has(tool)) return;
-  const since = tool === USAGES_TOOL ? "0.5.530.218" : MIN_LIVE_VERSION;
+  const since = tool === USAGES_TOOL ? MIN_USAGES_VERSION : MIN_LIVE_VERSION;
   if (!isAtLeast(caller.version, since)) {
     throw new AicbError("too-old", `AICB ${caller.version} cannot ${what}: ${tool} comes to this provider with AICB ${since} (tool set ${LIVE_TOOL_SET}). Update it with: dotnet tool update -g aicb-roslyn-mcp`);
   }

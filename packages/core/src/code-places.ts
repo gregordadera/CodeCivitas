@@ -82,7 +82,7 @@ export class PlaceIndex {
   private readonly solutionKey: string | null;
   private readonly changed = new Set<string>();
 
-  constructor(model: Pick<Model, "types" | "members">, private readonly options: PlaceIndexOptions = {}) {
+  constructor(model: Pick<Model, "types" | "members">, options: PlaceIndexOptions = {}) {
     this.solutionKey = options.solutionDir ? pathKey(options.solutionDir) : null;
     const typeById = new Map(model.types.map((t) => [t.id, t] as const));
     for (const t of model.types) for (const s of t.files) this.fileOf(s.path).types.push({ id: t.id, start: s.start, end: s.end });

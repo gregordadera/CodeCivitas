@@ -35,10 +35,13 @@ import {
 import type { CityIndex } from "../city-index.js";
 import { NodeKind } from "@codecivitas/core";
 import {
+  CageStyle,
   FALL_S,
   livesMoving,
   mergeLives,
   PITS_MAX,
+  SCAFFOLD_LIFT,
+  SCAFFOLD_RAIL,
   SITES_MAX,
   STANDING,
   summaryOpenness,
@@ -48,6 +51,7 @@ import {
   type SitePicture,
   type Worker,
 } from "../construction.js";
+import { grownDeck, grownHeight, type GrowthShare } from "../growth.js";
 import { boxInFrustum, distanceToBox, type Vec3 } from "../math.js";
 import { NodeState } from "../types.js";
 import type { SharedUniforms } from "./buildings.js";
@@ -189,6 +193,13 @@ export class SiteLayer {
   private propNodes: number[] = [];
   private workerNodes: number[] = [];
   private workerAt: Worker[] = [];
+  /** The share of its height every building has while a build-up runs (`setGrowth`); null: everything stands. */
+  private share: GrowthShare | null = null;
+  /** Per cage as written: the height of a scaffold with its rail when its building stands, 0 for a fence. */
+  private cageFull: number[] = [];
+  /** Per worker as written: its deck, and the height of the scaffold it stands on (0: it stands on the ground). */
+  private workerDeck: number[] = [];
+  private workerFull: number[] = [];
   private readonly cageMesh: Mesh;
   private readonly propMesh: Mesh;
   private readonly workerMesh: Mesh;
@@ -347,6 +358,16 @@ export class SiteLayer {
     this.writeStates();
   }
 
+  /**
+   * A build-up runs (`share`: the share of its height every building has now) or is over (null): a scaffold is as high
+   * as the walls it stands at, with its rail on top, and a worker stands on the highest deck there is under its own.
+   * Called with every frame of a build-up; uploads only what changed. Fences, cranes and signs stand as they are.
+   */
+  setGrowth(share: GrowthShare | null): void {
+    this.share = share;
+    this.writeGrowth();
+  }
+
   /** Graphics level: 1 shows the outline and the rim on the roof, 2 standards and ledgers, 3 and up everything. */
   setDetail(level: number, lifeScale: number): void {
     this.lattice.value = level <= 1 ? 0 : level === 2 ? 1 : 2;
@@ -443,6 +464,10 @@ export class SiteLayer {
     this.propNodes = [];
     this.workerNodes = [];
     this.workerAt = [];
+    this.cageFull = [];
+    this.workerDeck = [];
+    /** The scaffold of each building, for the workers on it. */
+    const scaffolds = new Map<number, number>();
     for (const [key, item] of this.items) {
       const life = this.lives.get(key) ?? { appear: STANDING, leave: Infinity };
       const leave = life.leave === Infinity ? 1e9 : life.leave;
@@ -452,6 +477,8 @@ export class SiteLayer {
         span.set([item.height, item.style, item.slot, 0], c * 4);
         cageLife.set([life.appear, leave], c * 2);
         this.cageNodes.push(item.node);
+        this.cageFull.push(item.style === CageStyle.Scaffold ? item.height : 0);
+        if (item.style === CageStyle.Scaffold) scaffolds.set(item.node, item.height);
         c++;
       } else if ("kind" in item) {
         if (p >= PROPS_MAX) continue;
@@ -466,6 +493,7 @@ export class SiteLayer {
         walk.set([item.span, item.phase, item.slot, 0], w * 4);
         workerLife.set([life.appear, leave], w * 2);
         this.workerNodes.push(item.node);
+        this.workerDeck.push(item.y);
         if (life.leave === Infinity) this.workerAt.push(item);
         w++;
       }
@@ -482,7 +510,35 @@ export class SiteLayer {
     if (c > 0) for (const a of [this.cageBox, this.cageLife]) upload(a, c);
     if (p > 0) for (const a of [this.propPlace, this.propSize, this.propLife]) upload(a, p);
     if (w > 0) for (const a of [this.workerPos, this.workerLife]) upload(a, w);
+    this.workerFull = this.workerNodes.map((node, k) => (this.workerDeck[k]! > 0 ? (scaffolds.get(node) ?? 0) : 0));
+    this.writeGrowth();
     this.writeStates(true);
+  }
+
+  /** The heights that follow a building in a build-up (`setGrowth`), from what `write` wrote for a building that stands. */
+  private writeGrowth(): void {
+    const share = this.share;
+    const span = this.cageSpan.array as Float32Array;
+    let changed = false;
+    this.cageFull.forEach((full, k) => {
+      if (!(full > 0)) return;
+      const height = Math.fround(share ? grownHeight(full, full - SCAFFOLD_RAIL, share(this.cageNodes[k]!)) : full);
+      if (span[k * 4] === height) return;
+      span[k * 4] = height;
+      changed = true;
+    });
+    if (changed) upload(this.cageSpan, this.cages);
+    const pos = this.workerPos.array as Float32Array;
+    changed = false;
+    this.workerFull.forEach((full, k) => {
+      if (!(full > 0)) return;
+      const deck = this.workerDeck[k]!;
+      const y = Math.fround(share ? grownDeck(deck, full - SCAFFOLD_RAIL, share(this.workerNodes[k]!), SCAFFOLD_LIFT) : deck);
+      if (pos[k * 4 + 1] === y) return;
+      pos[k * 4 + 1] = y;
+      changed = true;
+    });
+    if (changed) upload(this.workerPos, this.workers);
   }
 
   /** The flags of every instance from the state of its node: hidden (or opened) and dimmed. */

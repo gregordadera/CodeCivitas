@@ -100,7 +100,12 @@ A team can keep three kinds of files in the repository, in a folder `.codecivita
   [package page](https://www.npmjs.com/package/codecivitas)).
   A tour can also be read without CodeCivitas: `npx codecivitas tours markdown` writes it as a Markdown document
   (stations, texts, the view in words, the symbols with their files and lines from the last analysis), for a wiki, a
-  pull request or an onboarding folder.
+  pull request or an onboarding folder. With pictures (`--pictures`) every station section starts, below its heading,
+  with one line `![<station title, escaped>](<document>-pictures/<tour>-NN.png)` and an empty line; the address is
+  relative to the document, percent-encoded, never absolute and never outside the document's folder. Picture files:
+  PNG, 1600 × 900, only the image chunks (no text, no time). Names: the tour's file name reduced to `a–z 0–9 . _ -`,
+  lower case, with `-2`, `-3` where two tours would share a name, and a two-digit station number. `npx codecivitas
+  tours pdf` prints the same document as a PDF, the pictures as JPEG inside the file.
 - **City plan:** `.codecivitas/zoning.json`, written by `npx codecivitas zoning export`. It holds names, never paths,
   so that a clone opens with the city already planned.
 - **Bookmarks:** `.codecivitas/bookmarks.json`, written by `npx codecivitas bookmarks export`. Saved views of the city
