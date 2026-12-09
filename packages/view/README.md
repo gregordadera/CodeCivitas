@@ -422,7 +422,9 @@ third-party-licenses.ts   build plugin: writes dist/window/THIRD_PARTY_LICENSES.
   engine; loaded on first use, about 70 kB gzip with C#). On the left the members of the file in source order, the
   floors of the building; the one being read is marked here and in the card. Clicking a member moves the code
   there without asking the server. `Ctrl+F` searches (smart case, `Enter` / `Shift+Enter`), *Copy* copies the
-  highlighted member, the path copies `path:line`, *VS Code* opens the file at the line. Partial types switch files
+  highlighted member, the path copies `path:line`, *VS Code* opens the file at the line: the line opened while the
+  text stands where the panel put it (also in a short file that cannot scroll it a third down), the reading line once
+  the user scrolled (`shownLine`). Partial types switch files
   at the top. A dashed line anchors the panel to its building; the city narrows to the free part of the window,
   so the building stays in view. The edge of the panel drags to another width (remembered).
   Above the text a bar of two lines names the callers and callees of the member being read (*Called by*, *Calls*,
@@ -984,7 +986,9 @@ a change of metric takes 10 to 40 ms and the dusk keeps 56 frames per second (he
 Both read the type relations the full city package carries (`CityPackage.relations`); without them they say so and
 stay in daylight. `app/impact.ts`: `impactFor` computes `impactOf` per selection and kinds (the last 8 kept per
 package); `paintImpact` lights the stages, lighter the nearer, lets distance 3 or more recede when the impact is wide,
-dots tests (`NodeState.Dotted`) and hatches types reached only through uncertain relations (`NodeState.Hatched`);
+dots types in test projects (`NodeState.Dotted`) and hatches types reached only through uncertain relations
+(`NodeState.Hatched`); a type an uncertain relation brings nearer than its certain way keeps its colour, and hover,
+list and the card of the selection name both distances;
 labels name the selection, the carriers and the cities. Filter bar (`impactChips`: reach, tests, uncertain, kinds),
 key, card, hover and list (nearest first) come from the same module. `app/architecture.ts`: `paintArchitecture`
 draws cycles of up to 12 types as glowing rings with their relations, the weakest cut dashed and named; knots of 50

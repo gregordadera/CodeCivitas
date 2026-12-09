@@ -566,6 +566,7 @@ sample CLI writes a model without the analysis with `--no-usage`.
                             add --result <export_model result> to compare the counts
     pnpm test:stability     layout stability with many more cases (minutes)
     pnpm bench              server-side numbers against the performance targets (S, M, L; minutes; JSON with --out)
+    pnpm bench:release      the same city and settings in a real browser, for comparing releases (see below)
     node packages/server/scripts/shots.mjs --baseline <dir> [--update]
                             image comparison of fixed scenes; needs a machine with a GPU, not over Remote Desktop
 
@@ -573,6 +574,23 @@ The security tests (`test/security-*.test.ts`) run against a live server: unpars
 traversal, token, host, origin, methods, the content security policy, paths outside the solution (also junctions and
 network paths), tour folders that are links, Git's `fsmonitor`, and Git's trust (`security-git.test.ts`: programs and network paths in a repository's own config,
 includes, `.git` file, `commondir` and alternates keep Git away; a partial clone is read without loading an object).
+
+`pnpm bench:release` (`scripts/bench-release.mjs`, after `pnpm build`) runs the built CLI with a fixed model (preset M,
+seed 7, by default; `--preset`, `--model <file>` or `--solution <sln>` for the model `codecivitas <sln>` keeps in the
+home), opens its window in Chrome, Edge or Chromium at a fixed size (1600×900, pixel ratio 1) and graphics level
+(`--detail`, the window's own setting) and measures: the renderer benchmark's overview flight and low flight apart
+(average FPS and 1 % low FPS, draw calls, triangles), and click to visible: a real mouse click on one fixed class
+(`--select`, default the class outside test projects with the most dependents) to the first frame that shows it selected
+with its relations (`clickProbe`, `view/src/app/relations-probe.ts`), median and count of `--clicks` (7). The JSON
+(`codecivitas-bench-release/1`) names the version and commit, the model (ID, SHA-256, types, relations, lines of code),
+size, graphics level, the GPU the browser reports, browser, CPU and memory. `--gpu high` asks the browser for the high-performance adapter on a machine with two; over Remote Desktop
+the display mode is held to about 30 frames per second, `--mode sync` measures the cost per frame without it. `--compare a.json b.json` sets two results
+side by side, warns where model, settings or GPU differ, and calls a change of less than 3 % noise. A reference run on
+given hardware, e.g. with a real solution:
+
+    codecivitas C:\src\Big.sln             once: analyses it and keeps its model in the home
+    pnpm bench:release -- --solution C:\src\Big.sln --select "t:Big.Core|Big.Core.Orders.OrderService" --detail 3 --label "GT 1030 2 GB" --out gt1030-0.2.0.json
+    pnpm bench:release -- --compare gt1030-0.1.2.json gt1030-0.2.0.json
 
 `pnpm bench` also reports `cityAtView`: from `open` until the city package has been read by a view that was already
 connected (load, sending over the WebSocket, parsing). Budgets as for `cacheOpen`.

@@ -7,7 +7,7 @@
 
 **Erkunde deinen Code als Stadt, gemeinsam mit deinem KI-Agenten.**
 
-> **Version 0.1.2 ist da:** siehe [was neu ist](#neu-in-012) und [Loslegen](#loslegen).
+> **Version 0.2.0 ist da:** siehe [was neu ist](#neu-in-020) und [Loslegen](#loslegen).
 
 [English](README.md) · Deutsch
 
@@ -90,6 +90,24 @@ spricht.
   gewachsen ist, was umbenannt wurde und was nicht mehr benutzt wird.
 - **Vermerke.** Markiere, was du bewusst behältst, und die Stadt und dein Agent merken es sich.
 - **Auf Deutsch und Englisch.**
+
+## Neu in 0.2.0
+
+- **Auswirkung trennt sichere von möglichen Abhängigkeiten.** Bei manchen Beziehungen ist sich die Analyse nicht
+  sicher, etwa bei einem Typ, der über Reflection gefunden wird. Bringt eine solche Beziehung einen Typ näher als jeder
+  sichere Weg, nennt die Linse Auswirkung jetzt beides, zum Beispiel: „Direkte Nutzung möglich (über eine unsichere
+  Beziehung). Eine Abhängigkeit ist in 2 Schritten belegt (über B).“ Karte, Liste, Legende und das, was dein Agent
+  liest, sagen dasselbe, und wer die unsicheren ausblendet, behält diese Typen.
+- **Typen in Testprojekten heißen so.** Auswirkung zählt sie als „9 Typen in Testprojekten“, statt sie Tests zu
+  nennen. Wo die Analyse dem gewählten Typ Testmethoden zuordnet, werden deren Klassen eigens genannt; ein älteres
+  Modell sagt, dass es das nicht weiß.
+- **Der Stadt-Export lässt mehr weg.** `npx codecivitas city export` lässt jetzt auch die in `<ai>`-Tags beschriebene
+  Verantwortung und den Kontext weg, wie die übrigen Kommentare; Rolle, Schicht und Domäne bleiben. Der Export eines
+  Solution-Filters (`.slnf`) klappt und trägt den Namen des Filters.
+- **Korrekturen.** Der Kopf der Codeansicht nennt die Zeile, die du geöffnet hast, nicht eine Zeile weiter unten in
+  einer kurzen Datei, und der Link nach VS Code ebenso. Bei mehreren offenen Fenstern übernimmt ein Fenster die Führung
+  erst nach einer Aktion von dir darin, und die Szenen des Agenten springen nicht mehr zurück, wenn eine ältere
+  Bestätigung spät ankommt.
 
 ## Neu in 0.1.2
 

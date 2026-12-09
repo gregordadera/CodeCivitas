@@ -25,6 +25,7 @@
 import {
   EDGE_KINDS,
   impactOf,
+  impactTestTypes,
   impactRows,
   IMPACT_SELECTED,
   ImpactBit,
@@ -32,6 +33,8 @@ import {
   type CityPackage,
   type ImpactGroup,
   type ImpactResult,
+  type ImpactTestTypes,
+  type TypeDetails,
   type KnownEdgeKind,
 } from "@codecivitas/core";
 import { duskShown } from "../render/lens-ramp.js";
@@ -48,6 +51,8 @@ import {
   impactLimits,
   impactStages as impactStagesText,
   impactSummary as impactSummaryText,
+  impactTests,
+  impactWay,
 } from "../i18n/core/impact.js";
 
 const m = messages("lens.impact", {
@@ -73,11 +78,14 @@ const m = messages("lens.impact", {
   receding: { en: "receding", de: "tritt zurück" },
   stage1Title: { en: "{label}: uses the selection · {amount}", de: "{label}: benutzt die Auswahl · {amount}" },
   stage2Title: { en: "{label}: uses a direct dependent · {amount}", de: "{label}: benutzt einen direkt Abhängigen · {amount}" },
-  tests: { en: "tests", de: "Tests" },
+  tests: { en: "in test projects", de: "in Testprojekten" },
   dotted: { en: "dotted", de: "gepunktet" },
   hidden: { en: "hidden", de: "ausgeblendet" },
   hatched: { en: "hatched", de: "schraffiert" },
-  testsTitle: { en: "Types in test projects: the tests of the change, in a tone of their own and dotted", de: "Typen in Testprojekten: die Tests der Änderung, in eigenem Farbton und gepunktet" },
+  testsTitle: {
+    en: "Types in test projects, counted by their project (test classes, fixtures, fakes and helpers alike), in a tone of their own and dotted",
+    de: "Typen in Testprojekten, nach ihrem Projekt gezählt (Testklassen, Fixtures, Fakes und Hilfsklassen gleichermaßen), in eigenem Farbton und gepunktet",
+  },
   uncertainTitle: {
     en: "Reached only through relations the provider marks uncertain: reflection, dynamic calls, injection it could not resolve",
     de: "Nur über Beziehungen erreicht, die das Analysewerkzeug als unsicher markiert: Reflection, dynamische Aufrufe, Injektion, die es nicht auflösen konnte",
@@ -94,18 +102,18 @@ const m = messages("lens.impact", {
   distance2Count: { en: "distance 2 {count}", de: "Entfernung 2 {count}" },
   distance3Count: { en: "3 or more {count}", de: "3 und mehr {count}" },
   distance3Receding: { en: "3 or more {count} (receding)", de: "3 und mehr {count} (tritt zurück)" },
-  testsCount: { en: "tests {count}", de: "Tests {count}" },
+  testsCount: { en: "in test projects {count}", de: "in Testprojekten {count}" },
   uncertainCount: { en: "uncertain only {count}", de: "nur unsicher {count}" },
   approximation: { en: "an approximation over type relations", de: "eine Näherung über Typbeziehungen" },
   relationsNotKnown: { en: "relations not known", de: "Beziehungen nicht bekannt" },
   removeSelection: { en: "Remove from the selection", de: "Aus der Auswahl entfernen" },
   typesIn: { en: { one: "{count} type in {cities}", other: "{count} types in {cities}" }, de: { one: "{count} Typ in {cities}", other: "{count} Typen in {cities}" } },
   cities: { en: { one: "{count} city", other: "{count} cities" }, de: { one: "{count} Stadt", other: "{count} Städten" } },
-  noTypesOutside: { en: "no types outside the tests", de: "keine Typen außerhalb der Tests" },
-  testCount: { en: { one: "{count} test", other: "{count} tests" }, de: { one: "{count} Test", other: "{count} Tests" } },
-  hideTests: { en: "Hide the tests", de: "Tests ausblenden" },
-  testsHidden: { en: "tests hidden", de: "Tests ausgeblendet" },
-  showTests: { en: "Show the tests", de: "Tests zeigen" },
+  noTypesOutside: { en: "no types outside the test projects", de: "keine Typen außerhalb der Testprojekte" },
+  testCount: { en: { one: "{count} type in test projects", other: "{count} types in test projects" }, de: { one: "{count} Typ in Testprojekten", other: "{count} Typen in Testprojekten" } },
+  hideTests: { en: "Hide the types in test projects", de: "Typen in Testprojekten ausblenden" },
+  testsHidden: { en: "test projects hidden", de: "Testprojekte ausgeblendet" },
+  showTests: { en: "Show the types in test projects", de: "Typen in Testprojekten zeigen" },
   uncertainChip: { en: "uncertain ({count})", de: "unsicher ({count})" },
   hideUncertain: { en: "Hide the types reached only through uncertain relations", de: "Typen ausblenden, die nur über unsichere Beziehungen erreicht werden" },
   uncertainHidden: { en: "uncertain hidden", de: "unsichere ausgeblendet" },
@@ -117,16 +125,26 @@ const m = messages("lens.impact", {
   notAffected: { en: "not affected", de: "nicht betroffen" },
   direct: { en: "direct", de: "direkt" },
   distance: { en: "distance {distance}", de: "Entfernung {distance}" },
-  test: { en: "test", de: "Test" },
+  test: { en: "in a test project", de: "im Testprojekt" },
+  certainAt: { en: "certain at distance {distance}", de: "sicher in Entfernung {distance}" },
+  nearerCell: { en: "nearer only uncertain (certain: {distance})", de: "näher nur unsicher (sicher: {distance})" },
+  nearerNote: {
+    en: {
+      one: "{count} type is certainly affected, but nearer only through an uncertain relation; the list and the sign under the pointer name both distances.",
+      other: "{count} types are certainly affected, but nearer only through an uncertain relation; the list and the sign under the pointer name both distances.",
+    },
+    de: {
+      one: "{count} Typ ist sicher betroffen, aber näher nur über eine unsichere Beziehung; Liste und Hinweis unter dem Zeiger nennen beide Entfernungen.",
+      other: "{count} Typen sind sicher betroffen, aber näher nur über eine unsichere Beziehung; Liste und Hinweis unter dem Zeiger nennen beide Entfernungen.",
+    },
+  },
+  nearerLine: { en: "{name}: {way}", de: "{name}: {way}" },
+  nearerMore: { en: { one: "And {count} more.", other: "And {count} more." }, de: { one: "Und {count} weiterer.", other: "Und {count} weitere." } },
   onlyUncertain: { en: "only through uncertain relations", de: "nur über unsichere Beziehungen" },
   impactOf: { en: "Impact: {summary}", de: "Auswirkung: {summary}" },
   notAffectedCard: { en: "Not affected: it does not depend on the selection, not even through others.", de: "Nicht betroffen: Dieser Typ hängt nicht von der Auswahl ab, auch nicht über andere." },
   stageCard: { en: "{stage}.", de: "{stage}." },
-  stageCardTest: { en: "{stage} · a test of the change.", de: "{stage} · ein Test der Änderung." },
-  uncertainCard: {
-    en: "Only through relations the provider marks uncertain (reflection, dynamic calls, unresolved injection).",
-    de: "Nur über Beziehungen, die das Analysewerkzeug als unsicher markiert (Reflection, dynamische Aufrufe, nicht aufgelöste Injektion).",
-  },
+  stageCardTest: { en: "{stage} · in a test project.", de: "{stage} · in einem Testprojekt." },
   noDependents: { en: "No dependents of the selection here.", de: "Hier hängt nichts von der Auswahl ab." },
   groupLine: {
     en: { one: "{count} type here depends on the selection ({direct} direct){tests}.", other: "{count} types here depend on the selection ({direct} direct){tests}." },
@@ -141,7 +159,7 @@ const m = messages("lens.impact", {
   nearestFirst: { en: "{summary} · nearest first", de: "{summary} · nächste zuerst" },
   colName: { en: "Name", de: "Name" },
   colDistance: { en: "Distance", de: "Entfernung" },
-  colTest: { en: "Test", de: "Test" },
+  colTest: { en: "Test project", de: "Testprojekt" },
   colUncertain: { en: "Uncertain", de: "Unsicher" },
   colWhere: { en: "Where", de: "Wo" },
   noOther: { en: "No other type depends on the selection.", de: "Kein anderer Typ hängt von der Auswahl ab." },
@@ -335,6 +353,7 @@ export function impactKey(city: CityPackage | null, r: ImpactResult | null, filt
   }
   const notes = [`${capital(impactSummaryText(r))}: ${impactStagesText(r)}.`];
   if (r.wide) notes.push(m("wideNote", { percent: Math.round(r.share * 100) }));
+  if (r.total.nearerUncertain > 0) notes.push(m("nearerNote", { count: r.total.nearerUncertain }));
   if (r.carriers.length > 0) notes.push(m("carriedNote", { carriers: r.carriers.map((c) => m("carrier", { name: labelOf(city, c.node), count: c.fanIn })).join(", ") }));
   if (r.kinds) notes.push(m("kindsNote", { kinds: r.kinds.map((k) => KIND_WORDS[k]).join(", ") }));
   notes.push(...limits);
@@ -417,26 +436,65 @@ export function impactHover(city: CityPackage | null, r: ImpactResult | null, no
   const parts = [r.distance[node] === 1 ? m("direct") : m("distance", { distance: r.distance[node]! })];
   if (b & ImpactBit.Test) parts.push(m("test"));
   if (b & ImpactBit.Uncertain) parts.push(m("onlyUncertain"));
+  // Direct (or near) only through an uncertain relation, certain farther: both, so the direct use does not read as established.
+  if (b & ImpactBit.NearerUncertain) parts.push(m("uncertain"), m("certainAt", { distance: r.certainDistance[node]! }));
   return parts.join(" · ");
+}
+
+/**
+ * The test classes the provider maps to a selected type (`testedBy` of the type and of its members, from its details),
+ * split over the dependents in test projects. Null when the model does not carry the part; undefined while the details
+ * of that type are not there yet (the card then says nothing of it rather than something wrong).
+ */
+export function impactTestsOfDetails(city: CityPackage, r: ImpactResult | null, d: TypeDetails | null | undefined, id: string): ImpactTestTypes | null | undefined {
+  if (!r || !d || d.id !== id) return undefined;
+  if (!d.testsKnown) return null;
+  const ids = [...(d.tests?.tests ?? []), ...d.members.flatMap((x) => x.tests?.tests ?? [])].map((t) => t.testType);
+  return impactTestTypes(city, r, ids);
+}
+
+/** At most this many dependents are named on the card whose shortest way is uncertain while a certain one is longer. */
+const NEARER_ON_CARD = 3;
+
+/**
+ * The lines of the card of the selection: what it reaches, the stages, the dependents only an uncertain relation brings
+ * nearer (with the certain way the search found), and what is known of the types in test projects. `tests`: the test
+ * classes the provider maps to the selection (null: the model does not say; undefined: not known yet, no line).
+ */
+function selectionLines(city: CityPackage, r: ImpactResult, tests?: ImpactTestTypes | null): string[] {
+  const lines = [m("impactOf", { summary: impactSummaryText(r) }), `${capital(impactStagesText(r))}.`];
+  if (r.total.nearerUncertain > 0) {
+    const name = (v: number) => labelOf(city, v);
+    const rows = impactRows(city, r).filter((x) => x.bits & ImpactBit.NearerUncertain);
+    for (const x of rows.slice(0, NEARER_ON_CARD)) lines.push(m("nearerLine", { name: name(x.node), way: impactWay(r, x.node, name)! }));
+    if (rows.length > NEARER_ON_CARD) lines.push(m("nearerMore", { count: rows.length - NEARER_ON_CARD }));
+  }
+  if (r.total.tests > 0 && tests !== undefined) lines.push(`${capital(impactTests(r, tests, (v) => labelOf(city, v)))}.`);
+  return lines;
 }
 
 /** The card of a selection of several: the impact of all of them together. */
 export function impactSelectionCard(city: CityPackage | null, r: ImpactResult | null): string[] | null {
   if (!city || !r || !r.available || r.selection.length === 0) return null;
-  return [m("impactOf", { summary: impactSummaryText(r) }), `${capital(impactStagesText(r))}.`];
+  return selectionLines(city, r);
 }
 
-/** What the card says first in this lens. */
-export function impactCard(city: CityPackage | null, r: ImpactResult | null, node: number): string[] | null {
+/**
+ * What the card says first in this lens. `mapped`: for the selected type, the test classes the provider maps to it
+ * (`impactTestTypes` over its `testedBy`); null when the model does not say, undefined while its details are not known.
+ */
+export function impactCard(city: CityPackage | null, r: ImpactResult | null, node: number, mapped?: ImpactTestTypes | null): string[] | null {
   if (!city || !r || !r.available || r.selection.length === 0) return null;
   const kind = city.kind[node];
   if (kind === NodeKind.Building) {
     const s = r.stage[node]!;
-    if (s === IMPACT_SELECTED) return [m("impactOf", { summary: impactSummaryText(r) }), `${capital(impactStagesText(r))}.`];
+    if (s === IMPACT_SELECTED) return selectionLines(city, r, mapped);
     if (s === 0) return [m("notAffectedCard")];
     const b = r.bits[node]!;
     const lines = [m(b & ImpactBit.Test ? "stageCardTest" : "stageCard", { stage: capital(stageWords(r, node)) })];
-    if (b & ImpactBit.Uncertain) lines.push(m("uncertainCard"));
+    // Only uncertain, or nearer only uncertain with the certain way the search found: the same words as `look`.
+    const way = impactWay(r, node, (v) => labelOf(city, v));
+    if (way) lines.push(way);
     return lines;
   }
   const group = (kind === NodeKind.City ? r.cities : r.districts).find((g) => g.node === node);
@@ -493,9 +551,10 @@ export function impactList(city: CityPackage | null, r: ImpactResult | null, fil
       if (!filter.uncertain && row.bits & ImpactBit.Uncertain) continue;
       const test = (row.bits & ImpactBit.Test) !== 0;
       const uncertain = (row.bits & ImpactBit.Uncertain) !== 0;
+      const nearer = (row.bits & ImpactBit.NearerUncertain) !== 0;
       rows.push({
         index: row.node,
-        cells: { name: labelOf(city, row.node), distance: row.distance, test: test ? testWord : "", uncertain: uncertain ? uncertainWord : "", where: where(row.node) },
+        cells: { name: labelOf(city, row.node), distance: row.distance, test: test ? testWord : "", uncertain: uncertain ? uncertainWord : nearer ? m("nearerCell", { distance: r.certainDistance[row.node]! }) : "", where: where(row.node) },
         shown: { distance: row.distance === 1 ? m("directShown") : fmt(row.distance) },
       });
     }

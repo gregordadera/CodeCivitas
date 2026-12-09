@@ -67,6 +67,11 @@ describe("names of the pictures", () => {
   it("names the folder after the document, beside it", () => {
     expect(picturesFolderName("docs/Onboarding.md")).toBe("onboarding-pictures");
     expect(picturesFolderName("C:\\docs\\tour.markdown")).toBe("tour-pictures");
+    expect(picturesFolderName("C:\\docs\\Onboarding.MD")).toBe("onboarding-pictures");
+    expect(picturesFolderName("\\\\server\\share\\guide.md")).toBe("guide-pictures");
+    expect(picturesFolderName("/home/ann/docs/tour.markdown")).toBe("tour-pictures");
+    expect(picturesFolderName("docs\\sub/Mixed.md")).toBe("mixed-pictures");
+    expect(picturesFolderName("tour.md")).toBe("tour-pictures");
     expect(picturesFolderName("日本.md")).toBe("tour-pictures");
   });
 

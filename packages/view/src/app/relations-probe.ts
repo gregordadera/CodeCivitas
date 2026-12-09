@@ -7,9 +7,15 @@
  * Times end with the first frame that shows the result. Browsers throttle frames of hidden tabs and of
  * windows that are covered, so the numbers only count if `hidden` is false and the window was in view.
  * `readyMs` does not depend on frames: it ends when the arcs are handed to the renderer.
+ *
+ * `ClickProbe` measures a real click (a pointer event the browser delivers, e.g. one a release benchmark sends over the
+ * DevTools protocol) on one fixed class: from the timestamp of the pointer event to the first frame drawn after the
+ * class is selected and its relations are with the renderer. `aim` puts the camera at the class and says where to
+ * click; `arm` starts listening; the driver clicks; `result` waits for the frame.
  */
 
 import { NodeKind } from "@codecivitas/core";
+import type { CityRenderer } from "../render/types.js";
 import type { ViewApp } from "./view-app.js";
 
 export interface RelationsTimings {
@@ -123,4 +129,87 @@ export async function measureRelations(app: ViewApp, renderer: FrameCounter, opt
     idleFrames,
     idleMs,
   };
+}
+
+/** One measured click: from the pointer event to the selection, and to the first frame that shows it with its arcs. */
+export interface ClickTiming {
+  /** Pointer event to the class selected in the scene. */
+  selectedMs: number;
+  /** Pointer event to the first frame drawn after the relations of the class reached the renderer. */
+  shownMs: number;
+  /** Arcs the lens Relations shows for it. */
+  arcs: number;
+}
+
+/** What the probe needs of the renderer that draws now. */
+type ProbeRenderer = FrameCounter & Pick<CityRenderer, "frame" | "screenPoint" | "pick">;
+
+/** Waits for a real click on a class and measures it; see the head of the file. */
+export class ClickProbe {
+  private pending: Promise<ClickTiming> | null = null;
+
+  constructor(
+    private readonly app: ViewApp,
+    private readonly renderer: () => ProbeRenderer,
+  ) {}
+
+  /**
+   * The lens Relations without a selection, the camera cut to the class; then the point in client pixels where a click
+   * picks it, or null when no point near its roof does.
+   */
+  async aim(id: string): Promise<{ x: number; y: number } | null> {
+    const node = this.app.indexOf(id);
+    if (node === undefined) throw new Error(`clickProbe: ${id} is not in the city`);
+    this.app.setLens("relations");
+    this.app.select(null);
+    const r = this.renderer();
+    await r.frame({ nodes: [node], transition: "cut", distance: "building" }).catch(() => undefined);
+    await sleep(800);
+    const top = r.screenPoint(node);
+    if (!top) return null;
+    // The top middle of the roof, then a little lower: the first point that picks the class.
+    for (let dy = 2; dy <= 60; dy += 2) {
+      const at = { x: Math.round(top.x), y: Math.round(top.y + dy) };
+      if (r.pick(at.x, at.y) === node) return at;
+    }
+    return null;
+  }
+
+  /** Listens for the next pointer press and for the class to be shown selected with its relations. */
+  arm(id: string, timeoutMs = 10_000): void {
+    const app = this.app;
+    const renderer = this.renderer();
+    this.pending = new Promise<ClickTiming>((resolve, reject) => {
+      let pressedAt: number | null = null;
+      let selectedAt: number | null = null;
+      const onPress = (e: PointerEvent) => {
+        // The event's own time, on the clock of `performance.now()`: the moment of the click, not of the handler.
+        pressedAt = e.timeStamp;
+      };
+      addEventListener("pointerdown", onPress, { capture: true, once: true });
+      const timer = setTimeout(() => {
+        stop();
+        removeEventListener("pointerdown", onPress, { capture: true });
+        reject(new Error(`clickProbe: ${id} was not shown with its relations within ${timeoutMs} ms`));
+      }, timeoutMs);
+      const check = () => {
+        if (pressedAt === null || app.scene.select.length !== 1 || app.scene.select[0] !== id) return;
+        selectedAt ??= performance.now();
+        const info = app.relationsInfo;
+        if (info.mode !== "focus" || info.pending) return;
+        stop();
+        clearTimeout(timer);
+        void nextFrame(renderer, timeoutMs).then((shown) => resolve({ selectedMs: round(selectedAt! - pressedAt!), shownMs: round(shown - pressedAt!), arcs: info.shown }));
+      };
+      const stop = app.subscribe(check);
+    });
+  }
+
+  /** The timing of the armed click. */
+  result(): Promise<ClickTiming> {
+    if (!this.pending) return Promise.reject(new Error("clickProbe: not armed"));
+    const p = this.pending;
+    this.pending = null;
+    return p;
+  }
 }

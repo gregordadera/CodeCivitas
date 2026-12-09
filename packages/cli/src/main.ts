@@ -25,7 +25,7 @@ import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { styleText } from "node:util";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
-import { BOOKMARKS_MAX, hasMemberData, modelRefExists, TOUR_FILE_SUFFIX, TOURS_DIR, tourSymbolLookup, tourTitleIn, type Model, type ModelStatus, type TourMarkdownOptions } from "@codecivitas/core";
+import { BOOKMARKS_MAX, hasMemberData, modelRefExists, solutionPathOf, TOUR_FILE_SUFFIX, TOURS_DIR, tourSymbolLookup, tourTitleIn, type Model, type ModelStatus, type TourMarkdownOptions } from "@codecivitas/core";
 import { AicbProvider, DEFAULT_AICB_LAUNCH, findExecutable, SHARED_VARIABLE } from "@codecivitas/provider-aicb";
 import {
   BOOKMARK_FILE_BYTES,
@@ -429,7 +429,8 @@ async function runCityExport(command: Extract<ReturnType<typeof parseArgs>, { ki
   } catch (e) {
     fail(`${command.target !== null ? quote(command.target) : "The analysis"} cannot be read as a model: ${(e as Error).message}`, command.sample ? 1 : 2);
   }
-  const solutionPath = typeof prepared.parsed.source?.solution === "string" ? prepared.parsed.source.solution : null;
+  // A model made through a solution filter goes by the filter's name (core `solutionPathOf`), as its window does.
+  const solutionPath = prepared.parsed.source ? solutionPathOf(prepared.parsed.source) || null : null;
   const solution = command.sample ? "Sample.slnx" : basename(solutionPath ?? modelFile);
   const solutionDir = !command.sample && solutionPath ? solutionDirOf(solutionPath) : null;
 

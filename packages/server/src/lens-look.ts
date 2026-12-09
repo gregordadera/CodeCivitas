@@ -16,6 +16,10 @@
  */
 
 import {
+  impactTestTypes,
+  impactTestsText,
+  impactWayText,
+  readTestedBy,
   layerUndirectedOf,
   churnRanking,
   sideGateOf,
@@ -310,7 +314,7 @@ const SPOKEN: readonly Lens[] = ["complexity", "layers", "impact", "architecture
  * so the agent does not tell the user about colours that are not there. `churn` is the history of the sources for the lens Hotspots (`churn.ts`); null: not followed.
  * `keptElsewhere`: what the user keeps outside the model, for the sentence in the lens Unused.
  */
-export function lensLook(city: CityPackage | null, scene: LensScene, drawn: readonly Lens[] | undefined, label: (id: string) => string, churn: CityChurn | null = null, style: LayerStyle = "auto", keptElsewhere?: KeptElsewhere): string[] {
+export function lensLook(city: CityPackage | null, scene: LensScene, drawn: readonly Lens[] | undefined, label: (id: string) => string, churn: CityChurn | null = null, style: LayerStyle = "auto", keptElsewhere?: KeptElsewhere, testTypes: ImpactTestsOf = null): string[] {
   // The lenses Unused and Relations have lines of their own elsewhere; here one sentence on the selected type: whether it
 // is a candidate, and whether it is reached through an interface or base type. Nothing
   // without a selection.
@@ -323,7 +327,7 @@ export function lensLook(city: CityPackage | null, scene: LensScene, drawn: read
   if (scene.lens === "complexity") out.push(...complexityLook(city, complexityChoice(scene.metric), label));
   else if (scene.lens === "layers") out.push(...layersLook(city, layerChoice(scene.metric), label, style));
   else if (scene.lens === "hotspots") out.push(...hotspotsLook(city, churn, complexityChoice(scene.metric), label));
-  else if (scene.lens === "impact") out.push(...impactLook(city, scene.select ?? [], scene.focus ?? null, label));
+  else if (scene.lens === "impact") out.push(...impactLook(city, scene.select ?? [], scene.focus ?? null, label, testTypes));
   else if (scene.lens === "path") out.push(...pathLook(city, scene.select ?? [], scene.path ?? null, scene.focus ?? null, label));
   else out.push(...architectureLook(city, scene.select ?? [], label, style));
   return out;
@@ -411,10 +415,31 @@ export function impactShowText(city: CityPackage | null, select: readonly string
 }
 
 /**
+ * The test classes the provider names for the selected types (`testedBy` of the types and their members), or null
+ * when the model does not carry the part: then the types in test projects are counted by their project only.
+ */
+export type ImpactTestsOf = ((typeIds: readonly string[]) => string[]) | null;
+
+/** The test classes of a model for `impactLook`: null without `analyses.testedBy` (an older or reduced export). */
+export function impactTestsOfModel(model: Pick<Model, "types" | "members" | "analyses">): ImpactTestsOf {
+  if (!model.analyses?.testedBy) return null;
+  return (typeIds) => {
+    const want = new Set(typeIds);
+    const out = new Set<string>();
+    for (const t of model.types) if (want.has(t.id)) for (const x of readTestedBy(t.testedBy)) out.add(x.testType);
+    for (const m of model.members ?? []) if (want.has(m.type)) for (const x of readTestedBy(m.testedBy)) out.add(x.testType);
+    return [...out];
+  };
+}
+
+/** At most this many dependents are named whose shortest way is uncertain while a certain one is longer. */
+const NEARER_NAMED = 5;
+
+/**
  * The lines of `look` for the lens Impact: what depends on the selection, in stages, by city, the direct dependents
  * that carry the change on, the tests, the uncertain ones, and what the numbers cannot say.
  */
-export function impactLook(city: CityPackage | null, select: readonly string[], focus: Focus | null, label: (id: string) => string): string[] {
+export function impactLook(city: CityPackage | null, select: readonly string[], focus: Focus | null, label: (id: string) => string, testTypes: ImpactTestsOf = null): string[] {
   if (!city || city.stage !== "full") return ["Impact: the city has no buildings yet."];
   if (select.length === 0) return ["Impact: nothing selected. Select a type, district or city (show with select); the lens shows the types that depend on it, by distance."];
   const r = impactOf(city, select, { kinds: kindsOf(focus) });
@@ -440,13 +465,23 @@ export function impactLook(city: CityPackage | null, select: readonly string[], 
     out.push(`By city: ${cities.slice(0, 4).map(part).join("; ")}${cities.length > 4 ? `; and ${number(cities.length - 4)} more cities` : ""}.`);
   }
   const direct = t.stages[1]!;
-  if (direct > 0 && direct <= TOP + 1) out.push(`Direct dependents: ${impactRows(city, r, "types", direct).map((x) => named(x.node)).join("; ")}.`);
+  // A direct dependent says when only an uncertain relation makes it direct, as the card of the window does.
+  const mark = (node: number) => (r.bits[node]! & ImpactBit.Uncertain ? " (only uncertain)" : r.bits[node]! & ImpactBit.NearerUncertain ? ` (direct only uncertain, certain in ${number(r.certainDistance[node]!)} steps)` : "");
+  if (direct > 0 && direct <= TOP + 1) out.push(`Direct dependents: ${impactRows(city, r, "types", direct).map((x) => `${named(x.node)}${mark(x.node)}`).join("; ")}.`);
   else if (r.carriers.length > 0) out.push(`Most used of the ${number(direct)} direct dependents (they carry the change on): ${r.carriers.map((c) => `${named(c.node)} (fan-in ${number(c.fanIn)})`).join("; ")}.`);
   if (t.tests > 0) {
     const tests = impactRows(city, r, "tests", 3);
-    out.push(`Tests among the dependents: ${number(t.tests)}, nearest ${tests.map((x) => `${named(x.node)} (distance ${x.distance})`).join("; ")}.`);
-  } else out.push("No test project depends on it, not even indirectly.");
+    const mapped = testTypes ? impactTestTypes(city, r, testTypes(r.selection.map((v) => idOf(city, v)))) : null;
+    const text = impactTestsText(r, mapped, named);
+    out.push(`${text.charAt(0).toUpperCase()}${text.slice(1)}. Nearest of them: ${tests.map((x) => `${named(x.node)} (distance ${x.distance})`).join("; ")}.`);
+  } else out.push("No type of a test project depends on it, not even indirectly.");
   if (t.uncertain > 0) out.push(`${number(t.uncertain)} of them only through relations the provider marks uncertain (reflection, dynamic calls, unresolved injection).`);
+  if (t.nearerUncertain > 0) {
+    const nearer = impactRows(city, r).filter((x) => x.bits & ImpactBit.NearerUncertain).slice(0, NEARER_NAMED);
+    out.push(
+      `${number(t.nearerUncertain)} of them ${t.nearerUncertain === 1 ? "is" : "are"} certainly affected, but nearer only through an uncertain relation: ${nearer.map((x) => `${named(x.node)}: ${impactWayText(r, x.node, named)}`).join(" ")}${t.nearerUncertain > nearer.length ? ` And ${number(t.nearerUncertain - nearer.length)} more.` : ""}`,
+    );
+  }
   out.push(`Approximation over type relations, not members: a change to one member reaches only the types that use that member; callers from outside the solution are not in the model.${askProvider(city, "the impact on members and the tests that cover a change")}`);
   if (r.unknown.length > 0) out.push(`Not in the city: ${r.unknown.slice(0, 3).join(", ")}.`);
   return out;

@@ -7,7 +7,7 @@
 import { spawnSync } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir, userInfo } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { TOUR_SCHEMA, type Model, type ServerMessage, type Tour, type ViewCapabilities } from "@codecivitas/core";
@@ -27,7 +27,10 @@ import {
   withoutComments,
 } from "../src/city-export.js";
 import { ensureSample } from "../src/sample.js";
-import { SolutionSettings } from "../../server/src/settings.js";
+import { settingsPathFor, SolutionSettings } from "../../server/src/settings.js";
+import { planPathFor } from "../../server/src/plans.js";
+import { zoningPathFor } from "../../server/src/zoning.js";
+import { modelPathIn } from "../../server/src/app.js";
 import { helpText } from "../src/text.js";
 import { withUncertainReasons } from "../../server/src/details-facts.js";
 import { searchMembers } from "../../server/src/member-search.js";
@@ -84,9 +87,24 @@ describe("codecivitas city export: what goes into the page", () => {
     };
     const { left } = withoutComments(model);
     expect(JSON.stringify(model)).not.toContain(SECRET);
-    expect(left).toEqual({ summaries: 2, notes: 2, tags: 1, attributeArguments: 1 });
+    expect(left).toEqual({ summaries: 2, notes: 2, tags: 1, attributeArguments: 1, responsibilities: 0, contexts: 0 });
     expect(model.types[0]).toMatchObject({ name: "Order", notes: [{ kind: "todo", form: "comment", line: 3 }], attributes: [{ name: "Route" }] });
     expect(model.members[0]!.name).toBe("Pay");
+  });
+
+  it("takes the stated responsibility and context out with their tally, and keeps the domain and role", () => {
+    const sentence = `The ${SECRET} ledger.`;
+    const model = {
+      types: [{ name: "Ledger", role: { value: "Repository", source: "explicit" }, domain: { value: "Billing", source: "explicit" }, responsibility: { value: sentence, source: "explicit" }, context: { value: sentence, source: "inferred" }, contextExplicitlyNone: false }],
+      members: [{ name: "Post", domain: { value: "Billing", source: "explicit" } }],
+      analyses: { semantics: { version: 2, values: { domain: [{ value: "Billing", types: 1 }], responsibility: [{ value: sentence, types: 1 }], context: [{ value: sentence, types: 1 }] }, explicitlyNone: { context: 0 } } },
+    };
+    const { left } = withoutComments(model);
+    expect(JSON.stringify(model)).not.toContain(SECRET);
+    expect(left).toMatchObject({ responsibilities: 1, contexts: 1, tags: 0 });
+    expect(model.types[0]).toEqual({ name: "Ledger", role: { value: "Repository", source: "explicit" }, domain: { value: "Billing", source: "explicit" }, contextExplicitlyNone: false });
+    expect(model.members[0]).toEqual({ name: "Post", domain: { value: "Billing", source: "explicit" } });
+    expect(model.analyses.semantics).toEqual({ version: 2, values: { domain: [{ value: "Billing", types: 1 }] }, explicitlyNone: { context: 0 } });
   });
 
   it("finds the paths of this machine, also in keys, and the user only in a path", () => {
@@ -117,7 +135,7 @@ describe("codecivitas city export: what goes into the page", () => {
   });
 
   it("says that names from the code are inside and the source code is not", () => {
-    const lines = cityExportText({ file: "Shop.city.html", bytes: 4.2 * 1024 * 1024, solution: "Shop.sln", types: 1234, projects: 12, tours: ["Paying"], example: false, left: { summaries: 3, notes: 1, tags: 0, attributeArguments: 0 }, plan: false });
+    const lines = cityExportText({ file: "Shop.city.html", bytes: 4.2 * 1024 * 1024, solution: "Shop.sln", types: 1234, projects: 12, tours: ["Paying"], example: false, left: { summaries: 3, notes: 1, tags: 0, attributeArguments: 0, responsibilities: 0, contexts: 0 }, plan: false });
     expect(lines[0]).toBe('Wrote Shop.city.html (4.2 MB): the city of Shop.sln, 1,234 types in 12 projects, with a tour made from the city and 1 tour of the solution ("Paying").');
     expect(lines.join("\n")).toMatch(/It contains names from the code: projects, namespaces, types, members and files/);
     expect(lines.join("\n")).toMatch(/It contains no source code and no comments \(left out: 3 documentation summaries, 1 reason of a code note\)\./);
@@ -206,6 +224,39 @@ describe("codecivitas city export: the city from a server", () => {
     bridge.close();
   }, 120_000);
 
+  it("takes the plan, zoning and settings of a solution filter, not those of the solution it filters", () => {
+    const dir = mkdtempSync(join(tmpdir(), "codecivitas-city-filter-"));
+    const sln = join(dir, "repo", "Shop.sln");
+    const filter = join(dir, "repo", "Web.slnf");
+    mkdirSync(dirname(sln), { recursive: true });
+    writeFileSync(sln, "");
+    writeFileSync(filter, JSON.stringify({ solution: { path: "Shop.sln", projects: [] } }));
+    const model = JSON.parse(readFileSync(ensureSample(join(dir, "sample"), "test").model, "utf8")) as Model;
+    model.source = { ...model.source, solution: sln.replaceAll("\\", "/"), filter: filter.replaceAll("\\", "/") };
+    const userHome = join(dir, "home");
+    const modelFile = modelPathIn(userHome, filter);
+    mkdirSync(dirname(modelFile), { recursive: true });
+    writeFileSync(modelFile, JSON.stringify(model));
+    const put = (file: string, text: string) => {
+      mkdirSync(dirname(file), { recursive: true });
+      writeFileSync(file, text);
+    };
+    put(planPathFor(userHome, modelFile), "plan of the filter");
+    for (const [key, whose] of [[filter, "filter"], [sln, "solution"]] as const) {
+      put(zoningPathFor(userHome, key), `zoning of the ${whose}`);
+      put(settingsPathFor(userHome, key), `settings of the ${whose}`);
+    }
+
+    const prepared = exportHome(join(dir, "export"), userHome, modelFile);
+    expect(prepared.plan).toBe(true);
+    expect(readFileSync(planPathFor(prepared.home, prepared.model), "utf8")).toBe("plan of the filter");
+    // Under the filter's key, where the export's own server looks for them (it keys the model as the user's server).
+    expect(readFileSync(zoningPathFor(prepared.home, filter), "utf8")).toBe("zoning of the filter");
+    expect(readFileSync(settingsPathFor(prepared.home, filter), "utf8")).toBe("settings of the filter");
+    expect(existsSync(zoningPathFor(prepared.home, sln))).toBe(false);
+    expect(existsSync(settingsPathFor(prepared.home, sln))).toBe(false);
+  });
+
   it("shows the landscape and the layer direction the user chose for the solution", async () => {
     const dir = mkdtempSync(join(tmpdir(), "codecivitas-city-settings-"));
     const sample = ensureSample(join(dir, "sample"), "test").model;
@@ -270,6 +321,104 @@ describe.skipIf(!built)("codecivitas city export: the command", () => {
     expect(run(["--sample", "--output", "index.html"], home, dir)).toMatchObject({ status: 2, stderr: expect.stringContaining("is no city page of CodeCivitas") });
     expect(readFileSync(join(dir, "index.html"), "utf8")).toBe("<html>mine</html>");
     expect(readdirSync(dir).filter((f) => f.endsWith(".city.html"))).toEqual([]);
+  }, 120_000);
+
+  it("carries no text of <ai> tags, also where the model repeats it as a stated responsibility or context", () => {
+    const dir = mkdtempSync(join(tmpdir(), "codecivitas-city-export-"));
+    const home = join(dir, ".home");
+    const model = JSON.parse(readFileSync(ensureSample(join(dir, "s"), "test").model, "utf8")) as Model;
+    // As AICB writes `/// <ai responsibility="…" context="…" domain="Billing" role="Repository" />`: every key in
+    // aiTags, the axes again as stated (explicit) values, and the values counted in analyses.semantics.
+    const RESPONSIBILITY = "Marker sentence QzRespMark4e1dQz: keeps the ledger of every unpaid order.";
+    const CONTEXT = "Marker context QzCtxMark9b7cQz: runs inside the nightly billing batch.";
+    const tagged = model.types.find((t) => (model.members ?? []).some((m) => m.type === t.id))!;
+    const member = (model.members ?? []).find((m) => m.type === tagged.id)!;
+    tagged.aiTags = { responsibility: RESPONSIBILITY, context: CONTEXT, domain: "Billing", role: "Repository" };
+    tagged.responsibility = { value: RESPONSIBILITY, source: "explicit" };
+    tagged.context = { value: CONTEXT, source: "explicit" };
+    tagged.domain = { value: "Billing", source: "explicit" };
+    tagged.role = { value: "Repository", source: "explicit" };
+    member.aiTags = { domain: "Billing" };
+    member.domain = { value: "Billing", source: "explicit" };
+    const other = model.types.find((t) => t.id !== tagged.id)!;
+    other.responsibilityExplicitlyNone = true;
+    model.analyses = {
+      ...model.analyses,
+      semantics: {
+        version: 2,
+        axes: ["domain", "responsibility", "context"],
+        memberAxes: ["domain"],
+        values: {
+          domain: [{ value: "Billing", types: 1, members: 1, bySource: { explicit: 1 } }],
+          responsibility: [{ value: RESPONSIBILITY, types: 1, bySource: { explicit: 1 } }],
+          context: [{ value: CONTEXT, types: 1, bySource: { explicit: 1 } }],
+        },
+        explicitlyNone: { responsibility: 1 },
+        domainRules: [],
+      },
+    } as Model["analyses"];
+    writeFileSync(join(dir, "tagged.model.json"), JSON.stringify(model));
+
+    const out = run(["tagged.model.json", "--output", "tagged.html"], home, dir);
+    expect(out.stderr).toBe("");
+    expect(out.status).toBe(0);
+
+    // The data block of the written file, unpacked: neither sentence anywhere, in no spelling of their own.
+    const page = readFileSync(join(dir, "tagged.html"), "utf8");
+    const city = cityOfPage(page) as { model: Model; details: Record<string, { semantics?: Record<string, unknown> }>; facts: { domain?: { byType?: Record<string, unknown> } | null } };
+    for (const marker of ["QzRespMark4e1dQz", "QzCtxMark9b7cQz", "unpaid order", "nightly billing"]) {
+      expect(findTraces(city, [marker.toLowerCase()])).toEqual([]);
+      expect(page).not.toContain(marker);
+    }
+    // What the analysis classifies stays: the domain (the lens Domain), the role, a responsibility stated as none.
+    const exported = city.model.types.find((t) => t.id === tagged.id)!;
+    expect(exported).toMatchObject({ domain: { value: "Billing", source: "explicit" }, role: { value: "Repository", source: "explicit" } });
+    expect(exported.responsibility).toBeUndefined();
+    expect(exported.context).toBeUndefined();
+    expect(exported.aiTags).toBeUndefined();
+    expect(city.model.members!.find((m) => m.id === member.id)).toMatchObject({ domain: { value: "Billing", source: "explicit" } });
+    expect(city.model.types.find((t) => t.id === other.id)).toMatchObject({ responsibilityExplicitlyNone: true });
+    expect(city.model.analyses?.semantics).toMatchObject({ values: { domain: [{ value: "Billing" }] }, explicitlyNone: { responsibility: 1 } });
+    expect(city.details[tagged.id]!.semantics).toEqual({ domain: { value: "Billing", source: "explicit" } });
+    expect(city.facts.domain?.byType?.[tagged.id]).toMatchObject({ value: "Billing" });
+    // And the command says what it left out.
+    expect(out.stdout).toContain("2 sets of <ai> tags, 1 stated responsibility, 1 stated context");
+  }, 120_000);
+
+  it("exports the city of a solution filter under the filter's name, with the filter's own settings and no path", () => {
+    const dir = mkdtempSync(join(tmpdir(), "codecivitas-city-export-"));
+    const home = join(dir, ".home");
+    const repo = join(dir, "repo");
+    const sln = join(repo, "Shop.sln");
+    const filter = join(repo, "filters", "Web.slnf");
+    mkdirSync(dirname(filter), { recursive: true });
+    writeFileSync(sln, "");
+    writeFileSync(filter, JSON.stringify({ solution: { path: "..\\Shop.sln", projects: [] } }));
+    // As AICB writes a model made through a filter: both full paths, forward slashes. Kept under the filter's key.
+    const model = JSON.parse(readFileSync(ensureSample(join(dir, "s"), "test").model, "utf8")) as Model;
+    model.source = { ...model.source, solution: sln.replaceAll("\\", "/"), filter: filter.replaceAll("\\", "/") };
+    const modelFile = modelPathIn(home, filter);
+    mkdirSync(dirname(modelFile), { recursive: true });
+    writeFileSync(modelFile, JSON.stringify(model));
+    // The filter and the solution it filters each have their own landscape: the filter's must come along.
+    SolutionSettings.open(home, filter).setScenery("winter");
+    SolutionSettings.open(home, sln).setScenery("south");
+
+    const out = run([join("repo", "filters", "Web.slnf")], home, dir);
+    expect(out.stderr).toBe("");
+    expect(out.status).toBe(0);
+    expect(out.stdout).toMatch(/^Wrote Web\.city\.html \(.+\): the city of Web\.slnf,/);
+    const page = readFileSync(join(dir, "Web.city.html"), "utf8");
+    const city = cityOfPage(page) as { solution: string; model: Model; messages: ServerMessage[] };
+    expect(city.solution).toBe("Web.slnf");
+    expect(city.model.source).toMatchObject({ solution: "Shop.sln", filter: "Web.slnf" });
+    expect(city.messages.find((m) => m.type === "model.status")).toMatchObject({ status: { solution: "Web.slnf", scenery: "winter" } });
+    const shown = city.messages.find((m) => m.type === "city") as Extract<ServerMessage, { type: "city" }>;
+    // The city's source has no filter field; it names the city by the name the export goes by.
+    expect(shown.city.source.solution).toBe("Web.slnf");
+    // No path of this machine: neither the solution's nor the filter's, in no spelling.
+    expect(findTraces(city, machineNames([dir, repo]))).toEqual([]);
+    for (const path of [sln, filter, repo]) for (const spelling of [path, path.replaceAll("\\", "/"), path.replaceAll("\\", "\\\\")]) expect(page).not.toContain(spelling);
   }, 120_000);
 
   it("writes nothing when the city would name this computer", () => {

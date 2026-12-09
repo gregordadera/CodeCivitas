@@ -251,6 +251,20 @@ export function readingLine(scrollTop: number, viewHeight: number, rowHeight: nu
 }
 
 /**
+ * The line the head of the code panel names (path:line) and the editor link opens. While the text stands where the
+ * panel put it (`opened` given) and the opened line is in view, that line: a short file cannot scroll far enough to
+ * bring it a third down, and the reading line alone would name a line below the one opened (line 23 for a class
+ * declared at line 8). Once the user scrolled (`opened` null), or the opened line is out of view, the reading line.
+ */
+export function shownLine(scrollTop: number, viewHeight: number, rowHeight: number, first: number, rows: number, opened: number | null): number {
+  const reading = readingLine(scrollTop, viewHeight, rowHeight, first, rows);
+  if (opened === null || rows <= 0 || rowHeight <= 0) return reading;
+  const top = first + Math.floor(scrollTop / rowHeight);
+  const bottom = Math.min(first + rows - 1, first + Math.floor((scrollTop + viewHeight) / rowHeight) - 1);
+  return opened >= top && opened <= bottom ? opened : reading;
+}
+
+/**
  * The member being read. A highlighted member whose first line is in view is the one being read, even if the
  * reading line lies elsewhere: a short type cannot scroll far enough to bring it a third down, and a bar above the
  * text may take some of the room. Otherwise the member at the reading line.

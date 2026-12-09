@@ -22,18 +22,18 @@ describe("look and show in the lens Impact", () => {
     const label = (id: string) => store.label(id);
     const lines = impactLook(store.city, [STATE], null, label);
     expect(lines[0]).toBe(
-      `Impact of InvoiceState = ${STATE} (all kinds of relations; focus kinds narrows them): 3 types in 2 cities, 1 test (2 direct, 1 at distance 2).`,
+      `Impact of InvoiceState = ${STATE} (all kinds of relations; focus kinds narrows them): 3 types in 2 cities, 1 type in test projects (2 direct, 1 at distance 2).`,
     );
     expect(lines).toContain("By city: Shop.Core = p:Shop.Core 2 (2 direct); Shop.Web = p:Shop.Web 1 (0 direct).");
     expect(lines).toContain("Direct dependents: Invoice = t:Shop.Core|Shop.Billing.Invoice; InvoiceService = t:Shop.Core|Shop.Billing.InvoiceService.");
-    expect(lines).toContain("Tests among the dependents: 1, nearest InvoiceServiceTests = t:Shop.Core.Tests|Shop.Core.Tests.InvoiceServiceTests (distance 2).");
+    expect(lines).toContain("1 type in test projects, counted by their project: which of them are tests, fixtures or helpers the model does not say. Nearest of them: InvoiceServiceTests = t:Shop.Core.Tests|Shop.Core.Tests.InvoiceServiceTests (distance 2).");
     // The example model comes from no analyser: no provider to ask.
     expect(lines.at(-1)).toBe("Approximation over type relations, not members: a change to one member reaches only the types that use that member; callers from outside the solution are not in the model.");
     // The kinds of the focus narrow it.
     const calls = impactLook(store.city, ["t:Shop.Core|Shop.Tax.RateProvider<TRegion>"], { direction: "in", depth: 1, kinds: ["call"], rest: "dim" }, label);
-    expect(calls[0]).toMatch(/^Impact of RateProvider\S* = .+ over call only: 2 types in 2 cities, 1 test \(1 direct, 1 at distance 2\)\.$/);
+    expect(calls[0]).toMatch(/^Impact of RateProvider\S* = .+ over call only: 2 types in 2 cities, 1 type in test projects \(1 direct, 1 at distance 2\)\.$/);
     // A city as a whole, nothing selected, nothing depends on it.
-    expect(impactLook(store.city, ["p:Shop.Core"], null, label)[0]).toMatch(/^Impact of city Shop\.Core = p:Shop\.Core \(\d+ types\) \(all kinds.*\): 1 type in 1 city, 1 test \(1 direct\)\.$/);
+    expect(impactLook(store.city, ["p:Shop.Core"], null, label)[0]).toMatch(/^Impact of city Shop\.Core = p:Shop\.Core \(\d+ types\) \(all kinds.*\): 1 type in 1 city, 1 type in test projects \(1 direct\)\.$/);
     expect(impactLook(store.city, [], null, label)[0]).toMatch(/^Impact: nothing selected\. Select a type, district or city/);
     expect(impactLook(store.city, ["t:Shop.Web|Shop.Web.Program"], null, label)[1]).toMatch(/nothing in this solution uses it/);
   });
@@ -48,7 +48,7 @@ describe("look and show in the lens Impact", () => {
   it("gives one sentence for show, and says when the window does not draw the lens", () => {
     const store = new ModelStore(shopModel(), null);
     expect(lensShowLine(store.city, { lens: "impact", select: [STATE] }, [...PREVIEW_LENSES, "impact"])).toBe(
-      "Impact of InvoiceState: 3 types in 2 cities, 1 test (2 direct, 1 at distance 2); an approximation over type relations.",
+      "Impact of InvoiceState: 3 types in 2 cities, 1 type in test projects (2 direct, 1 at distance 2); an approximation over type relations.",
     );
     expect(lensShowLine(store.city, { lens: "impact", select: [] }, undefined)).toBe(
       "Impact: nothing selected; select a type, district or city to see what depends on it. The window does not draw this lens yet; look gives its numbers.",
@@ -66,7 +66,7 @@ describe("look and show in the lens Impact", () => {
     }
     const store = new ModelStore(makeModel([{ name: "App" }], types, edges), null);
     const lines = impactLook(store.city, [tid("App|App.Hub")], null, (id) => store.label(id));
-    expect(lines[0]).toMatch(/: 120 types in 1 city, 0 tests \(30 direct, \d+ at distance 2 and \d+ more at distance 3 or more, 100 % of the 120 types outside tests\)\.$/);
+    expect(lines[0]).toMatch(/: 120 types in 1 city, none in test projects \(30 direct, \d+ at distance 2 and \d+ more at distance 3 or more, 100 % of the 120 types outside tests\)\.$/);
     expect(lines[1]).toBe("At this share distance 3 or more says little, and the lens lets it recede: the direct dependents and distance 2 are what a change touches first.");
     expect(lines[2]).toBe("120 of the dependents form one cycle of types (lens architecture): a change that reaches one of them reaches them all.");
     expect(lines.some((l) => l.startsWith("Most used of the 30 direct dependents (they carry the change on): "))).toBe(true);
@@ -158,7 +158,7 @@ describe("the lenses Impact and Architecture through MCP", () => {
     const view = await FakeView.connect(/Window: (\S+)/.exec(opened)![1]!, {}, { lenses: [...PREVIEW_LENSES, "impact"] as never });
     cleanup.push(() => view.close());
     const shown = textOf(await client.callTool({ name: "codecivitas_show", arguments: { lens: "impact", select: ["InvoiceState"] } }));
-    expect(shown).toContain("Impact of InvoiceState: 3 types in 2 cities, 1 test (2 direct, 1 at distance 2); an approximation over type relations.");
+    expect(shown).toContain("Impact of InvoiceState: 3 types in 2 cities, 1 type in test projects (2 direct, 1 at distance 2); an approximation over type relations.");
     expect(shown).not.toContain("does not draw");
     view.send({ type: "state", state: { scene: app.hub.scene, userActiveAt: 0, lastActions: [], inView: [] } });
     const look = textOf(await client.callTool({ name: "codecivitas_look", arguments: {} }));

@@ -61,7 +61,7 @@ import { unusedCard } from "../unused.js";
 import { cardReasons } from "../card-lens.js";
 import { complexityCard, shownMetric } from "../complexity.js";
 import { layersCard, shownLayerMetric } from "../layers.js";
-import { impactCard, impactSelectionCard } from "../impact.js";
+import { impactCard, impactSelectionCard, impactTestsOfDetails } from "../impact.js";
 import { architectureCard, architectureSelectionCard } from "../architecture.js";
 import { hotspotsCard, shownHotspotMetric } from "../hotspots.js";
 import { frontIndex, pathCard, pathSelectionCard, shownWays } from "../path.js";
@@ -538,7 +538,8 @@ export function setupCard(ctx: WindowContext): void {
       complexity: () => complexityCard(c, i, shownMetric(c, app.scene.metric)),
       hotspots: () => hotspotsCard(c, app.hotspotHistory, i, shownHotspotMetric(c, app.scene.metric)),
       layers: () => layersCard(c, i, shownLayerMetric(app.scene.metric)),
-      impact: () => impactCard(c, app.impact, i),
+      // The test classes the provider maps to the selected type and its members: known only with its details.
+      impact: () => impactCard(c, app.impact, i, impactTestsOfDetails(c, app.impact, d, sel[0]!)),
       architecture: () => architectureCard(c, app.architecture, i),
       path: () => pathCard(c, app.pathAnswer, i, app.pathView),
       facts: () => factCard(i),

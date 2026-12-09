@@ -45,6 +45,7 @@ import {
   memberTitle,
   readingFloor,
   readingLine,
+  shownLine,
   relationsBar,
   scrollTopFor,
   stepMatch,
@@ -806,7 +807,9 @@ export class CodePanel {
   private updateReading(placed = false): void {
     const s = this.source;
     if (!s?.type) return;
-    const line = readingLine(this.scroller.scrollTop, this.scroller.clientHeight, this.rowHeight, s.startLine, this.lines.length);
+    // While the text stands where the panel put it, the line it opened is the one named and linked.
+    const own = this.placedTop !== null && Math.abs(this.scroller.scrollTop - this.placedTop) < 1;
+    const line = shownLine(this.scroller.scrollTop, this.scroller.clientHeight, this.rowHeight, s.startLine, this.lines.length, own ? this.openLine : null);
     this.currentLine = line;
     const first = s.startLine + Math.floor(this.scroller.scrollTop / this.rowHeight);
     const last = s.startLine + Math.floor((this.scroller.scrollTop + this.scroller.clientHeight) / this.rowHeight) - 1;

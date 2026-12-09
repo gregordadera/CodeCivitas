@@ -1619,14 +1619,22 @@ lenses say "relations not known in this package". At 100,000 types the columns a
 `impactOf(city, select, { kinds })` (`core/src/lens-impact.ts`): the types that depend on the selection (types, and all
 types below a selected district, city or region), by breadth-first search over incoming relations. `kinds` are those of
 `Focus.kinds`; direction and depth of the focus do not apply (the stages are the depth). Per node: `stage` 1 (direct),
-2, 3 (distance 3 or more), `IMPACT_SELECTED` (255) or 0; `distance`; `bits` (`ImpactBit.Uncertain`: reached only
-through uncertain relations, `Test`, `Generated`); `emphasis` for the dusk. Counts in all, per city and per district
-(types outside test projects per stage, tests apart, uncertain, generated); `share` of the types outside tests and
+2, 3 (distance 3 or more), `IMPACT_SELECTED` (255) or 0; `distance`; `certainDistance` (over certain relations only, 0
+when only uncertain ones reach it) and `certainVia` (the next type of the certain way the search took, -1 for none);
+`bits` (`ImpactBit.Uncertain`: reached only through uncertain relations, `NearerUncertain`: certainly reached, but
+nearer only through an uncertain one, `Test`: in a test project, `Generated`); `emphasis` for the dusk. Counts in all,
+per city and per district (types outside test projects per stage, types in test projects apart, uncertain,
+`nearerUncertain`, generated); `share` of the types outside tests and
 outside the selection; `wide` from `WIDE_SHARE` (25 %) and `WIDE_MIN` (100 types) on: stage 3 recedes, the words lead
 with stages 1 and 2; `carriers`: the direct dependents with the largest fan-in. Always an approximation
 (`IMPACT_LIMITS`): type relations, not members; uncertain relations count but are marked; only the types of the
-solution. `impactLegend`, `impactRows` (nearest first, `which`, `limit`), `impactSummaryText` ("41 types in 4 cities,
-9 tests") and `impactStagesText` are the same for the window and `look`.
+solution; types in test projects counted by their project. `impactLegend`, `impactRows` (nearest first, `which`,
+`limit`), `impactSummaryText` ("41 types in 4 cities, 9 types in test projects"), `impactStagesText`, `impactWayText`
+("Direct use possible (through an uncertain relation). A dependency is established in 2 steps (via B).", the types in
+between only from `impactCertainWay`, the way that was found) and `impactTestsText` are the same for the window and
+`look`. `impactTestTypes(city, r, testTypeIds)` splits the dependents in test projects into the classes of test methods
+the provider maps to the selection (`testType` of `testedBy` on the selected types and their members) and the rest
+(fixtures, fakes, helpers, unmapped tests); without `analyses.testedBy` the texts say the model does not tell.
 
 `architectureOf(city)` (`core/src/lens-architecture.ts`), once per package: cycles (strongly connected components of
 two or more) of types (nested types count as their outermost type; types outside tests and generated code), of
@@ -2349,7 +2357,11 @@ View → server:
 - The human has priority: an LLM scene arriving less than 3 s after a user input becomes a suggestion.
 - The most recently used view leads; others dim themselves and release their GPU context. Scenes go to the lead
   only, so when a follower becomes the lead again the server sends it the current scene instead of adopting the
-  follower's stale one.
+  follower's stale one. A follower takes the lead with a user action newer than any it reported before (the newest
+  `lastActions[].at`, kept across a resume); the same history sent again leaves the lead where it is.
+- Confirmed scenes count in the order of `seq`: an `applied` ack adds the fields of its scene that no later scene
+  already confirmed set, and only while the view it was sent to has led without a break. Each `show` still gets its
+  own report (`server/src/scene-ledger.ts`).
 - The window connects to `/ws?token=<token>` on the loopback interface; the server checks token, `Origin` and `Host`.
 - The browser the server starts gets a one-time code, not the token: `http://localhost:<port>/?launch=<code>`. A GET
   with a waiting code answers `303` to `/?token=<token>` and uses the code up; HEAD uses up nothing. A code works once
@@ -3244,7 +3256,8 @@ Additive, no protocol change.
   `dist/city.html` in the package) with the city in `<script type="application/gzip" id="codecivitas-city"
   data-encoding="base64">`: gzip of the JSON `CityFile` (`view/src/bridge/city-file.ts`, format 1): `{ format,
   version, serverVersion, exportedAt, solution, example, messages, facts, files, model, details, tours }`. `model`
-  has its members, no warnings, `source.solution` = the file name. `tours[]` are `{ name, tour, labels }` with refs as
+  has its members, no warnings, `source.solution` = the file name (made through a solution filter: `source.filter` =
+  the filter's file name, `solution` and the page's name go by the filter; plan, zoning and settings are the filter's). `tours[]` are `{ name, tour, labels }` with refs as
   IDs. Written and read by the same version; no public interface.
 - One file: the module script, the worker of the lens Architecture (`?worker&inline`) and the license texts inline;
   CSP `default-src 'none'`, scripts by hash, `worker-src blob: data:`, `connect-src 'none'`; the inline script must
@@ -3253,8 +3266,10 @@ Additive, no protocol change.
   speaks of "this page". `DemoSession.curated?` counts the tours of `data/curated-tours.json` (`NamedDemoTour[]`);
   `tour.control start` takes any listed name. `demoTour(model, facts, { example?, code?, solution? })`,
   `demoGraph(model, solution?)`.
-- The model is read without comments (`withoutComments`: `summary`, `aiTags`, `notes[].text`, `attributes[].args`)
-  before the server builds anything of it.
+- The model is read without comments (`withoutComments`: `summary`, `aiTags`, `notes[].text`, `attributes[].args`,
+  and `responsibility`/`context` with their tally in `analyses.semantics.values`, since AICB states an `<ai>` tag's
+  text there again) before the server builds anything of it. `role`, `layer`, `domain` and `<axis>ExplicitlyNone`
+  stay.
 
 ## Selection in look, coverage across checkouts, titles of built-in tours
 

@@ -27,7 +27,7 @@ import {
   type TypeDetails,
   type ViewCapabilities,
 } from "@codecivitas/core";
-import { CodeCivitasServer, planPathFor, SERVER_VERSION, zoningPathFor } from "@codecivitas/server";
+import { CodeCivitasServer, keyPathOf, planPathFor, SERVER_VERSION, zoningPathFor } from "@codecivitas/server";
 import { CITY_EXPORT_FORMAT, withoutComments, type CommentsLeftOut } from "./city-export.js";
 
 /** The page's block (`CityFile` in `packages/view/src/bridge/city-file.ts`). */
@@ -68,6 +68,8 @@ export interface ExportHome {
  * Makes the export's home in the empty folder `dir`: the model file without comments under `models/` (named as the
  * file, so its plan is found by name), and from the user's home `userHome` the city plan of the model file and the
  * zoning and settings of its solution. Null `userHome`: none of them (the sample city). The user's home is only read.
+ * The zoning and settings are kept under the key the server gives the model (`keyPathOf`): for a model made through a
+ * solution filter the filter's, not those of the solution it filters; the export's server finds them under the same key.
  */
 export function exportHome(dir: string, userHome: string | null, modelFile: string): ExportHome {
   const { model, left } = withoutComments(JSON.parse(readFileSync(modelFile, "utf8")) as Model);
@@ -82,10 +84,10 @@ export function exportHome(dir: string, userHome: string | null, modelFile: stri
     return true;
   };
   let plan = false;
-  const solution = model.source?.solution;
+  const solution = model.source ? keyPathOf(model.source) : "";
   if (userHome !== null) {
     plan = copy(planPathFor(userHome, resolve(modelFile)), planPathFor(home, target));
-    if (typeof solution === "string" && solution !== "") {
+    if (solution !== "") {
       const zoning = zoningPathFor(userHome, solution);
       copy(zoning, zoningPathFor(home, solution));
       // The settings (the layer direction) are kept under the zoning's name in their own folder.
@@ -136,7 +138,7 @@ export async function collectCity(input: CollectInput): Promise<Collected> {
       const message = [...got].reverse().find((m) => m.type === type);
       if (!message) continue;
       if (message.type === "model.status") messages.push({ type: "model.status", status: exportStatus(message.status, input.solution) });
-      else if (message.type === "city") messages.push({ type: "city", city: { ...message.city, source: { ...message.city.source, solution: input.solution } } });
+      else if (message.type === "city") messages.push({ type: "city", city: { ...message.city, source: exportSource(message.city.source, input.solution) } });
       else if (message.type === "coverage") messages.push({ type: "coverage", coverage: exportCoverage(message.coverage) });
       else messages.push(message);
     }
@@ -170,7 +172,7 @@ export async function collectCity(input: CollectInput): Promise<Collected> {
       messages,
       facts,
       files: files.tree,
-      model: { ...model, source: { ...model.source, solution: input.solution } },
+      model: { ...model, source: exportSource(model.source, input.solution) },
       details,
       tours,
     };
@@ -178,6 +180,18 @@ export async function collectCity(input: CollectInput): Promise<Collected> {
   } finally {
     await server.close();
   }
+}
+
+/**
+ * A model's source as the page names it: by file names, never a path. `solution` is the name the export goes by (the
+ * filter's for a model made through a solution filter); with a filter, `source.solution` names the solution it filters
+ * and `source.filter` the filter, as in the model (core `solutionPathOf` gives the filter's name for the land).
+ */
+export function exportSource<S extends { solution?: unknown; filter?: unknown }>(source: S, solution: string): S {
+  const { filter, ...rest } = source;
+  if (typeof filter !== "string") return { ...rest, solution } as unknown as S;
+  const fileName = (path: string) => path.split(/[\\/]/).filter((part) => part !== "").pop() ?? path;
+  return { ...rest, solution: typeof rest.solution === "string" ? fileName(rest.solution) : solution, filter: fileName(filter) } as unknown as S;
 }
 
 /** The status without what belongs to a server, its agent and this machine. */

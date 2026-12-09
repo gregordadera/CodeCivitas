@@ -195,9 +195,9 @@ describe("lens Impact in German", () => {
     expect(impactStages(r)).toBe(impactStagesText(r));
     expect(impactLegendRows(r)).toEqual(impactLegend(r));
     withLocale("de", () => {
-      expect(impactSummary(r)).toBe("4 Typen in 2 Städten, 1 Test");
+      expect(impactSummary(r)).toBe("4 Typen in 2 Städten, 1 Typ in Testprojekten");
       expect(impactStages(r)).toMatch(/^\d+ direkt, \d+ in Entfernung 2, \d+ in Entfernung 3 und mehr \(bis \d+\)$/);
-      expect(impactLegendRows(r).map((x) => x.label)).toEqual(["Auswahl", "direkt", "Entfernung 2", "Entfernung 3 und mehr", "Tests", "nur über unsichere Beziehungen"]);
+      expect(impactLegendRows(r).map((x) => x.label)).toEqual(["Auswahl", "direkt", "Entfernung 2", "Entfernung 3 und mehr", "in Testprojekten", "nur über unsichere Beziehungen"]);
       const none = impactFor(city, [], null)!;
       expect(impactSummary(none)).toBe("nichts ausgewählt");
       const lone = impactFor(city, [tid("Web|Web.Lone")], null)!;
@@ -211,22 +211,22 @@ describe("lens Impact in German", () => {
       expect(impactLegendLine(city, r).at(-1)!.text).toBe("eine Näherung über Typbeziehungen");
       const chips = impactChips(city, [tid("Core|Core.A")], r, DEFAULT_IMPACT_FILTER, label(city)).map((c) => c.text);
       expect(chips).toContain("4 Typen in 2 Städten");
-      expect(chips).toContain("1 Test");
+      expect(chips).toContain("1 Typ in Testprojekten");
       expect(chips).toContain("unsicher (1)");
       const hidden = impactChips(city, [tid("Core|Core.A")], r, { tests: false, uncertain: false }, label(city)).map((c) => c.text);
-      expect(hidden).toEqual(expect.arrayContaining(["Tests ausgeblendet", "unsichere ausgeblendet"]));
+      expect(hidden).toEqual(expect.arrayContaining(["Testprojekte ausgeblendet", "unsichere ausgeblendet"]));
       expect(impactChips(city, [], impactFor(city, [], null)!, DEFAULT_IMPACT_FILTER, label(city))[0]!.text).toBe("Wähle einen Typ, ein Viertel oder eine Stadt");
-      expect(impactHover(city, r, at("Core.Tests|Core.Tests.T"))).toBe("direkt · Test");
+      expect(impactHover(city, r, at("Core.Tests|Core.Tests.T"))).toBe("direkt · im Testprojekt");
       expect(impactHover(city, r, at("Web|Web.C"))).toBe("Entfernung 2");
       expect(impactHover(city, r, at("Web|Web.Lone"))).toBe("nicht betroffen");
-      expect(impactCard(city, r, at("Core|Core.A"))![0]).toBe("Auswirkung: 4 Typen in 2 Städten, 1 Test");
+      expect(impactCard(city, r, at("Core|Core.A"))![0]).toBe("Auswirkung: 4 Typen in 2 Städten, 1 Typ in Testprojekten");
       expect(impactCard(city, r, at("Web|Web.D"))).toEqual(["In Entfernung 3 von der Auswahl."]);
-      expect(impactCard(city, r, at("Core.Tests|Core.Tests.T"))).toEqual(["Benutzt die Auswahl direkt · ein Test der Änderung."]);
+      expect(impactCard(city, r, at("Core.Tests|Core.Tests.T"))).toEqual(["Benutzt die Auswahl direkt · in einem Testprojekt."]);
       const web = city.parent[city.parent[at("Web|Web.C")]!]!;
       expect(impactCard(city, r, web)).toEqual(["Hier hängen 3 Typen von der Auswahl ab (1 direkt).", "1 nur über unsichere Beziehungen."]);
       const list = impactList(city, r)!;
-      expect(list.title).toBe("4 Typen in 2 Städten, 1 Test · nächste zuerst");
-      expect(list.columns.map((c) => c.label)).toEqual(["Name", "Entfernung", "Test", "Unsicher", "Wo"]);
+      expect(list.title).toBe("4 Typen in 2 Städten, 1 Typ in Testprojekten · nächste zuerst");
+      expect(list.columns.map((c) => c.label)).toEqual(["Name", "Entfernung", "Testprojekt", "Unsicher", "Wo"]);
       expect(impactKey(city, r).title).toBe("Auswirkung · was von der Auswahl abhängt");
     });
     expect(impactList(city, r)!.columns[1]!.label).toBe("Distance");
@@ -235,7 +235,7 @@ describe("lens Impact in German", () => {
   it("says one type and one city in the singular", () => {
     const one = impactFor(city, [tid("Web|Web.C")], null)!;
     withLocale("de", () => {
-      expect(impactSummary(one)).toBe("1 Typ in 1 Stadt, 0 Tests");
+      expect(impactSummary(one)).toBe("1 Typ in 1 Stadt, keiner in Testprojekten");
       const g = one.cities.find((c) => c.types > 0)!;
       expect(cityCountText(city, g)).toMatch(/^Web 1 direkt$/);
       expect(impactCard(city, one, city.parent[city.parent[nodeOf(city, tid("Web|Web.D"))]!]!)).toEqual(["Hier hängt 1 Typ von der Auswahl ab (1 direkt)."]);

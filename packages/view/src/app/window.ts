@@ -55,7 +55,7 @@ import { browserFirstStartEnv, browserSystemAppearance, browserSystemMotion, coo
 import { MotionControl, REDUCED_MOTION_CLASS } from "./motion.js";
 import { setMotionSource } from "../render/motion-pref.js";
 import { GraphicsControl } from "./graphics.js";
-import { measureRelations } from "./relations-probe.js";
+import { ClickProbe, measureRelations } from "./relations-probe.js";
 import type { WorkerLike } from "./architecture-source.js";
 import { ViewApp } from "./view-app.js";
 import type { PracticeStart } from "./guide-practice.js";
@@ -309,7 +309,7 @@ export function startWindow(doc: Document = document, options: WindowOptions = {
 
   // Handles for manual checks in the console and for automated browser tests.
   // `renderer` is the one that draws now (the 3D city or the 2D map); `view` switches between them.
-  const handles = { app, view: renderer, search, history, code, minimap, tour: playback, guide: guide.guide, postcard, openPostcard, language, setLanguage, setView, openPanel, toggleBuild, structure: structurePanel, measureRelations: () => measureRelations(app, renderer) };
+  const handles = { app, view: renderer, search, history, code, minimap, tour: playback, guide: guide.guide, postcard, openPostcard, language, setLanguage, setView, openPanel, toggleBuild, structure: structurePanel, measureRelations: () => measureRelations(app, renderer), clickProbe: new ClickProbe(app, () => renderer) };
   Object.defineProperty(handles, "renderer", { get: () => renderer.active, enumerable: true });
   Object.assign(globalThis, { __codecivitas: handles });
 

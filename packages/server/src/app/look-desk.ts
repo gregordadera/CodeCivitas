@@ -21,7 +21,7 @@ import { bookmarkLookLines } from "../bookmark-look.js";
 import { understoodLines } from "../understood.js";
 import type { ModelStore } from "../store.js";
 import { unusedLook } from "../unused-look.js";
-import { lensLook } from "../lens-look.js";
+import { impactTestsOfModel, lensLook } from "../lens-look.js";
 import { abroadLook } from "../abroad-look.js";
 import { abroadLayoutLook } from "../abroad-layout-look.js";
 import { landscapeLook } from "../landscape-look.js";
@@ -194,7 +194,7 @@ export class LookDesk {
     // The findings of the lens Architecture may be on their way from the model worker. The lens Impact does not wait:
     // the cycles among the dependents it names cost the main thread 40 to 60 ms at 100,000 types, once per city.
     if (store && scene.lens === "architecture") await this.host.architectureFor(store.city);
-    if (store) lines.push(...lensLook(store.city, scene, lead.capabilities.lenses, (id) => store.label(id), churn, this.host.layerStyle, kept));
+    if (store) lines.push(...lensLook(store.city, scene, lead.capabilities.lenses, (id) => store.label(id), churn, this.host.layerStyle, kept, scene.lens === "impact" ? impactTestsOfModel(store.model) : null));
     // The lenses Domain, Security and Health, from the lens data of the model.
     if (store) lines.push(...factLensLines(store.model, scene.lens, this.host.partsWay, scene.metric));
     if (store && scene.lens === "health" && healthViewShown(store.model, scene.healthView, this.host.coverage.info?.state === "ready") === "findings") lines.push(...findingsLensLines(codeFactsOf(store.model)));

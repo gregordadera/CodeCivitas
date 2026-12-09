@@ -173,11 +173,11 @@ describe("lens Impact in the window", () => {
 
   it("says in the filter bar what it shows, every part removable", () => {
     const chips = impactChips(city, [tid("Core|Core.A")], r, DEFAULT_IMPACT_FILTER, label(city));
-    expect(chips.map((c) => c.text)).toEqual(["A", "4 types in 2 cities", "1 test", "uncertain (1)"]);
+    expect(chips.map((c) => c.text)).toEqual(["A", "4 types in 2 cities", "1 type in test projects", "uncertain (1)"]);
     expect(chips[0]!.remove).toEqual({ select: [] });
     expect(chips[2]!.remove).toEqual({ filter: { tests: false, uncertain: true } });
     const hidden = impactChips(city, [tid("Core|Core.A")], r, { tests: false, uncertain: false }, label(city));
-    expect(hidden.map((c) => c.text)).toEqual(["A", "4 types in 2 cities", "tests hidden", "uncertain hidden"]);
+    expect(hidden.map((c) => c.text)).toEqual(["A", "4 types in 2 cities", "test projects hidden", "uncertain hidden"]);
     const calls = impactFor(city, [tid("Core|Core.A")], ["call"])!;
     const kinds = impactChips(city, [tid("Core|Core.A")], calls, DEFAULT_IMPACT_FILTER, label(city)).at(-1)!;
     expect(kinds).toMatchObject({ text: "only calls", remove: { kinds: null } });
@@ -199,7 +199,7 @@ describe("lens Impact in the window", () => {
     expect(list.columns.map((c) => c.key)).toEqual(["name", "distance", "test", "uncertain", "where"]);
     expect(list.rows.map((row) => [row.cells.name, row.cells.distance, row.cells.test, row.cells.uncertain])).toEqual([
       ["B", 1, "", ""],
-      ["T", 1, "test", ""],
+      ["T", 1, "in a test project", ""],
       ["U", 1, "", "uncertain"],
       ["C", 2, "", ""],
       ["D", 3, "", ""],
@@ -216,14 +216,14 @@ describe("lens Impact in the window", () => {
       ["direct", 2],
       ["distance 2", 1],
       ["distance 3 or more", 1],
-      ["tests", 1],
+      ["in test projects", 1],
       ["only through uncertain relations", 1],
     ]);
-    expect(key.rows.find((row) => row.label === "tests")!.swatch).toBe("dots");
+    expect(key.rows.find((row) => row.label === "in test projects")!.swatch).toBe("dots");
     expect(key.rows.find((row) => row.label.startsWith("only through"))!.swatch).toBe("hatch-fill");
     expect(key.notes.some((n) => n.startsWith("An approximation over type relations"))).toBe(true);
     const line = impactLegendLine(city, r).map((i) => i.text);
-    expect(line).toEqual(["selection", "direct 2", "distance 2 1", "3 or more 1", "tests 1", "uncertain only 1", "an approximation over type relations"]);
+    expect(line).toEqual(["selection", "direct 2", "distance 2 1", "3 or more 1", "in test projects 1", "uncertain only 1", "an approximation over type relations"]);
     // A small impact ends early: no empty stages; nothing at all says so.
     const near = impactFor(city, [tid("Web|Web.C")], null)!;
     expect(impactLegendLine(city, near).map((i) => i.text)).toEqual(["selection", "direct 1", "an approximation over type relations"]);
@@ -232,11 +232,11 @@ describe("lens Impact in the window", () => {
 
   it("says the distance on the card and under the pointer", () => {
     expect(impactHover(city, r, at("Web|Web.C"))).toBe("distance 2");
-    expect(impactHover(city, r, at("Core.Tests|Core.Tests.T"))).toBe("direct · test");
+    expect(impactHover(city, r, at("Core.Tests|Core.Tests.T"))).toBe("direct · in a test project");
     expect(impactHover(city, r, at("Web|Web.U"))).toBe("direct · only through uncertain relations");
     expect(impactHover(city, r, at("Core|Core.A"))).toBe("selection");
     expect(impactHover(city, r, at("Web|Web.Lone"))).toBe("not affected");
-    expect(impactCard(city, r, at("Core|Core.A"))![0]).toBe("Impact: 4 types in 2 cities, 1 test");
+    expect(impactCard(city, r, at("Core|Core.A"))![0]).toBe("Impact: 4 types in 2 cities, 1 type in test projects");
     expect(impactCard(city, r, at("Web|Web.D"))).toEqual(["At distance 3 from the selection."]);
     expect(impactCard(city, r, at("Web|Web.U"))![1]).toMatch(/^Only through relations the provider marks uncertain/);
     const web = nodeOf(city, "p:Web");

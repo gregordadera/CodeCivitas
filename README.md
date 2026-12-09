@@ -7,7 +7,7 @@
 
 **Explore your codebase as a city, together with your AI agent.**
 
-> **Version 0.1.2 is out:** see [what is new](#new-in-012) and [Get started](#get-started).
+> **Version 0.2.0 is out:** see [what is new](#new-in-020) and [Get started](#get-started).
 
 English · [Deutsch](README.de.md)
 
@@ -90,6 +90,23 @@ card tells you what the class is, who uses it and what it uses.
   no longer used since your last visit.
 - **Keep notes.** Mark what you keep on purpose, and the city and your agent will remember it.
 - **In English and German.**
+
+## New in 0.2.0
+
+- **Impact tells a sure dependency from a possible one.** Some relations the analyzer cannot be sure of, such as a
+  type found by reflection. When such a relation brings a type nearer than any certain way, the lens Impact now says
+  both, for example: "Direct use possible (through an uncertain relation). A dependency is established in 2 steps
+  (via B)." The card, the list, the legend and what your agent reads say the same, and hiding the uncertain ones keeps
+  these types.
+- **Types in test projects are called what they are.** Impact counts them as "9 types in test projects" instead of
+  calling them tests. Where the analysis maps test methods to the selected type, their classes are named apart; an
+  older model says that it does not tell.
+- **The city export leaves out more.** `npx codecivitas city export` now leaves out the responsibility and context
+  written in `<ai>` tags, like the other comments; role, layer and domain stay. Exporting a solution filter (`.slnf`)
+  works and uses the filter's name.
+- **Fixes.** The head of the code panel names the line you opened, not a line further down in a short file, and
+  so does the link to VS Code. With several windows open, a window takes the lead only after something you did in it,
+  and the agent's scenes no longer reset when an older confirmation arrives late.
 
 ## New in 0.1.2
 

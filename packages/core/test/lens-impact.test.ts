@@ -76,7 +76,7 @@ describe("lens Impact: dependents in stages", () => {
     expect(r.bits[at(city, "Core|Core.B")]! & ImpactBit.Uncertain).toBeFalsy();
     expect(r.total.uncertain).toBe(1);
     expect(r.maxDistance).toBe(3);
-    expect(impactSummaryText(r)).toBe("7 types in 2 cities, 1 test");
+    expect(impactSummaryText(r)).toBe("7 types in 2 cities, 1 type in test projects");
     expect(impactStagesText(r)).toBe("4 direct, 2 at distance 2, 1 at distance 3 or more (up to 3)");
     // Per city and district, most first.
     expect(r.cities.map((c) => [city.strings[city.labelRef[c.node]!], c.types, c.tests])).toEqual([
@@ -116,7 +116,7 @@ describe("lens Impact: dependents in stages", () => {
       ["direct", 4],
       ["distance 2", 2],
       ["distance 3 or more", 1],
-      ["tests", 1],
+      ["in test projects", 1],
       ["only through uncertain relations", 1],
     ]);
     const rows = impactRows(city, r);

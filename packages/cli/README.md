@@ -272,7 +272,8 @@ HTML file that anyone can open in a browser, also straight from disk: no CodeCiv
 stands as in your window (your city plan, zoning, layer direction and landscape come along; bookmarks stay in the
 window) and the solution's own tours from `.codecivitas/tours` play in it. The file contains names from the code (projects, namespaces, types, members, files
 relative to the solution) with the numbers, relations and verdicts of the analysis; it contains no source code and no
-comments (documentation summaries, reasons of code notes, `<ai>` tag values and attribute arguments are left out).
+comments (documentation summaries, reasons of code notes, `<ai>` tag values, the responsibility and context stated for
+a type, and attribute arguments are left out; the role, layer and domain the analysis gives a type stay).
 Share it only with whoever may read these names. Before writing, every part is checked for paths of this computer;
 one found writes nothing. Without `--output` the file is `<Solution>.city.html` here; a file that is not an earlier
 export is never written over. Exit code 1 when there is no analysis, the export would name this computer or the file

@@ -284,7 +284,7 @@ export class AicbProvider implements ModelProvider {
     const lastWords = forwardLines(transport, options.log);
     const childOf = keepChild(transport);
 
-    const client = new Client({ name: "codecivitas", version: "0.1.2" });
+    const client = new Client({ name: "codecivitas", version: "0.2.0" });
     try {
       await client.connect(transport);
     } catch (e) {

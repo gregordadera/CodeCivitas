@@ -10,8 +10,6 @@
  *   path; the document links the pictures relative to itself.
  */
 
-import { basename } from "node:path";
-
 /** The size of a picture in pixels: 16:9, as a window 1600 pixels wide shows the city. */
 export const PICTURE_WIDTH = 1600;
 export const PICTURE_HEIGHT = 900;
@@ -32,9 +30,13 @@ export function fileStem(name: string): string {
     .toLowerCase();
 }
 
-/** "docs/Onboarding.md" → "onboarding-pictures": the folder beside the document that holds its pictures. */
+/**
+ * "docs/Onboarding.md" → "onboarding-pictures": the folder beside the document that holds its pictures. The last part
+ * of the path after "/" or "\", on every platform alike (`node:path` knows only the separators of the machine it runs on).
+ */
 export function picturesFolderName(documentFile: string): string {
-  const stem = fileStem(basename(documentFile).replace(/\.(md|markdown)$/i, ""));
+  const name = documentFile.split(/[\\/]/).pop() ?? documentFile;
+  const stem = fileStem(name.replace(/\.(md|markdown)$/i, ""));
   return `${stem || "tour"}-pictures`;
 }
 

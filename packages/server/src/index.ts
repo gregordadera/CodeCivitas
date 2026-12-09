@@ -94,7 +94,7 @@ export {
 } from "./proposals.js";
 export { acceptProposal, type Acceptance, type StepCheck } from "./acceptance.js";
 export { proposalLook } from "./proposal-look.js";
-export { ModelStore, modelOfBytes, StoreError, type SearchHit, type StoreOptions } from "./store.js";
+export { keyPathOf, ModelStore, modelOfBytes, StoreError, type SearchHit, type StoreOptions } from "./store.js";
 export {
   readSolution,
   parseSln,

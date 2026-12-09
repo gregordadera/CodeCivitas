@@ -7,6 +7,12 @@
 
 import {
   IMPACT_LIMITS,
+  IMPACT_SELECTED,
+  ImpactBit,
+  impactCertainWay,
+  impactTestsText,
+  impactWayText,
+  type ImpactTestTypes,
   IMPACT_STAGE_WORDS,
   impactLegend,
   impactOfOneType,
@@ -34,6 +40,7 @@ export const IMPACT_LIMITS_DE = [
   "Eine Näherung über die Beziehungen der Typen: Eine Änderung an einem Member erreicht nur die Typen, die diesen Member benutzen; die Linse zeigt jeden Typ, der den Typ benutzt.",
   "Beziehungen, die das Analysewerkzeug als unsicher markiert (Reflection, dynamische Aufrufe, nicht aufgelöste Injektion), zählen mit; Typen, die nur über sie erreicht werden, werden getrennt gezählt.",
   "Nur die Typen dieser Solution: Pakete, andere Solutions und Aufrufer von außen sind nicht im Modell.",
+  "Typen in Testprojekten werden nach ihrem Projekt gezählt: Testklassen, Fixtures, Fakes und Hilfsklassen gleichermaßen; welche Testmethoden die Auswahl erreichen, kann nur das Analysewerkzeug sagen.",
 ] as const satisfies { length: (typeof IMPACT_LIMITS)["length"] };
 
 /** The stage words of the window: `IMPACT_STAGE_WORDS_L[stage]`. */
@@ -46,7 +53,7 @@ export const impactLimits: () => readonly string[] = localList(() => (locale() =
 
 const LEGEND_WORDS_DE: Readonly<Record<Exclude<ImpactLegendRow["kind"], "stage">, string>> = {
   selected: "Auswahl",
-  tests: "Tests",
+  tests: "in Testprojekten",
   uncertain: "nur über unsichere Beziehungen",
 };
 
@@ -67,7 +74,6 @@ const types = (n: number) => `${fmt(n)} ${n === 1 ? "Typ" : "Typen"}`;
 export function shareTextDe(share: number, base: number): string {
   return `${Math.round(share * 100)} % ${base === 1 ? "des 1 Typs" : `der ${fmt(base)} Typen`} außerhalb der Tests`;
 }
-const tests = (n: number) => `${fmt(n)} ${n === 1 ? "Test" : "Tests"}`;
 /** Dative after "in": "in 1 Stadt", "in 4 Städten". */
 const inCities = (n: number) => `${fmt(n)} ${n === 1 ? "Stadt" : "Städten"}`;
 
@@ -79,7 +85,42 @@ export function impactSummary(r: ImpactResult): string {
   const t = r.total;
   if (t.types === 0 && t.tests === 0) return "kein anderer Typ hängt von der Auswahl ab";
   const cities = r.cities.filter((c) => c.types > 0).length;
-  return `${types(t.types)}${t.types > 0 ? ` in ${inCities(cities)}` : ""}, ${tests(t.tests)}`;
+  return `${types(t.types)}${t.types > 0 ? ` in ${inCities(cities)}` : ""}, ${t.tests === 0 ? "keiner" : types(t.tests)} in Testprojekten`;
+}
+
+/** At most this many types of a certain way are named, as in core. */
+const WAY_NAMED = 3;
+
+/**
+ * Core's `impactWayText` in the language of the window: "Direkte Nutzung möglich (über eine unsichere Beziehung). Eine
+ * Abhängigkeit ist in 2 Schritten belegt (über B)." Null where the shortest way is certain.
+ */
+export function impactWay(r: ImpactResult, node: number, name?: (node: number) => string): string | null {
+  if (locale() !== "de") {
+    const text = impactWayText(r, node, name);
+    return text === null ? null : english(text);
+  }
+  const d = r.distance[node]!;
+  if (d === 0 || r.stage[node] === IMPACT_SELECTED) return null;
+  const b = r.bits[node]!;
+  if (b & ImpactBit.Uncertain) return "Nur über Beziehungen, die das Analysewerkzeug als unsicher markiert (Reflection, dynamische Aufrufe, nicht aufgelöste Injektion).";
+  if (!(b & ImpactBit.NearerUncertain)) return null;
+  const first = d === 1 ? "Direkte Nutzung möglich (über eine unsichere Beziehung)." : `In Entfernung ${fmt(d)} nur über unsichere Beziehungen.`;
+  const way = name ? impactCertainWay(r, node) : [];
+  const via = way.length === 0 ? "" : ` (über ${way.slice(0, WAY_NAMED).map(name!).join(" → ")}${way.length > WAY_NAMED ? " → …" : ""})`;
+  return `${first} Eine Abhängigkeit ist in ${fmt(r.certainDistance[node]!)} Schritten belegt${via}.`;
+}
+
+/** Core's `impactTestsText` in the language of the window: what is known of the types in test projects. */
+export function impactTests(r: ImpactResult, mapped: ImpactTestTypes | null, name?: (node: number) => string): string {
+  if (locale() !== "de") return english(impactTestsText(r, mapped, name));
+  const head = `${types(r.total.tests)} in Testprojekten`;
+  if (mapped === null) return `${head}, nach ihrem Projekt gezählt: Welche davon Tests, Fixtures oder Hilfsklassen sind, sagt das Modell nicht`;
+  if (mapped.mapped.length === 0) return `${head}, nach ihrem Projekt gezählt: Das Analysewerkzeug ordnet der Auswahl keine Testmethode zu`;
+  const k = mapped.mapped.length;
+  const names = name ? mapped.mapped.slice(0, 3).map(name).join(", ") + (k > 3 ? ` und ${furtherTypesDe(k - 3)}` : "") : types(k);
+  const rest = mapped.other > 0 ? `; ${mapped.other === 1 ? "1 weiterer zählt" : `${fmt(mapped.other)} weitere zählen`} nur nach dem Projekt (Fixture, Fake, Hilfsklasse oder ein Test, den das Analysewerkzeug nicht zuordnet)` : "";
+  return `${head}: ${names} ${k === 1 ? "enthält" : "enthalten"} Testmethoden, die das Analysewerkzeug der Auswahl zuordnet${rest}`;
 }
 
 /**

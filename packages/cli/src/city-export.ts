@@ -5,7 +5,10 @@
  * `packages/view`, `vite.city.config.ts`) and says what was written.
  *
  * The file holds no source text: no file content, and no comments (documentation summaries, the reasons of code notes,
- * the values of `<ai>` tags, attribute arguments as written). Names from the code are in it, and the command and the
+ * the values of `<ai>` tags, attribute arguments as written). An `<ai>` tag's text also stands outside `aiTags`: AICB
+ * states its responsibility and context again as the semantics of the type (source `explicit`) and counts the values in
+ * `analyses.semantics`, so both axes go too. What the analysis classifies by a tag (role, layer, domain: short names
+ * the lenses group by) stays, as the verdicts of the analysis do. Names from the code are in it, and the command and the
  * page say so. Exit code 1 when there is nothing to export or the export would name this machine, 2 when the command
  * cannot run.
  */
@@ -31,15 +34,22 @@ export interface CommentsLeftOut {
   notes: number;
   tags: number;
   attributeArguments: number;
+  /** Stated responsibilities and contexts (the semantics axes written as a sentence, mostly an `<ai>` tag's text). */
+  responsibilities: number;
+  contexts: number;
 }
+
+/** The axes of the semantics that are prose: left out of the export with their tally, whatever their source. */
+const PROSE_AXES = ["responsibility", "context"] as const;
 
 /**
  * The model without what was written as prose or literal in the code: documentation summaries, the reasons of code
- * notes (their kind and place stay), the values of `<ai>` tags and the arguments of attributes (their names stay).
- * The model is a parsed model file; it is changed in place and returned with the counts.
+ * notes (their kind and place stay), the values of `<ai>` tags and the arguments of attributes (their names stay),
+ * and the responsibility and context of types with their values in `analyses.semantics` (an `<axis>ExplicitlyNone`
+ * stays: it carries no text). The model is a parsed model file; it is changed in place and returned with the counts.
  */
 export function withoutComments<T>(model: T): { model: T; left: CommentsLeftOut } {
-  const left: CommentsLeftOut = { summaries: 0, notes: 0, tags: 0, attributeArguments: 0 };
+  const left: CommentsLeftOut = { summaries: 0, notes: 0, tags: 0, attributeArguments: 0, responsibilities: 0, contexts: 0 };
   const strip = (node: unknown) => {
     if (!node || typeof node !== "object") return;
     const n = node as Record<string, unknown>;
@@ -50,6 +60,12 @@ export function withoutComments<T>(model: T): { model: T; left: CommentsLeftOut 
     if ("aiTags" in n) {
       delete n.aiTags;
       left.tags++;
+    }
+    for (const axis of PROSE_AXES) {
+      if (axis in n) {
+        delete n[axis];
+        left[axis === "responsibility" ? "responsibilities" : "contexts"]++;
+      }
     }
     if (Array.isArray(n.notes)) {
       for (const note of n.notes) {
@@ -68,8 +84,11 @@ export function withoutComments<T>(model: T): { model: T; left: CommentsLeftOut 
       }
     }
   };
-  const m = model as { types?: unknown; members?: unknown };
+  const m = model as { types?: unknown; members?: unknown; analyses?: { semantics?: { values?: unknown } } };
   for (const list of [m.types, m.members]) if (Array.isArray(list)) list.forEach(strip);
+  // The tally per axis names each value once more.
+  const values = m.analyses?.semantics?.values;
+  if (values && typeof values === "object") for (const axis of PROSE_AXES) delete (values as Record<string, unknown>)[axis];
   return { model, left };
 }
 
@@ -179,7 +198,7 @@ export function cityExportText(r: CityExportResult): string[] {
     "  It contains names from the code: projects, namespaces, types, members and files, with the numbers, relations",
     "  and verdicts of the analysis. Share it only with whoever may read these names.",
   ];
-  const comments = r.left.summaries + r.left.notes + r.left.tags + r.left.attributeArguments;
+  const comments = r.left.summaries + r.left.notes + r.left.tags + r.left.attributeArguments + r.left.responsibilities + r.left.contexts;
   lines.push(`  It contains no source code${comments > 0 ? ` and no comments (left out: ${commentsText(r.left)})` : " and no comments"}.`);
   if (!r.example && !r.plan) lines.push("  Your city plan was not found in the CodeCivitas home: the city was laid out anew and may stand differently than in your window.");
   lines.push("Open it in any browser, also straight from disk: it needs no CodeCivitas, no server and no network.");
@@ -192,6 +211,8 @@ function commentsText(left: CommentsLeftOut): string {
     left.notes > 0 ? count(left.notes, "reason of a code note", "reasons of code notes") : "",
     left.tags > 0 ? count(left.tags, "set of <ai> tags", "sets of <ai> tags") : "",
     left.attributeArguments > 0 ? count(left.attributeArguments, "attribute argument list", "attribute argument lists") : "",
+    left.responsibilities > 0 ? count(left.responsibilities, "stated responsibility", "stated responsibilities") : "",
+    left.contexts > 0 ? count(left.contexts, "stated context", "stated contexts") : "",
   ]
     .filter(Boolean)
     .join(", ");

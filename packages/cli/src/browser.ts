@@ -67,10 +67,18 @@ export function isFile(path: string): boolean {
   }
 }
 
-/** The switches of the browser: no window, no profile of the user, nothing from the network of its own. */
-export function browserArguments(profile: string, platform: NodeJS.Platform, root: boolean, userAgent?: string): string[] {
+/** How a browser is started besides its profile: `headed` with a window of its own (a benchmark that wants the real graphics card and display), `size` of its window in pixels. */
+export interface BrowserLook {
+  headed?: boolean;
+  size?: { width: number; height: number };
+  /** More switches, e.g. `--force_high_performance_gpu` on a machine with two graphics adapters. */
+  args?: string[];
+}
+
+/** The switches of the browser: no window (unless `headed`), no profile of the user, nothing from the network of its own. */
+export function browserArguments(profile: string, platform: NodeJS.Platform, root: boolean, userAgent?: string, look: BrowserLook = {}): string[] {
   return [
-    "--headless=new",
+    ...(look.headed ? [] : ["--headless=new"]),
     "--remote-debugging-port=0",
     `--user-data-dir=${profile}`,
     "--no-first-run",
@@ -92,8 +100,9 @@ export function browserArguments(profile: string, platform: NodeJS.Platform, roo
     "--disable-backgrounding-occluded-windows",
     // WebGL also without a graphics card (in software); the page is the city's own.
     "--enable-unsafe-swiftshader",
-    "--window-size=1600,900",
+    `--window-size=${look.size?.width ?? 1600},${look.size?.height ?? 900}`,
     ...(userAgent !== undefined ? [`--user-agent=${userAgent}`] : []),
+    ...(look.args ?? []),
     // A container that runs as root has no sandbox for Chrome to start.
     ...(platform === "linux" && root ? ["--no-sandbox"] : []),
     "about:blank",
@@ -137,13 +146,13 @@ function killTree(child: ChildProcess): void {
  * does not answer within `timeoutMs`. `close()` ends it and removes its profile; so does the end of the process, also
  * by Ctrl+C. `userAgent`: how the browser names itself, also as the creator of a PDF it prints.
  */
-export async function launchBrowser(path: string, options: { timeoutMs?: number; userAgent?: string } = {}): Promise<Browser> {
+export async function launchBrowser(path: string, options: { timeoutMs?: number; userAgent?: string } & BrowserLook = {}): Promise<Browser> {
   const timeoutMs = options.timeoutMs ?? 30_000;
   const profile = mkdtempSync(join(tmpdir(), "codecivitas-browser-"));
   const root = typeof process.getuid === "function" && process.getuid() === 0;
   let child: ChildProcess;
   try {
-    child = spawn(path, browserArguments(profile, process.platform, root, options.userAgent), { stdio: ["ignore", "ignore", "pipe"], windowsHide: true });
+    child = spawn(path, browserArguments(profile, process.platform, root, options.userAgent, { ...(options.headed ? { headed: true } : {}), ...(options.size ? { size: options.size } : {}), ...(options.args ? { args: options.args } : {}) }), { stdio: ["ignore", "ignore", "pipe"], windowsHide: true });
   } catch (e) {
     rmSync(profile, { recursive: true, force: true });
     throw new BrowserError(`the browser did not start (${(e as Error).message})`);

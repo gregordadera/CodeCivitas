@@ -2,13 +2,18 @@
  * The lens "Impact": what is affected if I change this? To a selection (types, a district, a city) the
  * types that depend on it, in stages by distance over incoming type relations: stage 1 depends on the selection
  * directly, stage 2 on stage 1, stage 3 stands for distance 3 or more. Types in test projects are the tests of the
- * change and are counted apart, so the filter bar can say "41 types in 4 cities, 9 tests".
+ * change only by their project: a test class, a fixture, a fake and a helper alike. They are counted apart and named for what
+ * is known of them, so the filter bar says "41 types in 4 cities, 9 types in test projects". Which test methods reach the
+ * selection only the provider can say (`testedBy`, read by `impactTestTypes`).
  *
  * Always an approximation, and the lens says so (`IMPACT_LIMITS`):
  * - Type relations, not members: a change to one member reaches only the types that use that member; the lens shows
  *   everything that uses the type.
  * - Relations the provider marks uncertain (reflection, dynamic calls, injection it could not resolve) count, but a
- *   type that is reached only through them is marked (`ImpactBit.Uncertain`) and counted apart.
+ *   type that is reached only through them is marked (`ImpactBit.Uncertain`) and counted apart. A type that certain
+ *   relations reach too, but farther than an uncertain one, keeps both distances (`certainDistance`,
+ *   `ImpactBit.NearerUncertain`): "direct use possible; a dependency is established in 2 steps", so a direct use that
+ *   only an uncertain relation claims never reads as established.
  * - Only the types of this solution: packages, other solutions and callers from outside (HTTP, messages) are not in
  *   the model.
  * The kinds of relations can be chosen as in the focus mechanics (`Focus.kinds`); the direction is always "used by",
@@ -43,10 +48,15 @@ export const WIDE_MIN = 100;
 export const ImpactBit = {
   /** Reached only through relations the provider marks uncertain. */
   Uncertain: 1 << 0,
-  /** In a test project: a test of the change. */
+  /** In a test project: by its project only, so a test class, a fixture, a fake or a helper alike. */
   Test: 1 << 1,
   /** Generated code. */
   Generated: 1 << 2,
+  /**
+   * Certainly affected, but the shortest way runs over a relation the provider marks uncertain: certain relations reach
+   * it only farther (`ImpactResult.certainDistance`). Not counted with `Uncertain`, not hidden with it.
+   */
+  NearerUncertain: 1 << 3,
 } as const;
 
 /** What the lens can and cannot tell, one sentence each: the legend and `look` name them. */
@@ -54,6 +64,7 @@ export const IMPACT_LIMITS = [
   "An approximation over type relations: a change to one member reaches only the types that use that member, the lens shows every type that uses the type.",
   "Relations the provider marks uncertain (reflection, dynamic calls, unresolved injection) count; types reached only through them are counted apart.",
   "Only the types of this solution: packages, other solutions and callers from outside are not in the model.",
+  "Types in test projects are counted by their project: test classes, fixtures, fakes and helpers alike; which test methods reach the selection only the provider can say.",
 ] as const;
 
 export interface ImpactOptions {
@@ -71,6 +82,8 @@ export interface ImpactCounts {
   tests: number;
   /** Of `types` and `tests`, reached only through uncertain relations. */
   uncertain: number;
+  /** Of `types` and `tests`, certainly reached, but nearer only through an uncertain relation (`ImpactBit.NearerUncertain`). */
+  nearerUncertain: number;
   /** Of `types`, generated code. */
   generated: number;
 }
@@ -101,6 +114,13 @@ export interface ImpactResult {
   stage: Uint8Array;
   /** Per node: distance of a dependent (1 or more), 0 otherwise. Saturates at 65,535. */
   distance: Uint16Array;
+  /** Per node: distance over certain relations only (1 or more), 0 when only uncertain ones reach it or none. */
+  certainDistance: Uint16Array;
+  /**
+   * Per node: the next type on a certain shortest way towards the selection (a selected type at distance 1), -1 where no
+   * certain way was found. The way the breadth-first search really took, so `impactCertainWay` can name it.
+   */
+  certainVia: Int32Array;
   /** Per node: `ImpactBit`. */
   bits: Uint8Array;
   /** Per node: 0..1, how much the building stands out in the dusk. */
@@ -130,7 +150,7 @@ export interface ImpactResult {
 /** Direct dependents named as carriers of the reach. */
 export const CARRIERS = 5;
 
-const zero = (): ImpactCounts => ({ stages: [0, 0, 0, 0], types: 0, tests: 0, uncertain: 0, generated: 0 });
+const zero = (): ImpactCounts => ({ stages: [0, 0, 0, 0], types: 0, tests: 0, uncertain: 0, nearerUncertain: 0, generated: 0 });
 
 /** The emphasis of a stage in the dusk: the selection brightest, then by distance; stage 3 recedes when wide. */
 export function impactEmphasis(stage: number, wide: boolean): number {
@@ -149,6 +169,8 @@ export function impactOf(city: CityPackage, select: readonly string[], options: 
   const n = city.nodeCount;
   const stage = new Uint8Array(n);
   const distance = new Uint16Array(n);
+  const certainDistance = new Uint16Array(n);
+  const certainVia = new Int32Array(n).fill(-1);
   const bits = new Uint8Array(n);
   const emphasis = new Float32Array(n);
   const kinds = options.kinds && options.kinds.length > 0 ? EDGE_KINDS.filter((k) => options.kinds!.includes(k)) : null;
@@ -186,6 +208,8 @@ export function impactOf(city: CityPackage, select: readonly string[], options: 
     kinds,
     stage,
     distance,
+    certainDistance,
+    certainVia,
     bits,
     emphasis,
     total: zero(),
@@ -206,7 +230,7 @@ export function impactOf(city: CityPackage, select: readonly string[], options: 
   // Breadth-first over the relations that point at what is reached: first all of them, then certain ones only.
   const mask = kindMask(kinds);
   const all = reach(graph, selection, mask, false);
-  const certain = reach(graph, selection, mask, true);
+  const certain = reach(graph, selection, mask, true, certainVia);
   const total = result.total;
   const cityCounts = new Map<number, ImpactGroup>();
   const districtCounts = new Map<number, ImpactGroup>();
@@ -225,7 +249,10 @@ export function impactOf(city: CityPackage, select: readonly string[], options: 
     const test = (city.flags[i]! & Flag.Test) !== 0;
     const generated = (city.flags[i]! & Flag.Generated) !== 0;
     const uncertain = certain[i]! <= 0;
-    bits[i] = (uncertain ? ImpactBit.Uncertain : 0) | (test ? ImpactBit.Test : 0) | (generated ? ImpactBit.Generated : 0);
+    // Certainly reached, but farther than the shortest way, which needs an uncertain relation.
+    const nearer = !uncertain && certain[i]! > d;
+    if (!uncertain) certainDistance[i] = Math.min(0xffff, certain[i]!);
+    bits[i] = (uncertain ? ImpactBit.Uncertain : 0) | (test ? ImpactBit.Test : 0) | (generated ? ImpactBit.Generated : 0) | (nearer ? ImpactBit.NearerUncertain : 0);
     const targets = [total, count(cityCounts, graph.cityOf[i]!), count(districtCounts, graph.holderOf[i]!)];
     for (const c of targets) {
       if (test) c.tests++;
@@ -235,6 +262,7 @@ export function impactOf(city: CityPackage, select: readonly string[], options: 
         if (generated) c.generated++;
       }
       if (uncertain) c.uncertain++;
+      if (nearer) c.nearerUncertain++;
     }
   }
   result.share = solution > 0 ? total.types / solution : 0;
@@ -264,8 +292,11 @@ export function impactOf(city: CityPackage, select: readonly string[], options: 
   return result;
 }
 
-/** Distance per node from the selection against the direction of the relations; 0 = not reached, -1 = the selection. */
-function reach(graph: CityGraph, selection: readonly number[], mask: number, certainOnly: boolean): Int32Array {
+/**
+ * Distance per node from the selection against the direction of the relations; 0 = not reached, -1 = the selection.
+ * `via` (optional) gets per reached node the node it was reached from.
+ */
+function reach(graph: CityGraph, selection: readonly number[], mask: number, certainOnly: boolean, via?: Int32Array): Int32Array {
   const { inStart, inFrom, inBits } = graph;
   const distance = new Int32Array(graph.nodeCount);
   const queue = new Int32Array(graph.nodeCount);
@@ -285,6 +316,7 @@ function reach(graph: CityGraph, selection: readonly number[], mask: number, cer
       const u = inFrom[k]!;
       if (distance[u] !== 0) continue;
       distance[u] = next;
+      if (via) via[u] = v;
       queue[tail++] = u;
     }
   }
@@ -309,7 +341,7 @@ export interface ImpactLegendRow {
 export function impactLegend(r: ImpactResult): ImpactLegendRow[] {
   const rows: ImpactLegendRow[] = [{ kind: "selected", stage: 0, label: "selection", count: r.selection.length }];
   for (let s = 1; s <= IMPACT_STAGES; s++) rows.push({ kind: "stage", stage: s, label: IMPACT_STAGE_WORDS[s]!, count: r.total.stages[s]! });
-  rows.push({ kind: "tests", stage: 0, label: "tests", count: r.total.tests });
+  rows.push({ kind: "tests", stage: 0, label: "in test projects", count: r.total.tests });
   if (r.total.uncertain > 0) rows.push({ kind: "uncertain", stage: 0, label: "only through uncertain relations", count: r.total.uncertain });
   return rows;
 }
@@ -361,8 +393,8 @@ export function shareText(share: number, base: number): string {
 }
 
 /**
- * The sentence of the filter bar and of `show`: "41 types in 4 cities, 9 tests". Cities count those with a type
- * outside the tests.
+ * The sentence of the filter bar and of `show`: "41 types in 4 cities, 9 types in test projects". Cities count those
+ * with a type outside the test projects.
  */
 export function impactSummaryText(r: ImpactResult): string {
   if (!r.available) return "relations not known in this package";
@@ -370,7 +402,7 @@ export function impactSummaryText(r: ImpactResult): string {
   const t = r.total;
   if (t.types === 0 && t.tests === 0) return "no other type depends on the selection";
   const cities = r.cities.filter((c) => c.types > 0).length;
-  const parts = [`${plural(t.types, "type")}${t.types > 0 ? ` in ${plural(cities, "city", "cities")}` : ""}`, plural(t.tests, "test")];
+  const parts = [`${plural(t.types, "type")}${t.types > 0 ? ` in ${plural(cities, "city", "cities")}` : ""}`, t.tests === 0 ? "none in test projects" : `${plural(t.tests, "type")} in test projects`];
   return parts.join(", ");
 }
 
@@ -401,4 +433,84 @@ function ownNestedText(r: ImpactResult): string {
   if (k === 0) return "";
   if (impactOfOneType(r)) return ` including its own ${plural(k, "nested type")}`;
   return ` including ${plural(k, "type")} nested in the selection`;
+}
+
+/** The sentence of a dependent reached only through uncertain relations, for the card and `look`. */
+export const IMPACT_ONLY_UNCERTAIN = "Only through relations the provider marks uncertain (reflection, dynamic calls, unresolved injection).";
+
+/**
+ * The types between a dependent and the selection on the certain way the search found, nearest to the dependent first
+ * (C → B → A gives [B]); empty without a certain way or for a direct certain dependent.
+ */
+export function impactCertainWay(r: ImpactResult, node: number): number[] {
+  const way: number[] = [];
+  if (r.certainDistance[node] === 0) return way;
+  let v = r.certainVia[node]!;
+  while (v >= 0 && r.stage[v] !== IMPACT_SELECTED && way.length < 0xffff) {
+    way.push(v);
+    v = r.certainVia[v]!;
+  }
+  return way;
+}
+
+/** At most this many types of a certain way are named. */
+const WAY_NAMED = 3;
+
+/**
+ * What the shortest and the certain way of a dependent say together; null where the shortest way is certain (nothing to
+ * add) or the node is not affected. "Direct use possible (through an uncertain relation). A dependency is established in
+ * 2 steps (via B)." The types in between only with `name`, and only as the search found them.
+ */
+export function impactWayText(r: ImpactResult, node: number, name?: (node: number) => string): string | null {
+  const d = r.distance[node]!;
+  if (d === 0 || r.stage[node] === IMPACT_SELECTED) return null;
+  const b = r.bits[node]!;
+  if (b & ImpactBit.Uncertain) return IMPACT_ONLY_UNCERTAIN;
+  if (!(b & ImpactBit.NearerUncertain)) return null;
+  const first = d === 1 ? "Direct use possible (through an uncertain relation)." : `At distance ${fmt(d)} only through uncertain relations.`;
+  const way = name ? impactCertainWay(r, node) : [];
+  const via = way.length === 0 ? "" : ` (via ${way.slice(0, WAY_NAMED).map(name!).join(" → ")}${way.length > WAY_NAMED ? " → …" : ""})`;
+  return `${first} A dependency is established in ${fmt(r.certainDistance[node]!)} steps${via}.`;
+}
+
+/** The dependents in test projects split by what the provider maps to the selection (`testedBy`). */
+export interface ImpactTestTypes {
+  /** Dependents in test projects that are the class of a test method mapped to the selection, nearest first. */
+  mapped: number[];
+  /** The other dependents in test projects: fixtures, fakes, helpers, or tests the provider does not map. */
+  other: number;
+}
+
+/**
+ * Splits the dependents in test projects by the test classes the provider names for the selection (`testType` of the
+ * `testedBy` entries of the selected types and their members). A class that is no dependent is left out.
+ */
+export function impactTestTypes(city: CityPackage, r: ImpactResult, testTypeIds: Iterable<string>, graph: CityGraph | null = cityGraph(city)): ImpactTestTypes {
+  const nodeOfId = graph?.nodeOfId ?? idMap(city);
+  const mapped = new Set<number>();
+  for (const id of testTypeIds) {
+    const v = nodeOfId.get(id);
+    if (v !== undefined && r.distance[v]! > 0 && r.bits[v]! & ImpactBit.Test) mapped.add(v);
+  }
+  const label = (i: number) => city.strings[city.labelRef[i]!]!;
+  const list = [...mapped].sort((a, b) => r.distance[a]! - r.distance[b]! || (label(a) < label(b) ? -1 : label(a) > label(b) ? 1 : a - b));
+  return { mapped: list, other: r.total.tests - list.length };
+}
+
+/** At most this many test classes are named. */
+const TEST_TYPES_NAMED = 3;
+
+/**
+ * The types in test projects in words: by their project only, unless the provider maps test methods to the selection.
+ * `mapped` null: the model does not carry `testedBy`.
+ */
+export function impactTestsText(r: ImpactResult, mapped: ImpactTestTypes | null, name?: (node: number) => string): string {
+  const n = r.total.tests;
+  const head = `${plural(n, "type")} in test projects`;
+  if (mapped === null) return `${head}, counted by their project: which of them are tests, fixtures or helpers the model does not say`;
+  if (mapped.mapped.length === 0) return `${head}, counted by their project: the provider maps no test method to the selection`;
+  const k = mapped.mapped.length;
+  const names = name ? mapped.mapped.slice(0, TEST_TYPES_NAMED).map(name).join(", ") + (k > TEST_TYPES_NAMED ? ` and ${fmt(k - TEST_TYPES_NAMED)} more` : "") : plural(k, "type");
+  const rest = mapped.other > 0 ? `; ${fmt(mapped.other)} ${mapped.other === 1 ? "other is" : "others are"} counted by ${mapped.other === 1 ? "its" : "their"} project only (a fixture, fake, helper or a test the provider does not map)` : "";
+  return `${head}: ${names} ${k === 1 ? "holds" : "hold"} test methods the provider maps to the selection${rest}`;
 }

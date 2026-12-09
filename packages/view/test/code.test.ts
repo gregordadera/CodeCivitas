@@ -13,6 +13,7 @@ import {
   relationsBar,
   readingFloor,
   readingLine,
+  shownLine,
   scrollTopFor,
   stepMatch,
 } from "../src/ui/code.js";
@@ -81,6 +82,15 @@ describe("reading position", () => {
     expect(readingLine(18 * 50, 540, 18, 1, 300)).toBe(61);
     expect(readingLine(1e6, 540, 18, 1, 300)).toBe(300);
     expect(readingLine(0, 540, 18, 7, 0)).toBe(7);
+    // The head names the line the panel opened while the text stands where the panel put it: a class at line 8 of a
+    // short file (it cannot scroll), not the reading line a third down (line 11 here, 23 in a taller panel).
+    expect(shownLine(0, 540, 18, 1, 60, 8)).toBe(8);
+    expect(shownLine(0, 1260, 18, 1, 60, 8)).toBe(8);
+    expect(readingLine(0, 1260, 18, 1, 60)).toBe(24);
+    // Out of view, or the user scrolled (no opened line): the reading line.
+    expect(shownLine(18 * 50, 540, 18, 1, 300, 8)).toBe(61);
+    expect(shownLine(0, 540, 18, 1, 60, null)).toBe(11);
+    expect(shownLine(0, 540, 18, 7, 0, 8)).toBe(7);
     const top = scrollTopFor(61, 540, 18, 1);
     expect(readingLine(top, 540, 18, 1, 300)).toBe(61);
     expect(scrollTopFor(2, 540, 18, 1)).toBe(0);

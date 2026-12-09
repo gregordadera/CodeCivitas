@@ -17,6 +17,7 @@
     "test": "vitest run --maxWorkers=3",
     "validate": "node packages/core/scripts/validate.mjs",
     "bench": "node packages/server/scripts/bench.mjs",
+    "bench:release": "node packages/server/scripts/bench-release.mjs",
     "test:stability": "node packages/sample/scripts/stability.mjs",
     "generate:sample": "node packages/sample/dist/cli.js"
   },

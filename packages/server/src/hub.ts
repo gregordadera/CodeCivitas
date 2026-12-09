@@ -2,7 +2,8 @@
  * View hub: connected views, the shared scene, the command log with acknowledgements, and which view leads.
  *
  * Taken from the PoC: every scene gets a running `seq`, the view confirms with a report, unconfirmed scenes
- * time out. The most recently used view leads; scenes go to the lead view only.
+ * time out. The most recently used view leads; scenes go to the lead view only. Which window leads and which
+ * confirmation counts for the shared scene: `scene-ledger.ts` (a new user action, the order of `seq`, the same lead).
  *
  * A view that connects again after a drop names its previous connection (`hello.resumeViewId`, within
  * `RESUME_VIEW_MS`): it continues as that view. It keeps its role (a following view does not take the lead), and the
@@ -86,6 +87,7 @@ export function codeFactsMessage(requestId: string, facts: CodeFacts): ServerMes
 /** The signs in the code of a model for the city (`codeSigns`). */
 const codeSignsMessage = (store: ModelStore): ServerMessage => ({ type: "codeSigns", signs: codeSignsOf(store.model) });
 import { shareText } from "./http.js";
+import { newestAction, SceneLedger } from "./scene-ledger.js";
 
 // --- what a view sends, checked -------------------------------------------------------------------------------
 
@@ -241,6 +243,8 @@ export interface ViewConnection {
   state?: ViewState;
   /** When `state` arrived (ms). */
   stateAt?: number;
+  /** The newest user action the view reported (view clock, ms; `newestAction`): a newer one is a new input. */
+  actionsAt?: number;
   connectedAt: number;
   /** The ID of the connection this one continues (`hello.resumeViewId`), when the hub knew it. */
   resumes?: string;
@@ -288,6 +292,8 @@ interface GoneView {
   lead: boolean;
   /** The tour station playing when it went, as `TourHooks.playing` named it. */
   station: { id: number; index: number; played?: number } | null;
+  /** The newest user action it had reported: the history it sends again after the resume is no new input. */
+  actionsAt?: number;
 }
 
 /**
@@ -311,6 +317,10 @@ interface Pending {
   resolve: (report: ViewReport | null) => void;
   timer: NodeJS.Timeout;
   viewId: string;
+  /** The lead's term when the scene was sent: its confirmation counts for the shared scene only in the same term. */
+  term: number;
+  /** The scene as sent (resolved, partial): what an applied confirmation adds to the shared scene. */
+  scene: Scene;
 }
 
 export class ViewHub {
@@ -318,6 +328,10 @@ export class ViewHub {
   /** Views that went a short while ago, by ID, for a resume (`RESUME_VIEW_MS`). */
   private readonly gone = new Map<string, GoneView>();
   private leadId: string | null = null;
+  /** Counts the changes of the lead (`makeLead`, the lead going): a term is one window leading without a break. */
+  private leadTerm = 0;
+  /** The confirmed scenes of this term that a confirmation still open may come before (`scene-ledger.ts`). */
+  private readonly ledger = new SceneLedger();
   private generation = 0;
   /** When a view last attached (ms; 0: none yet): whether the window the server started in the browser came. */
   private lastAttachAt = 0;
@@ -776,7 +790,7 @@ export class ViewHub {
   attach(send: (m: ServerMessage) => void, given: ViewCapabilities, resumeViewId?: string, drop?: () => void, browser = false): ViewConnection {
     const capabilities = readCapabilities(given);
     const resumed = this.resumeOf(resumeViewId);
-    const view: ViewConnection = { id: randomUUID(), generation: ++this.generation, capabilities, send, connectedAt: Date.now(), ...(resumed ? { resumes: resumeViewId! } : {}), ...(drop ? { drop } : {}), ...(browser ? { browser: true as const } : {}) };
+    const view: ViewConnection = { id: randomUUID(), generation: ++this.generation, capabilities, send, connectedAt: Date.now(), ...(resumed ? { resumes: resumeViewId! } : {}), ...(resumed?.actionsAt ? { actionsAt: resumed.actionsAt } : {}), ...(drop ? { drop } : {}), ...(browser ? { browser: true as const } : {}) };
     this.views.set(view.id, view);
     this.lastAttachAt = view.connectedAt;
     send({
@@ -847,6 +861,7 @@ export class ViewHub {
     const live = this.views.get(id);
     if (!live) return null;
     const lead = this.leadId === id;
+    const actionsAt = live.actionsAt;
     this.detach(id);
     // Its socket is closed too: left open it would hear nothing and get no answer (any page that read the ID could do it).
     try {
@@ -855,14 +870,14 @@ export class ViewHub {
       // Already gone.
     }
     this.gone.delete(id);
-    return { at: now, lead, station: null };
+    return { at: now, lead, station: null, ...(actionsAt ? { actionsAt } : {}) };
   }
 
   detach(viewId: string): void {
     const view = this.views.get(viewId);
     if (view) {
       const station = this.tours?.playing?.() ?? null;
-      this.gone.set(viewId, { at: Date.now(), lead: this.leadId === viewId, station: station ? { ...station.tour, ...(station.played !== undefined ? { played: station.played } : {}) } : null });
+      this.gone.set(viewId, { at: Date.now(), lead: this.leadId === viewId, station: station ? { ...station.tour, ...(station.played !== undefined ? { played: station.played } : {}) } : null, ...(view.actionsAt ? { actionsAt: view.actionsAt } : {}) });
       if (this.gone.size > RESUME_VIEWS_MAX) this.gone.delete(this.gone.keys().next().value!);
     }
     this.views.delete(viewId);
@@ -876,6 +891,7 @@ export class ViewHub {
     if (this.leadId === viewId) {
       const newest = [...this.views.values()].sort((a, b) => b.generation - a.generation)[0];
       this.leadId = null;
+      this.newTerm();
       if (newest) this.makeLead(newest.id);
     }
   }
@@ -900,9 +916,16 @@ export class ViewHub {
   private makeLead(viewId: string): void {
     if (this.leadId === viewId) return;
     this.leadId = viewId;
+    this.newTerm();
     const view = this.views.get(viewId)!;
     this.broadcast({ type: "views.lead", viewId, generation: view.generation });
     this.tours?.leadChanged?.(viewId);
+  }
+
+  /** Another window leads, or none: confirmations of scenes sent before no longer shape the shared scene. */
+  private newTerm(): void {
+    this.leadTerm++;
+    this.ledger.clear();
   }
 
   handle(viewId: string, message: ViewMessage): void {
@@ -918,7 +941,11 @@ export class ViewHub {
           clearTimeout(p.timer);
           this.pending.delete(message.seq);
           // A report that is none counts as no confirmation (the agent hears that no view confirmed).
-          p.resolve(readViewReport(message.report));
+          const report = readViewReport(message.report);
+          // Taken here, in the order the confirmations come, before the next message: not after the agent's await.
+          if (report?.status === "applied") this.confirmed(message.seq, p);
+          this.ledger.prune(this.oldestOpen());
+          p.resolve(report);
         }
         return;
       }
@@ -929,6 +956,10 @@ export class ViewHub {
           view.send({ type: "error", code: "bad-message", message: "state needs an object with the scene of the view." });
           return;
         }
+        // A user action newer than any the window reported before: a new input (its history comes with every report).
+        const newest = newestAction(state.lastActions);
+        const acted = newest > (view.actionsAt ?? 0);
+        if (acted) view.actionsAt = newest;
         // The user did something in a window since its last state: a sign for the city chronicle.
         const active = state.userActiveAt;
         if (active > (view.state?.userActiveAt ?? 0)) this.signs?.("user", Math.min(active, Date.now()));
@@ -937,11 +968,12 @@ export class ViewHub {
         const present = state.presentAt ?? 0;
         if (present > (view.state?.presentAt ?? 0)) this.signs?.("user", Math.min(present, Date.now()));
         if (this.leadId !== viewId) {
-          // A follower did not receive the latest scenes, so its scene is stale. When the user turns to it, it
-          // becomes the lead and is brought up to date instead of overwriting the shared scene.
+          // A follower did not receive the latest scenes, so its scene is stale. When the user turns to it (a new
+          // action, not the same history reported again), it becomes the lead and is brought up to date instead of
+          // overwriting the shared scene.
           view.state = { ...state, scene: this.scene };
           view.stateAt = Date.now();
-          if (state.lastActions.length > 0) {
+          if (acted) {
             this.makeLead(viewId);
             view.send({ type: "scene", seq: this.seq, scene: this.scene, origin: "server", timeoutMs: 0 });
           }
@@ -1437,20 +1469,41 @@ export class ViewHub {
     if (!lead) return { kind: "no-view", scene: target };
 
     const seq = ++this.seq;
+    const term = this.leadTerm;
     const timeoutMs = this.options.ackTimeoutMs ?? DEFAULT_ACK_TIMEOUT_MS;
     const report = await new Promise<ViewReport | null>((resolve) => {
       const timer = setTimeout(() => {
         this.pending.delete(seq);
+        this.ledger.prune(this.oldestOpen());
         resolve(null);
       }, timeoutMs);
-      this.pending.set(seq, { resolve, timer, viewId: lead.id });
+      this.pending.set(seq, { resolve, timer, viewId: lead.id, term, scene: resolved.scene });
       lead.send({ type: "scene", seq, scene: resolved.scene, origin, timeoutMs, ...(panel ? { panel } : {}), ...(tour ? { tour } : {}) });
     });
     if (!report) return { kind: "timeout", scene: target };
-    if (report.status === "applied") this.scene = target;
-    // The window moved its camera for this scene; what it reported in view before is from before the flight.
-    if (report.status === "applied" && resolved.scene.camera) this.cameraShown = { at: Date.now(), frame: resolved.scene.camera.frame.slice(0, 50) };
+    // The shared scene took what the window applied when the confirmation came (`confirmed`). The request gets its own
+    // report and the scene it asked for in any case.
     return { kind: "ack", scene: target, report };
+  }
+
+  /**
+   * The leading window applied the scene `seq`: the shared scene takes it as the window has it now. Only while that
+   * window still leads (the same term), and only the fields no scene sent later and confirmed first set
+   * (`scene-ledger.ts`).
+   */
+  private confirmed(seq: number, p: Pending): void {
+    if (p.term !== this.leadTerm) return;
+    const counts = this.ledger.confirm(seq, p.scene);
+    this.scene = mergeScene(this.scene, counts);
+    // The window moved its camera for this scene; what it reported in view before is from before the flight.
+    if (counts.camera) this.cameraShown = { at: Date.now(), frame: counts.camera.frame.slice(0, 50) };
+  }
+
+  /** The `seq` of the oldest scene that waits for its confirmation; null when none waits. */
+  private oldestOpen(): number | null {
+    let oldest: number | null = null;
+    for (const seq of this.pending.keys()) if (oldest === null || seq < oldest) oldest = seq;
+    return oldest;
   }
 
   close(): void {
