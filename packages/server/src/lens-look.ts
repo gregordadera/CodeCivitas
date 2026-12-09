@@ -16,10 +16,16 @@
  */
 
 import {
+  IMPACT_TESTS_UNKNOWN,
+  impactNearerRows,
   impactTestTypes,
+  impactTestsOutsideText,
   impactTestsText,
+  type ImpactMappedTest,
+  type ImpactTestTypes,
   impactWayText,
   readTestedBy,
+  testedByTotal,
   layerUndirectedOf,
   churnRanking,
   sideGateOf,
@@ -415,20 +421,32 @@ export function impactShowText(city: CityPackage | null, select: readonly string
 }
 
 /**
- * The test classes the provider names for the selected types (`testedBy` of the types and their members), or null
- * when the model does not carry the part: then the types in test projects are counted by their project only.
+ * The test methods the provider maps to the selected types (`testedBy` of the types and their members, class and
+ * method), or null when the model does not carry the part: then the types in test projects are counted by their
+ * project only, and nobody can say which tests reach the selection.
  */
-export type ImpactTestsOf = ((typeIds: readonly string[]) => string[]) | null;
+export type ImpactTestsOf = ((typeIds: readonly string[]) => { tests: ImpactMappedTest[]; unlisted: number }) | null;
 
-/** The test classes of a model for `impactLook`: null without `analyses.testedBy` (an older or reduced export). */
+/** The mapped test methods of a model for `impactLook`: null without `analyses.testedBy` (an older or reduced export). */
 export function impactTestsOfModel(model: Pick<Model, "types" | "members" | "analyses">): ImpactTestsOf {
   if (!model.analyses?.testedBy) return null;
   return (typeIds) => {
     const want = new Set(typeIds);
-    const out = new Set<string>();
-    for (const t of model.types) if (want.has(t.id)) for (const x of readTestedBy(t.testedBy)) out.add(x.testType);
-    for (const m of model.members ?? []) if (want.has(m.type)) for (const x of readTestedBy(m.testedBy)) out.add(x.testType);
-    return [...out];
+    // By class and method: an inherited test method runs in each class that derives it, and each such class counts.
+    const out = new Map<string, ImpactMappedTest>();
+    let unlisted = 0;
+    const add = (node: { testedBy?: unknown; testedByTotal?: unknown }) => {
+      const listed = readTestedBy(node.testedBy);
+      // The list is capped: the rest are counted, not named.
+      unlisted += testedByTotal(node) - listed.length;
+      for (const x of listed) {
+        const key = `${x.testType} ${x.testMethod}`;
+        if (!out.has(key)) out.set(key, { testType: x.testType, testMethod: x.testMethod });
+      }
+    };
+    for (const t of model.types) if (want.has(t.id)) add(t);
+    for (const m of model.members ?? []) if (want.has(m.type)) add(m);
+    return { tests: [...out.values()], unlisted };
   };
 }
 
@@ -450,8 +468,19 @@ export function impactLook(city: CityPackage | null, select: readonly string[], 
   const kinds = r.kinds ? ` over ${r.kinds.join(", ")} only` : " (all kinds of relations; focus kinds narrows them)";
   const out: string[] = [];
   out.push(`Impact of ${selectionText(city, r, label, true)}${kinds}: ${impactSummaryText(r)}${t.types > 0 ? ` (${impactStagesText(r)})` : ""}.`);
+  // Two things apart: what the provider maps to the selection does not depend on the kinds; what is reached does.
+  const mappedTests = testTypes ? testTypes(r.selection.map((v) => idOf(city, v))) : null;
+  const tests: ImpactTestTypes | null = mappedTests ? impactTestTypes(city, r, mappedTests.tests, undefined, mappedTests.unlisted) : null;
+  const outside = impactTestsOutsideText(city, r, tests, (name, id) => `${name} = ${id}`);
   if (t.types === 0 && t.tests === 0) {
-    out.push(`Approximation over type relations (${r.kinds ? "the kinds chosen" : "all kinds"}): nothing in this solution uses it; callers from outside the solution are not in the model.`);
+    // Under chosen kinds an empty result says nothing of the others: a type may still use it in another way.
+    out.push(
+      r.kinds
+        ? `Approximation over type relations: no dependent types found over ${r.kinds.join(", ")}; other kinds of relations are not followed (focus kinds widens them), and callers from outside the solution are not in the model.`
+        : "Approximation over type relations (all kinds): nothing in this solution uses it; callers from outside the solution are not in the model.",
+    );
+    if (outside) out.push(`${outside}.`);
+    else if (!tests) out.push(`${IMPACT_TESTS_UNKNOWN}.`);
     return out;
   }
   if (r.wide) {
@@ -470,16 +499,16 @@ export function impactLook(city: CityPackage | null, select: readonly string[], 
   if (direct > 0 && direct <= TOP + 1) out.push(`Direct dependents: ${impactRows(city, r, "types", direct).map((x) => `${named(x.node)}${mark(x.node)}`).join("; ")}.`);
   else if (r.carriers.length > 0) out.push(`Most used of the ${number(direct)} direct dependents (they carry the change on): ${r.carriers.map((c) => `${named(c.node)} (fan-in ${number(c.fanIn)})`).join("; ")}.`);
   if (t.tests > 0) {
-    const tests = impactRows(city, r, "tests", 3);
-    const mapped = testTypes ? impactTestTypes(city, r, testTypes(r.selection.map((v) => idOf(city, v)))) : null;
-    const text = impactTestsText(r, mapped, named);
-    out.push(`${text.charAt(0).toUpperCase()}${text.slice(1)}. Nearest of them: ${tests.map((x) => `${named(x.node)} (distance ${x.distance})`).join("; ")}.`);
-  } else out.push("No type of a test project depends on it, not even indirectly.");
+    const nearest = impactRows(city, r, "tests", 3);
+    const text = impactTestsText(r, tests, named);
+    out.push(`${text.charAt(0).toUpperCase()}${text.slice(1)}. Nearest of them: ${nearest.map((x) => `${named(x.node)} (distance ${x.distance})`).join("; ")}.`);
+  } else out.push(`No type of a test project depends on it${r.kinds ? ` over ${r.kinds.join(", ")}` : ""}, not even indirectly.${tests ? "" : ` ${IMPACT_TESTS_UNKNOWN}.`}`);
+  if (outside) out.push(`${outside}.`);
   if (t.uncertain > 0) out.push(`${number(t.uncertain)} of them only through relations the provider marks uncertain (reflection, dynamic calls, unresolved injection).`);
   if (t.nearerUncertain > 0) {
-    const nearer = impactRows(city, r).filter((x) => x.bits & ImpactBit.NearerUncertain).slice(0, NEARER_NAMED);
+    const nearer = impactNearerRows(city, r, NEARER_NAMED);
     out.push(
-      `${number(t.nearerUncertain)} of them ${t.nearerUncertain === 1 ? "is" : "are"} certainly affected, but nearer only through an uncertain relation: ${nearer.map((x) => `${named(x.node)}: ${impactWayText(r, x.node, named)}`).join(" ")}${t.nearerUncertain > nearer.length ? ` And ${number(t.nearerUncertain - nearer.length)} more.` : ""}`,
+      `${number(nearer.total)} of them ${nearer.total === 1 ? "is" : "are"} certainly affected, but nearer only through an uncertain relation: ${nearer.rows.map((x) => `${named(x.node)}: ${impactWayText(r, x.node, named)}`).join(" ")}${nearer.total > nearer.rows.length ? ` And ${number(nearer.total - nearer.rows.length)} more.` : ""}`,
     );
   }
   out.push(`Approximation over type relations, not members: a change to one member reaches only the types that use that member; callers from outside the solution are not in the model.${askProvider(city, "the impact on members and the tests that cover a change")}`);

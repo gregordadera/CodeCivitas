@@ -10,7 +10,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { mergeScene, type ResolvedScene, type ServerMessage, type ViewReport } from "@codecivitas/core";
 import { CodeCivitasServer } from "../src/app.js";
-import { newestAction, SceneLedger } from "../src/scene-ledger.js";
+import { changedFields, newestAction, SceneLedger } from "../src/scene-ledger.js";
 import { FakeView, shopWorkspace } from "./fixtures.js";
 
 const INVOICE = "t:Shop.Core|Shop.Billing.Invoice";
@@ -90,6 +90,8 @@ describe("the lead: a new user action, not the same report again", () => {
     // A's connection drops; the window comes back as the same view and sends the history it kept.
     a.close();
     const again = await view(a.viewId);
+    // The lead comes as its own message after the hello; wait for it rather than read it at once.
+    await again.next("views.lead", (m) => m.viewId === b.viewId);
     expect(leads(again)).toBe(b.viewId);
     again.send(state([{ at, action: "select" }]));
     await settled(again);
@@ -165,6 +167,106 @@ describe("overlapping scenes of the agent: in the order sent, from the window th
   }, 30_000);
 });
 
+describe("a newer change of the user against a late confirmation of the agent", () => {
+  /** A state report of the leading window after the user's own change: what it shows, and its history of actions. */
+  const shows = (scene: ResolvedScene, actions: { at: number; action: "lens" | "camera" | "select" }[]) => ({ type: "state" as const, state: { scene, userActiveAt: actions[0]?.at ?? 0, lastActions: actions, inView: [] } });
+
+  it("keeps the lens the user chose when the agent's older lens is confirmed late; the request still gets its report", async () => {
+    const { app, view } = await setup();
+    const v = await view();
+    v.autoAck = () => null;
+    const pending = app.hub.show({ lens: "relations" });
+    const sent = await v.next("scene", (m) => m.origin === "llm" && m.scene.lens === "relations");
+
+    // The window applied Relations, its flight is not over yet; the user switches to Architecture there.
+    const applied = mergeScene(app.hub.scene, sent.scene);
+    v.send(shows({ ...applied, lens: "architecture" }, [{ at: Date.now(), action: "lens" }]));
+    await settled(v);
+    expect(app.hub.scene.lens).toBe("architecture");
+    expect((await app.look()).text).toContain("Lens: architecture.");
+
+    // The confirmation of Relations comes late: the user's newer choice stays.
+    v.send({ type: "scene.ack", seq: sent.seq, report: report(444) });
+    expect(await pending).toMatchObject({ kind: "ack", report: { durationMs: 444 }, scene: { lens: "relations" } });
+    expect(app.hub.scene.lens).toBe("architecture");
+    expect((await app.look()).text).toContain("Lens: architecture.");
+  }, 30_000);
+
+  it("still takes the camera of the same scene when the user changed only the lens", async () => {
+    const { app, view } = await setup();
+    const v = await view();
+    v.autoAck = () => null;
+    const pending = app.hub.show({ lens: "relations", camera: { frame: ["Invoice"], distance: "building" } });
+    const sent = await v.next("scene", (m) => m.origin === "llm" && m.scene.lens === "relations");
+    expect(sent.scene.camera?.frame).toEqual([INVOICE]);
+
+    // The window holds the scene (camera included, still flying); the user changes the lens only.
+    const applied = mergeScene(app.hub.scene, sent.scene);
+    v.send(shows({ ...applied, lens: "architecture" }, [{ at: Date.now(), action: "lens" }]));
+    await settled(v);
+
+    v.send({ type: "scene.ack", seq: sent.seq, report: report(555) });
+    expect(await pending).toMatchObject({ kind: "ack", report: { durationMs: 555 } });
+    expect(app.hub.scene.lens).toBe("architecture");
+    expect(app.hub.scene.camera).toEqual({ frame: [INVOICE], distance: "building" });
+    // The confirmation of the camera counts: the flight is over (`cameraShown`), and `look` reads it.
+    expect((app.hub as unknown as { cameraShown: { frame: string[] } | null }).cameraShown?.frame).toEqual([INVOICE]);
+    expect((await app.look()).text).toContain("Lens: architecture.");
+  }, 30_000);
+
+  it("does not take the camera of a late confirmation as shown when the user moved the camera by hand", async () => {
+    const { app, view } = await setup();
+    const v = await view();
+    v.autoAck = () => null;
+    const pending = app.hub.show({ lens: "relations", camera: { frame: ["Invoice"], distance: "building" } });
+    const sent = await v.next("scene", (m) => m.origin === "llm" && m.scene.lens === "relations");
+    // A drag or the wheel: the window's scene still names the agent's camera, only the action says the user moved it.
+    v.send(shows(mergeScene(app.hub.scene, sent.scene), [{ at: Date.now(), action: "camera" }]));
+    await settled(v);
+    v.send({ type: "scene.ack", seq: sent.seq, report: report(777) });
+    expect(await pending).toMatchObject({ kind: "ack" });
+    expect(app.hub.scene.lens).toBe("relations");
+    expect((app.hub as unknown as { cameraShown: unknown }).cameraShown).toBeNull();
+  }, 30_000);
+
+  it("lets the late confirmation count when the window only sends its unchanged report again", async () => {
+    const { app, view } = await setup();
+    const v = await view();
+    const at = Date.now();
+    v.send(shows(app.hub.scene, [{ at, action: "select" }]));
+    await settled(v);
+    v.autoAck = () => null;
+    const pending = app.hub.show({ lens: "relations" });
+    const sent = await v.next("scene", (m) => m.origin === "llm" && m.scene.lens === "relations");
+
+    // The same report again (a timer, a resend): no input of the user, so it holds nothing back.
+    v.send(shows(stale, [{ at, action: "select" }]));
+    await settled(v);
+    v.send({ type: "scene.ack", seq: sent.seq, report: report(666) });
+    expect(await pending).toMatchObject({ kind: "ack" });
+    expect(app.hub.scene.lens).toBe("relations");
+    expect((await app.look()).text).toContain("Lens: relations.");
+  }, 30_000);
+
+  it("lets a scene sent after the user's change count again", async () => {
+    const { app, view } = await setup();
+    const v = await view();
+    v.autoAck = () => null;
+    const first = app.hub.show({ lens: "relations" });
+    const sent = await v.next("scene", (m) => m.origin === "llm" && m.scene.lens === "relations");
+    v.send(shows({ ...mergeScene(app.hub.scene, sent.scene), lens: "architecture" }, [{ at: Date.now(), action: "lens" }]));
+    await settled(v);
+
+    // The agent asks again, after the user's change: its scene is the newer one.
+    const second = app.hub.show({ lens: "layers" });
+    const next = await v.next("scene", (m) => m.origin === "llm" && m.scene.lens === "layers");
+    v.send({ type: "scene.ack", seq: sent.seq, report: report(1) });
+    v.send({ type: "scene.ack", seq: next.seq, report: report(2) });
+    await Promise.all([first, second]);
+    expect(app.hub.scene.lens).toBe("layers");
+  }, 30_000);
+});
+
 describe("scene-ledger: the rules alone", () => {
   it("reads the newest action of a history, whatever its order", () => {
     expect(newestAction([])).toBe(0);
@@ -183,5 +285,27 @@ describe("scene-ledger: the rules alone", () => {
     expect(ledger.confirm(1, { lens: "overview", marks: [] })).toEqual({ marks: [] });
     ledger.prune(null);
     expect(ledger.confirm(1, { lens: "overview" })).toEqual({ lens: "overview" });
+  });
+
+  it("holds back only the fields the user changed after a scene was sent, and only for scenes sent before", () => {
+    const ledger = new SceneLedger();
+    ledger.userChanged(5, ["lens"]);
+    ledger.userChanged(5, []);
+    expect(ledger.confirm(5, { lens: "relations", camera: { frame: ["a"] } })).toEqual({ camera: { frame: ["a"] } });
+    expect(ledger.confirm(4, { lens: "relations", select: ["a"] })).toEqual({ select: ["a"] });
+    expect(ledger.confirm(6, { lens: "layers" })).toEqual({ lens: "layers" });
+    // No scene up to 5 is open any more: the change is forgotten.
+    ledger.prune(7);
+    expect(ledger.confirm(5, { lens: "relations" })).toEqual({ lens: "relations" });
+    ledger.userChanged(9, ["select"]);
+    ledger.clear();
+    expect(ledger.confirm(8, { select: ["b"] })).toEqual({ select: ["b"] });
+  });
+
+  it("names the fields the window shows other than expected, whatever the order of keys", () => {
+    const base: ResolvedScene = { select: ["a"], lens: "relations", focus: null, camera: { frame: ["a"], distance: "building" }, open: null, marks: [] };
+    const shown = { ...base, lens: "architecture" as const, camera: { distance: "building" as const, frame: ["a"] } };
+    expect(changedFields(base, shown, ["lens", "camera", "select"])).toEqual(["lens"]);
+    expect(changedFields(base, { ...base, metric: "lines" } as ResolvedScene, ["metric"])).toEqual(["metric"]);
   });
 });

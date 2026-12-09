@@ -9,7 +9,9 @@
  *   - click to visible: a real mouse click (sent over the DevTools protocol) on one fixed class, from the timestamp of
  *     the pointer event to the first frame drawn after the class is selected and its relations reached the renderer
  *     (`clickProbe` in `view/src/app/relations-probe.ts`); several clicks, median and count. An answer of the server
- *     alone is not the end point.
+ *     alone is not the end point, nor is a wait that ran out: a click counts only when the frame counter moved on after
+ *     its relations arrived. One that timed out is counted apart (`requested`, `valid`, `timedOut`) and left out of the
+ *     median; the next click is measured all the same. When none is valid, the median is null.
  *
  * Every result names what it was measured with: CodeCivitas version and commit, the model (preset or file, its SHA-256,
  * types, relations, lines of code), resolution, graphics level, the GPU the browser reports, browser, CPU and memory.
@@ -51,10 +53,7 @@ import { generateModel, PRESETS } from "@codecivitas/sample";
 import { findExecutable } from "@codecivitas/provider-aicb";
 import { modelPathIn } from "../dist/app.js";
 import { findBrowser, isFile, launchBrowser } from "../../cli/src/browser.ts";
-
-const SCHEMA = "codecivitas-bench-release/1";
-/** A change smaller than this (in percent) is called neither better nor worse by `--compare`. */
-const NOISE_PERCENT = 3;
+import { clickLine, compare, compareLine, SCHEMA, summarizeClicks } from "./bench-release-results.mjs";
 const repo = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 const cliJs = join(repo, "packages", "cli", "dist", "cli.js");
 const argv = process.argv.slice(2);
@@ -64,12 +63,6 @@ const arg = (name, fallback) => {
   return i >= 0 && i + 1 < argv.length ? argv[i + 1] : fallback;
 };
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
-const median = (values) => {
-  const sorted = [...values].sort((a, b) => a - b);
-  if (sorted.length === 0) return null;
-  const mid = sorted.length >> 1;
-  return sorted.length % 2 === 1 ? sorted[mid] : Math.round(((sorted[mid - 1] + sorted[mid]) / 2) * 10) / 10;
-};
 
 if (flag("help") || flag("h")) {
   const text = readFileSync(fileURLToPath(import.meta.url), "utf8");
@@ -81,9 +74,14 @@ if (flag("compare")) {
   const i = argv.indexOf("--compare");
   const [a, b] = [argv[i + 1], argv[i + 2]];
   if (!a || !b) fail("--compare takes two result files");
-  const out = compare(JSON.parse(readFileSync(a, "utf8")), JSON.parse(readFileSync(b, "utf8")));
+  let out;
+  try {
+    out = compare(JSON.parse(readFileSync(a, "utf8")), JSON.parse(readFileSync(b, "utf8")));
+  } catch (e) {
+    fail(e instanceof Error ? e.message : String(e));
+  }
   for (const w of out.warnings) console.log(`warning: ${w}`);
-  for (const r of out.rows) console.log(`${r.metric.padEnd(22)} ${String(r.base).padStart(9)} → ${String(r.next).padEnd(9)} ${r.delta === null ? "" : `${r.delta > 0 ? "+" : ""}${r.delta} (${r.percent > 0 ? "+" : ""}${r.percent} %)`}${r.better === null ? "" : r.better ? "  better" : "  worse"}`);
+  for (const r of out.rows) console.log(compareLine(r));
   if (arg("out")) writeFileSync(arg("out"), `${JSON.stringify(out, null, 2)}\n`);
   process.exit(0);
 }
@@ -91,38 +89,6 @@ if (flag("compare")) {
 function fail(message) {
   console.error(`bench-release: ${message}`);
   process.exit(2);
-}
-
-/** Two results side by side: the measured numbers with their change, and what differs in how they were measured. */
-function compare(base, next) {
-  if (base.schema !== SCHEMA || next.schema !== SCHEMA) fail(`both files must be results of ${SCHEMA}`);
-  const warnings = [];
-  if (base.model.sha256 !== next.model.sha256) warnings.push(`the models differ (${base.model.id} ${base.model.sha256.slice(0, 12)} / ${next.model.id} ${next.model.sha256.slice(0, 12)})`);
-  for (const k of ["size", "detail", "mode", "seconds", "headless", "gpu"]) if (JSON.stringify(base.settings[k]) !== JSON.stringify(next.settings[k])) warnings.push(`setting ${k} differs (${JSON.stringify(base.settings[k])} / ${JSON.stringify(next.settings[k])})`);
-  if (base.graphics.level !== next.graphics.level) warnings.push(`graphics level differs (${base.graphics.level} / ${next.graphics.level})`);
-  if (base.graphics.gpu !== next.graphics.gpu) warnings.push(`GPU differs (${base.graphics.gpu} / ${next.graphics.gpu})`);
-  if (base.click.target.id !== next.click.target.id) warnings.push("the clicked class differs");
-  if (base.hidden || next.hidden) warnings.push("a page was hidden during a run: its frame rates do not count");
-  const metrics = [
-    ["overview.avgFps", (r) => r.flights.overview.avgFps, true],
-    ["overview.low1Fps", (r) => r.flights.overview.low1Fps, true],
-    ["low.avgFps", (r) => r.flights.low.avgFps, true],
-    ["low.low1Fps", (r) => r.flights.low.low1Fps, true],
-    ["click.medianMs", (r) => r.click.medianMs, false],
-    ["click.selectedMedianMs", (r) => r.click.selectedMedianMs, false],
-    ["buildMs", (r) => r.buildMs, false],
-  ];
-  const rows = metrics.map(([metric, get, higherIsBetter]) => {
-    const x = get(base);
-    const y = get(next);
-    if (typeof x !== "number" || typeof y !== "number") return { metric, base: x ?? null, next: y ?? null, delta: null, percent: null, better: null };
-    const delta = Math.round((y - x) * 10) / 10;
-    const percent = x === 0 ? null : Math.round(((y - x) / x) * 1000) / 10;
-    // Within NOISE_PERCENT the change counts as noise: neither better nor worse.
-    const changed = percent === null ? delta !== 0 : Math.abs(percent) >= NOISE_PERCENT;
-    return { metric, base: x, next: y, delta, percent, better: changed ? (higherIsBetter ? delta > 0 : delta < 0) : null };
-  });
-  return { schema: `${SCHEMA}-compare`, base: { version: base.codecivitas.version, label: base.label ?? null }, next: { version: next.codecivitas.version, label: next.label ?? null }, warnings, rows };
 }
 
 // --- the model -------------------------------------------------------------------------------------------------
@@ -258,10 +224,18 @@ try {
   const samples = [];
   for (let k = 0; k < clicks; k++) {
     const at = await page.evaluate(`globalThis.__codecivitas.clickProbe.aim(${JSON.stringify(target.id)})`);
-    if (!at) throw new Error(`${target.name} cannot be clicked from where the camera stands`);
+    if (!at) {
+      // No point picks the class from where the camera stands: counted as failed, and the next click is tried.
+      console.log(`  click ${k + 1}: ${target.name} cannot be clicked from where the camera stands`);
+      samples.push({ status: "failed", stage: "aim", selectedMs: null, shownMs: null, arcs: 0 });
+      continue;
+    }
     await page.evaluate(`globalThis.__codecivitas.clickProbe.arm(${JSON.stringify(target.id)})`);
     for (const type of ["mouseMoved", "mousePressed", "mouseReleased"]) await page.send("Input.dispatchMouseEvent", { type, x: at.x, y: at.y, button: "left", clickCount: 1 });
-    samples.push(await page.evaluate(`globalThis.__codecivitas.clickProbe.result()`));
+    // A click that timed out comes back as such (`status: "timeout"`): counted, not measured, and the next one follows.
+    const sample = await page.evaluate(`globalThis.__codecivitas.clickProbe.result()`);
+    if (sample?.status !== "shown") console.log(`  click ${k + 1}: timed out waiting for ${sample?.stage ?? "an answer"}`);
+    samples.push(sample);
   }
   const hidden = bench.hidden || (await page.evaluate("document.hidden"));
 
@@ -280,14 +254,7 @@ try {
     buildings: bench.buildings,
     buildMs: one(bench.buildMs),
     flights: { overview: phase(bench.overview), low: phase(bench.near) },
-    click: {
-      target: { id: target.id, name: target.name },
-      count: samples.length,
-      medianMs: median(samples.map((s) => s.shownMs)),
-      selectedMedianMs: median(samples.map((s) => s.selectedMs)),
-      arcs: samples[0]?.arcs ?? 0,
-      samples,
-    },
+    click: summarizeClicks({ id: target.id, name: target.name }, clicks, samples),
     hidden,
   };
 } finally {
@@ -305,7 +272,7 @@ console.log(
     `${result.settings.size}, graphics ${result.graphics.setting} (level ${result.graphics.level}), ${result.graphics.gpu}${result.hidden ? " · PAGE HIDDEN: frame rates do not count" : ""}`,
     `overview flight: ${f.overview.avgFps} FPS average, ${f.overview.low1Fps} FPS 1 % low`,
     `low flight:      ${f.low.avgFps} FPS average, ${f.low.low1Fps} FPS 1 % low`,
-    `click to visible (${result.click.target.name}): median ${result.click.medianMs} ms of ${result.click.count} (selected after ${result.click.selectedMedianMs} ms, ${result.click.arcs} arcs)`,
+    clickLine(result.click),
     `written to ${out}`,
   ].join("\n"),
 );

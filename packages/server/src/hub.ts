@@ -87,7 +87,7 @@ export function codeFactsMessage(requestId: string, facts: CodeFacts): ServerMes
 /** The signs in the code of a model for the city (`codeSigns`). */
 const codeSignsMessage = (store: ModelStore): ServerMessage => ({ type: "codeSigns", signs: codeSignsOf(store.model) });
 import { shareText } from "./http.js";
-import { newestAction, SceneLedger } from "./scene-ledger.js";
+import { changedFields, newestAction, SceneLedger } from "./scene-ledger.js";
 
 // --- what a view sends, checked -------------------------------------------------------------------------------
 
@@ -219,6 +219,18 @@ export function readViewReport(data: unknown): ViewReport | null {
 /** The same station of the same tour, and played as often (when both count). */
 function sameStation(a: { id: number; index: number; played?: number }, b: { id: number; index: number; played?: number }): boolean {
   return a.id === b.id && a.index === b.index && (a.played === undefined || b.played === undefined || a.played === b.played);
+}
+
+/** As `followScene`, for a partial scene (one sent to a view): only the fields it sets. */
+export function followPartialScene(scene: Scene, next: (id: string) => string | undefined): Scene {
+  const one = (id: string) => next(id) ?? id;
+  return {
+    ...scene,
+    ...(scene.select ? { select: scene.select.map(one) } : {}),
+    ...(scene.marks ? { marks: scene.marks.map((m) => ({ ...m, at: one(m.at) })) } : {}),
+    ...(scene.camera ? { camera: { ...scene.camera, frame: scene.camera.frame.map(one) } } : {}),
+    ...(scene.open ? { open: { ...scene.open, symbol: one(scene.open.symbol) } } : {}),
+  };
 }
 
 /** The scene with every ID that `next` knows replaced by its new one: selection, marks, camera, open code. */
@@ -746,6 +758,11 @@ export class ViewHub {
       }
       const keep = (ids: string[]) => ids.filter((id) => store.nodeOf.has(id) || store.index.label(id) !== undefined);
       this.scene = { ...this.scene, select: keep(this.scene.select), marks: this.scene.marks.filter((m) => keep([m.at]).length > 0) };
+      // A scene still waiting for its confirmation takes the new IDs too: confirmed late, it must not bring back old ones.
+      for (const p of this.pending.values()) {
+        const sc = follow && follow.pairs.length > 0 ? followPartialScene(p.scene, follow.next) : p.scene;
+        p.scene = { ...sc, ...(sc.select ? { select: keep([...sc.select]) } : {}), ...(sc.marks ? { marks: sc.marks.filter((m) => keep([m.at]).length > 0) } : {}) };
+      }
       this.broadcast(pairs ? this.followedCity(store, pairs) : this.cityMessage!);
       // The signs in the code go with the city they belong to.
       this.broadcast(codeSignsMessage(store));
@@ -958,7 +975,8 @@ export class ViewHub {
         }
         // A user action newer than any the window reported before: a new input (its history comes with every report).
         const newest = newestAction(state.lastActions);
-        const acted = newest > (view.actionsAt ?? 0);
+        const before = view.actionsAt ?? 0;
+        const acted = newest > before;
         if (acted) view.actionsAt = newest;
         // The user did something in a window since its last state: a sign for the city chronicle.
         const active = state.userActiveAt;
@@ -980,6 +998,8 @@ export class ViewHub {
           this.tours?.viewState(state);
           return;
         }
+        // A change of the user is newer than the scenes still waiting for their confirmation: a late one must not undo it.
+        if (acted) this.userChanged(state.scene, state.lastActions.filter((a) => a.at > before).map((a) => a.action));
         view.state = state;
         view.stateAt = Date.now();
         // The leading view is the source of truth for what the user did; adopt its scene.
@@ -1497,6 +1517,28 @@ export class ViewHub {
     this.scene = mergeScene(this.scene, counts);
     // The window moved its camera for this scene; what it reported in view before is from before the flight.
     if (counts.camera) this.cameraShown = { at: Date.now(), frame: counts.camera.frame.slice(0, 50) };
+  }
+
+  /**
+   * The leading window reported a new user action and shows `shown`. Where it differs from what the scenes still
+   * waiting for their confirmation would leave (the shared scene with them applied in the order sent), the user changed
+   * the field after they were sent: their confirmations no longer set it (`SceneLedger.userChanged`). A field the user
+   * left alone still counts when its scene is confirmed. A camera the user moved by hand (drag, wheel: the action
+   * "camera") leaves the scene's camera as it was, so the action itself says it: the flight's confirmation no longer
+   * tells `look` that the camera shows what the agent asked for.
+   */
+  private userChanged(shown: ResolvedScene, actions: readonly string[]): void {
+    const open = [...this.pending].filter(([, p]) => p.term === this.leadTerm).sort(([a], [b]) => a - b);
+    if (open.length === 0) return;
+    let expected = this.scene;
+    const fields = new Set<string>();
+    for (const [, p] of open) {
+      expected = mergeScene(expected, p.scene);
+      for (const [k, v] of Object.entries(p.scene)) if (v !== undefined) fields.add(k);
+    }
+    const changed = changedFields(expected, shown, fields);
+    if (actions.includes("camera") && fields.has("camera") && !changed.includes("camera")) changed.push("camera");
+    this.ledger.userChanged(this.seq, changed);
   }
 
   /** The `seq` of the oldest scene that waits for its confirmation; null when none waits. */

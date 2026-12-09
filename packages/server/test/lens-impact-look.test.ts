@@ -26,7 +26,7 @@ describe("look and show in the lens Impact", () => {
     );
     expect(lines).toContain("By city: Shop.Core = p:Shop.Core 2 (2 direct); Shop.Web = p:Shop.Web 1 (0 direct).");
     expect(lines).toContain("Direct dependents: Invoice = t:Shop.Core|Shop.Billing.Invoice; InvoiceService = t:Shop.Core|Shop.Billing.InvoiceService.");
-    expect(lines).toContain("1 type in test projects, counted by their project: which of them are tests, fixtures or helpers the model does not say. Nearest of them: InvoiceServiceTests = t:Shop.Core.Tests|Shop.Core.Tests.InvoiceServiceTests (distance 2).");
+    expect(lines).toContain("1 type in test projects, counted by its project: whether it is a test, fixture or helper the model does not say. Nearest of them: InvoiceServiceTests = t:Shop.Core.Tests|Shop.Core.Tests.InvoiceServiceTests (distance 2).");
     // The example model comes from no analyser: no provider to ask.
     expect(lines.at(-1)).toBe("Approximation over type relations, not members: a change to one member reaches only the types that use that member; callers from outside the solution are not in the model.");
     // The kinds of the focus narrow it.

@@ -98,6 +98,8 @@ export function modelRefExists(model: Model): (ref: SymbolRef) => TourRefFound {
     if (!withMembers) return memberRefOwner(ref, typeOf) !== null ? "unchecked" : false;
     const { ids, byType } = memberLookup();
     if (ids.has(ref)) return true;
+    // A member ID names one overload: exactly, or it is gone (as `tourSymbolLookup` reads it for the document).
+    if (ref.startsWith("m:")) return false;
     const dot = ref.lastIndexOf(".");
     if (dot <= 0) return false;
     const owner = typeOf(ref.slice(0, dot));

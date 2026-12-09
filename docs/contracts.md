@@ -1629,12 +1629,19 @@ outside the selection; `wide` from `WIDE_SHARE` (25 %) and `WIDE_MIN` (100 types
 with stages 1 and 2; `carriers`: the direct dependents with the largest fan-in. Always an approximation
 (`IMPACT_LIMITS`): type relations, not members; uncertain relations count but are marked; only the types of the
 solution; types in test projects counted by their project. `impactLegend`, `impactRows` (nearest first, `which`,
-`limit`), `impactSummaryText` ("41 types in 4 cities, 9 types in test projects"), `impactStagesText`, `impactWayText`
+`limit`), `impactNearerRows` (the first `NearerUncertain` dependents in the order of `impactRows` and their total; it
+sorts only those, the card names 3, `look` 5), `impactSummaryText` ("41 types in 4 cities, 9 types in test projects";
+under chosen kinds an empty result reads "no dependent types found over inherit"), `impactStagesText`, `impactWayText`
 ("Direct use possible (through an uncertain relation). A dependency is established in 2 steps (via B).", the types in
-between only from `impactCertainWay`, the way that was found) and `impactTestsText` are the same for the window and
-`look`. `impactTestTypes(city, r, testTypeIds)` splits the dependents in test projects into the classes of test methods
-the provider maps to the selection (`testType` of `testedBy` on the selected types and their members) and the rest
-(fixtures, fakes, helpers, unmapped tests); without `analyses.testedBy` the texts say the model does not tell.
+between only from `impactCertainWay`, the way that was found), `impactTestsText` and `impactTestsOutsideText` are the
+same for the window and `look`. `impactTestTypes(city, r, tests)` keeps two things apart: the dependents in test
+projects the kinds followed reach, split into the classes of test methods the provider maps to the selection
+(`testType` and `testMethod` of `testedBy` on the selected types and their members) and the rest (fixtures, fakes,
+helpers, unmapped tests), which follow the kinds as counts, highlights and lists do; and what the provider maps at all
+(`known`), with the mapped classes the kinds do not reach (`outside`: "The provider maps MixerTests.Mixes() to the
+selection; the test class lies outside the current filter (use)"). A test method is named only where its member ID is
+the key of its class and one more name (`testMethodOf`, overloads apart by their parameters), its class otherwise.
+Without `analyses.testedBy` the texts say the model does not tell, never that the provider maps nothing.
 
 `architectureOf(city)` (`core/src/lens-architecture.ts`), once per package: cycles (strongly connected components of
 two or more) of types (nested types count as their outermost type; types outside tests and generated code), of

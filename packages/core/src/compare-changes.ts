@@ -90,6 +90,29 @@ function packageKey(p: PackageUse): string {
   return p.name.toLowerCase();
 }
 
+/**
+ * The change of a package both analyses reference, or null: the version as written and the restored one, compared
+ * apart. A restored version only one side knows is no change (an older model, or a reader of the project files,
+ * restores nothing).
+ */
+export function packageChange(before: PackageUse, after: PackageUse): PackageChange | null {
+  const pc: PackageChange = { name: after.name };
+  const declared = before.version !== after.version;
+  const r0 = before.resolved;
+  const r1 = after.resolved;
+  const resolved = r0 !== undefined && r1 !== undefined && r0 !== r1;
+  if (!declared && !resolved) return null;
+  if (declared) {
+    const d: OptionalChange<string> = {};
+    if (before.version !== undefined) d.before = before.version;
+    if (after.version !== undefined) d.after = after.version;
+    pc.declared = d;
+  } else if (after.version !== undefined) pc.declaredUnchanged = after.version;
+  if (resolved) pc.resolved = { before: r0, after: r1 };
+  else if (r0 !== undefined && r0 === r1) pc.resolvedUnchanged = r1;
+  return pc;
+}
+
 export function projectChanges(c: Comparer, b: number, a: number, references: boolean): ProjectChanges {
   const pb = c.B.projects[b]!;
   const pa = c.A.projects[a]!;
@@ -120,13 +143,8 @@ export function projectChanges(c: Comparer, b: number, a: number, references: bo
     for (const [k, p] of after) {
       const old = before.get(k);
       if (!old) continue;
-      const v0 = old.version ?? old.resolved;
-      const v1 = p.version ?? p.resolved;
-      if (v0 === v1) continue;
-      const pc: PackageChange = { name: p.name };
-      if (v0 !== undefined) pc.before = v0;
-      if (v1 !== undefined) pc.after = v1;
-      changed.push(pc);
+      const pc = packageChange(old, p);
+      if (pc) changed.push(pc);
     }
     changed.sort((x, y) => compareStrings(x.name.toLowerCase(), y.name.toLowerCase()));
     if (added.length + removed.length + changed.length > 0) ch.packages = { added, removed, changed };

@@ -198,6 +198,18 @@ describe("districts and cities follow their types in the server", () => {
     expect(look).toMatch(/Carried over to the new names: \d+ lots?, 1 district/);
   });
 
+  it("gives a scene still waiting for its confirmation the new IDs, so a late confirmation does not bring back the old", { timeout: 15000 }, async () => {
+    const { app, v, write } = await opened();
+    v.autoAck = () => null;
+    const pending = app.hub.show({ select: [SERVICE] });
+    const sent = await v.next("scene", (m) => m.origin === "llm" && (m.scene.select ?? []).includes(SERVICE));
+    await write(renameNamespace(shopModel(), "p:Shop.Core", "Shop.Billing", "Shop.Invoicing"));
+    const NEW_SERVICE = "t:Shop.Core|Shop.Invoicing.InvoiceService";
+    v.send({ type: "scene.ack", seq: sent.seq, report: { status: "applied", focus: [], visible: { buildings: 1, dimmed: 0, incoming: 0, outgoing: 0 }, durationMs: 1 } });
+    await pending;
+    expect(app.hub.scene.select).toEqual([NEW_SERVICE]);
+  });
+
   it("keeps a renamed project on its lot with its districts, and the selection follows", async () => {
     const { app, write, nextCity, cities } = await opened();
     await app.show({ select: [SERVICE, BILLING, "p:Shop.Core"] });

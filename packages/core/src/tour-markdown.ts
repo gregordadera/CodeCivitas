@@ -179,7 +179,10 @@ function typeSpan(type: TypeNode): { path: string; start: number } | undefined {
 
 /**
  * What a model says of the symbols of a tour, as the window resolves them (`buildSymbolIndex`: IDs, qualified names,
- * projects, namespaces, simple names), and members by ID or as "Type.Member" like the check of a tour does.
+ * projects, namespaces, simple names), and members by ID or as "Type.Member" like the check of a tour does
+ * (`modelRefExists`). A member ID ("m:Project|Ns.Type.Mix(int)") names one overload and must match exactly: with member
+ * data, one the model lacks is missing, never another overload of that name; without, it is unchecked like any member.
+ * "Type.Member" names every overload of that name.
  */
 export function tourSymbolLookup(model: Model): TourSymbolLookup {
   const index = buildSymbolIndex(model);
@@ -211,9 +214,12 @@ export function tourSymbolLookup(model: Model): TourSymbolLookup {
     }
     return facts;
   };
-  const memberFacts = (t: TypeNode, found: NonNullable<Model["members"]>): TourSymbolFacts => {
+  const memberFacts = (t: TypeNode, found: NonNullable<Model["members"]>, exact = false): TourSymbolFacts => {
     const first = [...found].sort((a, b) => a.start - b.start)[0]!;
-    const facts: TourSymbolFacts = { kind: "member", name: `${t.qualifiedName}.${first.name}`, detail: first.kind, namespace: t.ns };
+    // Named by its ID, a member is that one overload: its key ("Ns.Type.Mix(Ns.Color)", "Ns.Type.Mix<T>(T)") says which.
+    const key = first.id.slice(first.id.indexOf("|") + 1);
+    const name = exact && first.id.startsWith("m:") && key.startsWith(`${t.qualifiedName}.`) ? key : `${t.qualifiedName}.${first.name}`;
+    const facts: TourSymbolFacts = { kind: "member", name, detail: first.kind, namespace: t.ns };
     const project = projectName(t.project);
     if (project !== undefined) facts.project = project;
     const file = first.file !== null ? t.files[first.file] : undefined;
@@ -244,7 +250,7 @@ export function tourSymbolLookup(model: Model): TourSymbolLookup {
       }
       const member = members.get(id);
       const owner = member ? types.get(member.type) : undefined;
-      if (r.ids.length === 1 && member && owner) return { status: "found", facts: memberFacts(owner, [member]) };
+      if (r.ids.length === 1 && member && owner) return { status: "found", facts: memberFacts(owner, [member], true) };
       // A namespace: one district per project that has it.
       const label = index.label(id);
       if (id.startsWith("~n:") && label !== undefined) {
@@ -263,8 +269,13 @@ export function tourSymbolLookup(model: Model): TourSymbolLookup {
     const name = bare.slice(bare.lastIndexOf(".") + 1);
     if (!withMembers) {
       const facts = typeFacts(owner);
-      return { status: "unchecked", facts: { ...facts, kind: "member", name: `${owner.qualifiedName}.${name}`, detail: "member" } };
+      // A member ID keeps its parameters: two overloads stay two entries.
+      const params = ref.startsWith("m:") && ref.includes("(") ? ref.slice(ref.indexOf("(")) : "";
+      return { status: "unchecked", facts: { ...facts, kind: "member", name: `${owner.qualifiedName}.${name}${params}`, detail: "member" } };
     }
+    // A member ID names one overload: it matches exactly (resolved above) or not at all, never another overload of
+    // that name, so the document does not link the code of `Mix(Color)` for a tour that names `Mix(int)`.
+    if (ref.startsWith("m:")) return { status: "missing" };
     const list = membersOf(owner.id);
     const exact = list.filter((m) => m.name === name);
     const found = exact.length > 0 ? exact : list.filter((m) => m.name.toLowerCase() === name.toLowerCase());
@@ -339,9 +350,15 @@ function day(iso: string | undefined): string | null {
   return /^\d{4}-\d{2}-\d{2}/.exec(iso)?.[0] ?? new Date(iso).toISOString().slice(0, 10);
 }
 
-/** A list of code spans: "`A`, `B` and `C`". */
-function codeList(refs: readonly string[]): string {
-  const items = refs.map(markdownCode).filter((s) => s !== "");
+/** What a station's view says after a ref the analysis does not have. */
+const NOT_IN_ANALYSIS = " (not in the analysis)";
+
+/** A list of code spans: "`A`, `B` and `C`"; a ref in `missing` is marked as one the analysis does not have. */
+function codeList(refs: readonly string[], missing?: ReadonlySet<SymbolRef>): string {
+  const items = refs.map((r) => {
+    const code = markdownCode(r);
+    return code !== "" && missing?.has(r) ? `${code}${NOT_IN_ANALYSIS}` : code;
+  }).filter((s) => s !== "");
   if (items.length <= 1) return items.join("");
   return `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;
 }
@@ -409,8 +426,12 @@ export function tourTextMarkdown(text: string): string {
     .join("\n\n");
 }
 
-/** The station's view in words: lens, selection, focus, camera, code panel; one sentence, Markdown. */
-export function stationViewMarkdown(scene: Scene): string {
+/**
+ * The station's view in words: lens, selection, focus, camera, code panel; one sentence, Markdown. `missing`: refs the
+ * analysis does not have (outdated); they are named as the tour names them and marked, and the code panel is not said
+ * to open on them.
+ */
+export function stationViewMarkdown(scene: Scene, missing: ReadonlySet<SymbolRef> = new Set()): string {
   const parts: string[] = [];
   const lens = scene.lens ?? "overview";
   const words = wordOf(LENS_WORDS, lens);
@@ -421,7 +442,7 @@ export function stationViewMarkdown(scene: Scene): string {
   if (scene.lens === "health" && scene.healthView) lensPart += `, view ${markdownCode(String(scene.healthView))}`;
   parts.push(lensPart);
   const select = Array.isArray(scene.select) ? scene.select : [];
-  if (select.length > 0) parts.push(`selected: ${codeList(select)}`);
+  if (select.length > 0) parts.push(`selected: ${codeList(select, missing)}`);
   if (scene.focus) {
     const f = scene.focus;
     const way = f.direction === "out" ? "going out" : f.direction === "in" ? "coming in" : "both ways";
@@ -434,9 +455,11 @@ export function stationViewMarkdown(scene: Scene): string {
     const distance = camera.distance ? wordOf(DISTANCE_WORDS, camera.distance) : undefined;
     const frame = Array.isArray(camera.frame) ? camera.frame : [];
     if (frame.length === 0) parts.push(`in view: ${distance && camera.distance !== "land" ? distance : "the whole land"}`);
-    else parts.push(`in view: ${codeList(frame)}${distance ? `, seen as ${distance}` : ""}`);
+    else parts.push(`in view: ${codeList(frame, missing)}${distance ? `, seen as ${distance}` : ""}`);
   } else if (select.length > 0) parts.push("the camera frames the selection");
-  if (scene.open) {
+  if (scene.open && missing.has(scene.open.symbol)) {
+    parts.push(`the code of ${markdownCode(scene.open.symbol)} would open, but the analysis does not have it (outdated)`);
+  } else if (scene.open) {
     const line = scene.open.line;
     parts.push(`the code of ${markdownCode(scene.open.symbol)} opens${Number.isInteger(line) && line! > 0 ? ` at line ${line}` : ""}`);
   }
@@ -537,16 +560,17 @@ export function tourMarkdown(tour: Tour, options: TourMarkdownOptions = {}): str
     const body = tourTextMarkdown(text.text);
     if (body !== "") out.push(body, "");
     if (text.stale) out.push("*This translation was written before the station's text changed; it may be outdated.*", "");
-    out.push(stationViewMarkdown(station.scene), "");
+    const refs = stationRefs(station).filter((r) => typeof r === "string" && markdownCode(r) !== "");
+    const answers = refs.map((r) => ({ ref: r, answer: lookup ? lookup(r) : null }));
+    const missing = new Set(answers.filter((a) => a.answer?.status === "missing").map((a) => a.ref));
+    out.push(stationViewMarkdown(station.scene, missing), "");
     const marks = station.scene.marks ?? [];
     if (marks.length > 0) {
       out.push("**Marks in the city:**", "");
-      for (const m of marks) out.push(`- ${markdownCode(m.at)}: ${markdownText(m.text)}`);
+      for (const m of marks) out.push(`- ${markdownCode(m.at)}${missing.has(m.at) ? NOT_IN_ANALYSIS : ""}: ${markdownText(m.text)}`);
       out.push("");
     }
-    const refs = stationRefs(station).filter((r) => typeof r === "string" && markdownCode(r) !== "");
     if (refs.length > 0) {
-      const answers = refs.map((r) => ({ ref: r, answer: lookup ? lookup(r) : null }));
       // Two names of one symbol ("Program" and its qualified name) are listed once.
       const seen = new Set<string>();
       const items: string[] = [];
@@ -556,7 +580,7 @@ export function tourMarkdown(tour: Tour, options: TourMarkdownOptions = {}): str
         seen.add(key);
         items.push(symbolItem(ref, answer, options));
       }
-      if (answers.some((a) => a.answer?.status === "missing")) {
+      if (missing.size > 0) {
         out.push("*This station names symbols the analysis does not have: it may be outdated.*", "");
       }
       out.push("**Symbols:**", "", ...items, "");

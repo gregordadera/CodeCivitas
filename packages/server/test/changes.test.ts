@@ -172,6 +172,29 @@ describe("the comparison of two analyses in the server", () => {
     expect(full).toContain(`- Invoice → Shop.Billing.Bill = ${BILL}, was ${INVOICE} (evidence: `);
   });
 
+  it("says a restore that moved inside an unchanged range, in look and in the lines of the window", async () => {
+    const { app, v, write } = await opened();
+    const solution = app.hub.modelStore!.model.source.solution;
+    const withLib = (lib: { version?: string; resolved?: string }, analyzedAt: string): Model => {
+      const m = shopModel();
+      m.source.solution = solution;
+      m.source.analyzedAt = analyzedAt;
+      m.analyses = { ...m.analyses, references: { version: 1, source: "fact", by: "test" } };
+      m.projects.find((p) => p.name === "Shop.Core")!.packages = [{ name: "Example.Lib", ...lib }, { name: "Serilog", version: "3.1.1", resolved: "3.1.1" }];
+      return m;
+    };
+    await write(withLib({ version: "[1.0,2.0)", resolved: "1.2.0" }, "2026-12-08T10:00:00Z"));
+    await write(withLib({ version: "[1.0,2.0)", resolved: "1.3.0" }, "2026-12-09T10:00:00Z"));
+    const line = "Packages: Example.Lib in Shop.Core: restored version 1.2.0 → 1.3.0 (declared range [1.0,2.0) unchanged).";
+    const full = (await app.look(undefined, { changes: true })).text;
+    expect(full).toContain(line);
+    const status = await v.next("model.status", (m) => m.status.changes?.lines.includes(line) === true);
+    expect(status.status.changes!.since).toBe("2026-12-08T10:00:00Z");
+    // A model that does not know the restored version: no upgrade or downgrade is read from it.
+    await write(withLib({ version: "[1.0,2.0)" }, "2026-12-09T11:00:00Z"));
+    expect((await app.look(undefined, { changes: true })).text).not.toContain("Example.Lib");
+  });
+
   it("moves only the lot along a weak match; look names it, and zoning and to-do stay", async () => {
     const { app, write } = await opened();
     app.zone([{ target: PROGRAM, form: "post" }], { by: "user" });

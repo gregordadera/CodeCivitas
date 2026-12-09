@@ -11,6 +11,7 @@ import {
   type Member,
   type Model,
   type ModelComparison,
+  type PackageUse,
 } from "@codecivitas/core";
 import { generateModel } from "../../sample/src/generator.js";
 import { MUTATIONS, mutate, shuffled, type Truth } from "./compare-mutations.js";
@@ -316,11 +317,68 @@ describe("compareModels: details", () => {
     expect(c.projects.referencesCompared).toBe(true);
     const pair = c.projects.matched.find((x) => x.after === p.id)!;
     expect(pair.changes.packages!.added).toEqual([{ name: "Brand.New", version: "1.0.0" }]);
-    expect(pair.changes.packages!.changed).toEqual([{ name: first!.name, ...(first!.version ? { before: first!.version } : {}), after: "99.0.0" }]);
+    expect(pair.changes.packages!.changed).toEqual([{ name: first!.name, declared: { ...(first!.version ? { before: first!.version } : {}), after: "99.0.0" }, ...(first!.resolved ? { resolvedUnchanged: first!.resolved } : {}) }]);
     expect(comparisonSummary(c).join(" ")).toContain(`Brand.New added in ${p.name}`);
     const bare = structuredClone(after);
     delete bare.analyses!.references;
     expect(compareModels(before, bare).projects).toMatchObject({ referencesCompared: false, matched: [] });
+  });
+
+  describe("the version of a package: as written and restored, apart", () => {
+    /** The references example with Example.Lib in its first project with packages (Shop.Core), as given. */
+    const withLib = (lib: Omit<PackageUse, "name"> | null, more: PackageUse[] = []): Model => {
+      const m = readJson<Model>("schema/examples/references.model.json");
+      const p = m.projects.find((x) => x.name === "Shop.Core")!;
+      p.packages = [...p.packages!, ...(lib ? [{ name: "Example.Lib", ...lib }] : []), ...more];
+      return m;
+    };
+    const changed = (b: Model, a: Model) => compareModels(b, a).projects.matched.find((x) => x.name === "Shop.Core")?.changes.packages;
+    const sentence = (b: Model, a: Model) => comparisonSummary(compareModels(b, a), { names: 5 }).find((l) => l.startsWith("Packages:"));
+
+    it("names a restore that moved inside an unchanged range", () => {
+      const b = withLib({ version: "[1.0,2.0)", resolved: "1.2.0" });
+      const a = withLib({ version: "[1.0,2.0)", resolved: "1.3.0" });
+      expect(changed(b, a)!.changed).toEqual([{ name: "Example.Lib", resolved: { before: "1.2.0", after: "1.3.0" }, declaredUnchanged: "[1.0,2.0)" }]);
+      expect(sentence(b, a)).toBe("Packages: Example.Lib in Shop.Core: restored version 1.2.0 → 1.3.0 (declared range [1.0,2.0) unchanged).");
+    });
+
+    it("names a change of the version as written, with the restore that stayed", () => {
+      const b = withLib({ version: "[1.0,2.0)", resolved: "1.3.0" });
+      const a = withLib({ version: "[1.0,3.0)", resolved: "1.3.0" });
+      expect(changed(b, a)!.changed).toEqual([{ name: "Example.Lib", declared: { before: "[1.0,2.0)", after: "[1.0,3.0)" }, resolvedUnchanged: "1.3.0" }]);
+      expect(sentence(b, a)).toBe("Packages: Example.Lib in Shop.Core: declared range [1.0,2.0) → [1.0,3.0) (restored version 1.3.0 unchanged).");
+      // A version for a range, and a property: "declared" alone, "declared version".
+      expect(sentence(withLib({ version: "1.2.0" }), withLib({ version: "[1.2.0,2.0)" }))).toBe("Packages: Example.Lib in Shop.Core: declared 1.2.0 → [1.2.0,2.0).");
+      expect(sentence(withLib({ version: "$(LibVersion)" }), withLib({}))).toBe("Packages: Example.Lib in Shop.Core: declared version $(LibVersion) → (none).");
+    });
+
+    it("names both when both changed", () => {
+      const b = withLib({ version: "[1.0,2.0)", resolved: "1.3.0" });
+      const a = withLib({ version: "[2.0,3.0)", resolved: "2.1.0" });
+      expect(changed(b, a)!.changed).toEqual([{ name: "Example.Lib", declared: { before: "[1.0,2.0)", after: "[2.0,3.0)" }, resolved: { before: "1.3.0", after: "2.1.0" } }]);
+      expect(sentence(b, a)).toBe("Packages: Example.Lib in Shop.Core: declared range [1.0,2.0) → [2.0,3.0) and restored version 1.3.0 → 2.1.0.");
+    });
+
+    it("reads no upgrade or downgrade from a model that does not know the restored version", () => {
+      const restored = withLib({ version: "[1.0,2.0)", resolved: "1.3.0" });
+      const read = withLib({ version: "[1.0,2.0)" });
+      expect(changed(read, restored)).toBeUndefined();
+      expect(changed(restored, read)).toBeUndefined();
+      expect(changed(withLib({}), withLib({ resolved: "1.3.0" }))).toBeUndefined();
+      // The version as written changed: said, without a restore.
+      const c = changed(withLib({ version: "[1.0,2.0)" }), withLib({ version: "[1.0,3.0)", resolved: "1.3.0" }))!.changed;
+      expect(c).toEqual([{ name: "Example.Lib", declared: { before: "[1.0,2.0)", after: "[1.0,3.0)" } }]);
+    });
+
+    it("still names packages added and removed, beside a changed one", () => {
+      const b = withLib({ version: "[1.0,2.0)", resolved: "1.2.0" }, [{ name: "Old.Lib", version: "1.0.0", resolved: "1.0.0" }]);
+      const a = withLib({ version: "[1.0,2.0)", resolved: "1.3.0" }, [{ name: "New.Lib", version: "[2.0,)", resolved: "2.4.0" }]);
+      const p = changed(b, a)!;
+      expect(p.added).toEqual([{ name: "New.Lib", version: "[2.0,)", resolved: "2.4.0" }]);
+      expect(p.removed).toEqual([{ name: "Old.Lib", version: "1.0.0", resolved: "1.0.0" }]);
+      expect(sentence(b, a)).toBe("Packages: New.Lib added in Shop.Core, Old.Lib removed from Shop.Core and Example.Lib in Shop.Core: restored version 1.2.0 → 1.3.0 (declared range [1.0,2.0) unchanged).");
+      expect(sentence(b, b)).toBeUndefined();
+    });
   });
 
   it("reports types that became unused", () => {

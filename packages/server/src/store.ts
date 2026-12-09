@@ -693,10 +693,12 @@ export class ModelStore {
     return text;
   }
 
-  /** A member ID or "Type.Member" (first overload in the model) to the member ID; null if it names no member. */
+  /** A member ID (exactly) or "Type.Member" (first overload in the model) to the member ID; null if it names no member. */
   resolveMember(ref: string): string | null {
     if (typeof ref !== "string") return null;
     if (this.memberById.has(ref)) return ref;
+    // A member ID names one overload: exactly, never another of that name.
+    if (ref.startsWith("m:")) return null;
     const dot = ref.lastIndexOf(".");
     if (dot <= 0) return null;
     const owner = this.index.resolve(ref.slice(0, dot));

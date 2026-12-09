@@ -159,6 +159,18 @@ describe("the check of a tour file", () => {
     for (const ref of ["Nothing", "InvoiceService.Nothing", "Shop.Billing.Issue"]) expect(exists(ref), ref).toBe(false);
   });
 
+  it("takes a member ID as one overload: exactly, never another overload of that name", () => {
+    const exists = modelRefExists(SHOP);
+    const member = SHOP.members![0]!;
+    const other = `${member.id.replace(/\(.*$/, "")}(int, int, int)`;
+    expect(SHOP.members!.some((m) => m.id === other)).toBe(false);
+    expect(exists(member.id)).toBe(true);
+    expect(exists(other)).toBe(false);
+    expect(exists(member.id.replace(".Issue(", ".issue("))).toBe(false);
+    // Without member data it stays unchecked.
+    expect(modelRefExists({ ...SHOP, members: [] })(other)).toBe("unchecked");
+  });
+
   it("names members as not checked, never outdated, when the model carries no member data", () => {
     const member = SHOP.members![0]!.id;
     // An export without members (no list), and one cut short of them (an empty list, no part "members").

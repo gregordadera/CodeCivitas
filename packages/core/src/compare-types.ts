@@ -123,10 +123,23 @@ export interface ProjectRef {
   name: string;
 }
 
+/**
+ * A package both analyses reference, with the version as written (`declared`) and the restored one (`resolved`)
+ * compared apart: a restore can move inside an unchanged range ("[1.0,2.0)": 1.2.0 → 1.3.0).
+ */
 export interface PackageChange {
   name: string;
-  before?: string;
-  after?: string;
+  /** The version as written, when it differs; a side that writes none is absent. */
+  declared?: OptionalChange<string>;
+  /**
+   * The restored version, when it differs and both analyses know it. A model without it (an older one, or a reader of
+   * the project files) says nothing of a restore: no upgrade or downgrade is read from it.
+   */
+  resolved?: Change<string>;
+  /** The version as written on both sides, when only the restored one changed. */
+  declaredUnchanged?: string;
+  /** The restored version on both sides, when only the version as written changed. */
+  resolvedUnchanged?: string;
 }
 
 export interface ProjectChanges {
@@ -136,7 +149,7 @@ export interface ProjectChanges {
   isTest?: Change<boolean>;
   analyzed?: Change<boolean>;
   outputKind?: OptionalChange<string>;
-  /** By package name; `changed` when the version as written (or else the resolved one) differs. */
+  /** By package name; `changed` when the version as written or the restored one (known on both sides) differs. */
   packages?: { added: PackageUse[]; removed: PackageUse[]; changed: PackageChange[] };
   /** By path. */
   outsideProjects?: ListChange<OutsideProject>;

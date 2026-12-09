@@ -8,9 +8,13 @@
 import {
   IMPACT_LIMITS,
   IMPACT_SELECTED,
+  IMPACT_TESTS_UNKNOWN,
   ImpactBit,
   impactCertainWay,
+  impactOutsideItems,
+  impactTestsOutsideText,
   impactTestsText,
+  type CityPackage,
   impactWayText,
   type ImpactTestTypes,
   IMPACT_STAGE_WORDS,
@@ -24,7 +28,7 @@ import {
 import { localList, localTable, locale } from "../i18n.js";
 import { formatNumber } from "../../ui/number.js";
 import { english, englishTable } from "./english.js";
-import { NOM_M, weitereDe } from "./more-de.js";
+import { NOM_M, namesWithMoreDe, weitereDe } from "./more-de.js";
 
 /**
  * "9.400 weitere" / "1 weiterer" at distance 3 and more: the stages count types (der Typ), in a list after a colon or
@@ -83,7 +87,7 @@ export function impactSummary(r: ImpactResult): string {
   if (!r.available) return "Beziehungen in diesem Paket nicht bekannt";
   if (r.selection.length === 0) return "nichts ausgewählt";
   const t = r.total;
-  if (t.types === 0 && t.tests === 0) return "kein anderer Typ hängt von der Auswahl ab";
+  if (t.types === 0 && t.tests === 0) return r.kinds ? `keine abhängigen Typen über ${r.kinds.join(", ")} gefunden` : "kein anderer Typ hängt von der Auswahl ab";
   const cities = r.cities.filter((c) => c.types > 0).length;
   return `${types(t.types)}${t.types > 0 ? ` in ${inCities(cities)}` : ""}, ${t.tests === 0 ? "keiner" : types(t.tests)} in Testprojekten`;
 }
@@ -115,8 +119,12 @@ export function impactWay(r: ImpactResult, node: number, name?: (node: number) =
 export function impactTests(r: ImpactResult, mapped: ImpactTestTypes | null, name?: (node: number) => string): string {
   if (locale() !== "de") return english(impactTestsText(r, mapped, name));
   const head = `${types(r.total.tests)} in Testprojekten`;
-  if (mapped === null) return `${head}, nach ihrem Projekt gezählt: Welche davon Tests, Fixtures oder Hilfsklassen sind, sagt das Modell nicht`;
-  if (mapped.mapped.length === 0) return `${head}, nach ihrem Projekt gezählt: Das Analysewerkzeug ordnet der Auswahl keine Testmethode zu`;
+  const by = `nach ${r.total.tests === 1 ? "seinem" : "ihrem"} Projekt gezählt`;
+  if (mapped === null) return `${head}, ${by}: ${r.total.tests === 1 ? "Ob er ein Test, eine Fixture oder eine Hilfsklasse ist" : "Welche davon Tests, Fixtures oder Hilfsklassen sind"}, sagt das Modell nicht`;
+  if (mapped.mapped.length === 0) {
+    if (mapped.known === 0) return mapped.unlisted > 0 ? `${head}, ${by}: Das Modell zählt ${mapped.unlisted === 1 ? "1 zugeordneten Test" : `${fmt(mapped.unlisted)} zugeordnete Tests`}, nennt aber keinen` : `${head}, ${by}: Das Analysewerkzeug ordnet der Auswahl keine Testmethode zu`;
+    return `${head}, ${by}: ${r.total.tests === 1 ? "Er ist nicht die Klasse" : "Keiner davon ist die Klasse"} einer Testmethode, die das Analysewerkzeug der Auswahl zuordnet${unlistedDe(mapped)}`;
+  }
   const k = mapped.mapped.length;
   const names = name ? mapped.mapped.slice(0, 3).map(name).join(", ") + (k > 3 ? ` und ${furtherTypesDe(k - 3)}` : "") : types(k);
   const rest = mapped.other > 0 ? `; ${mapped.other === 1 ? "1 weiterer zählt" : `${fmt(mapped.other)} weitere zählen`} nur nach dem Projekt (Fixture, Fake, Hilfsklasse oder ein Test, den das Analysewerkzeug nicht zuordnet)` : "";
@@ -139,4 +147,41 @@ export function impactStages(r: ImpactResult): string {
   if (s[2]! > 0 || s[3]! > 0) parts.push(`${fmt(s[2]!)} in Entfernung 2`);
   if (s[3]! > 0) parts.push(`${fmt(s[3]!)} in Entfernung 3 und mehr (bis ${fmt(r.maxDistance)})`);
   return parts.join(", ");
+}
+
+/** Core's `IMPACT_TESTS_UNKNOWN` in the language of the window: an older or reduced model does not say which tests reach. */
+export function impactTestsUnknown(): string {
+  if (locale() !== "de") return english(IMPACT_TESTS_UNKNOWN);
+  return "Welche Testmethoden die Auswahl erreichen, sagt das Modell nicht (es enthält kein testedBy)";
+}
+
+/**
+ * Core's `impactTestsOutsideText` in the language of the window: "Das Analysewerkzeug ordnet der Auswahl
+ * MixerTests.Mixes() zu; die Testklasse liegt außerhalb des aktuellen Filters (use)". Null when it maps nothing the
+ * kinds do not reach.
+ */
+export function impactTestsOutside(city: CityPackage, r: ImpactResult, tests: ImpactTestTypes | null): string | null {
+  if (locale() !== "de") {
+    const text = impactTestsOutsideText(city, r, tests);
+    return text === null ? null : english(text);
+  }
+  if (!tests || tests.outside.length === 0) return null;
+  const items = impactOutsideItems(city, tests).map((x) =>
+    x.kind === "method" ? x.label : `${x.count === 1 ? "eine Testmethode" : x.count > 1 ? `${fmt(x.count)} Testmethoden` : "Testmethoden"} von ${x.label}`,
+  );
+  const list = namesWithMoreDe(items, items.length, 3, { case: "acc", gender: "f" });
+  const one = tests.outside.length === 1;
+  const classes = one ? "die Testklasse" : `die ${fmt(tests.outside.length)} Testklassen`;
+  const where = tests.outside.every((o) => o.node < 0)
+    ? `${one ? "die Testklasse liegt" : `die ${fmt(tests.outside.length)} Testklassen liegen`} nicht in der Stadt`
+    : r.kinds
+      ? `${classes} ${one ? "liegt" : "liegen"} außerhalb des aktuellen Filters (${r.kinds.join(", ")})${tests.outside.some((o) => o.node < 0) ? " oder nicht in der Stadt" : ""}`
+      : `die Typbeziehungen erreichen ${classes} nicht`;
+  return `Das Analysewerkzeug ordnet der Auswahl ${list} zu; ${where}${unlistedDe(tests)}`;
+}
+
+/** Core's `impactUnlistedText` in German: the list of mapped tests is capped. */
+function unlistedDe(tests: ImpactTestTypes): string {
+  if (tests.unlisted <= 0) return "";
+  return `; das Modell nennt nur einen Teil der zugeordneten Tests (${tests.unlisted === 1 ? "1 weiterer ist" : `${fmt(tests.unlisted)} weitere sind`} nicht genannt)`;
 }

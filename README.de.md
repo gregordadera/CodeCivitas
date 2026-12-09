@@ -7,7 +7,7 @@
 
 **Erkunde deinen Code als Stadt, gemeinsam mit deinem KI-Agenten.**
 
-> **Version 0.2.0 ist da:** siehe [was neu ist](#neu-in-020) und [Loslegen](#loslegen).
+> **Version 0.2.1 ist da:** siehe [was neu ist](#neu-in-021) und [Loslegen](#loslegen).
 
 [English](README.md) · Deutsch
 
@@ -90,6 +90,17 @@ spricht.
   gewachsen ist, was umbenannt wurde und was nicht mehr benutzt wird.
 - **Vermerke.** Markiere, was du bewusst behältst, und die Stadt und dein Agent merken es sich.
 - **Auf Deutsch und Englisch.**
+
+## Neu in 0.2.1
+
+- **Deine eigene Änderung geht vor.** Wechselst du die Linse oder bewegst du die Kamera, während eine Szene deines
+  Agenten noch heranfliegt, schaltet ihre später eintreffende Bestätigung nicht mehr zurück, was dein Agent liest. Die
+  Teile der Szene, die du nicht angefasst hast, gelten weiter.
+- **Auswirkung mit Filter auf die Beziehungsarten** hält die Testklassen, die die Analyse dem gewählten Typ zuordnet,
+  von den Typen getrennt, die die gewählten Arten erreichen, und nennt jede zugeordnete Klasse, auch wenn sich mehrere
+  eine geerbte Testmethode teilen. Eine gekappte Liste sagt, dass sie nur einen Teil der Tests nennt.
+- **Tour-Dokumente nennen die richtige Überladung**, und der Modellvergleich zeigt eine neue wiederhergestellte
+  NuGet-Version auch dann, wenn der deklarierte Bereich gleich bleibt.
 
 ## Neu in 0.2.0
 

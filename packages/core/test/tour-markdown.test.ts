@@ -287,6 +287,76 @@ describe("the document", () => {
   });
 });
 
+describe("members named by ID: one overload", () => {
+  /** `Mixer` with one overload `Mix(Paint.Core.Color)` at line 5 (or without member data). */
+  function paintModel(withMembers: boolean): Model {
+    const model = makeModel([{ name: "Paint.Core" }], [{ project: "Paint.Core", ns: "Paint.Core", name: "Mixer" }, { project: "Paint.Core", ns: "Paint.Core", name: "Color", kind: "struct" }]);
+    const mixer = model.types[0]!;
+    mixer.files = [{ path: "Paint.Core/Mixer.cs", start: 3, end: 20 }];
+    model.members = withMembers ? [{ id: memberId("Paint.Core", "Paint.Core.Mixer.Mix(Paint.Core.Color)"), type: mixer.id, name: "Mix", kind: "method", access: "public", file: 0, start: 5, end: 9, loc: 5 }] : [];
+    return model;
+  }
+  const WRONG = "m:Paint.Core|Paint.Core.Mixer.Mix(int)";
+  const RIGHT = "m:Paint.Core|Paint.Core.Mixer.Mix(Paint.Core.Color)";
+  const tour = tourOf([
+    station("A number.", [WRONG], { select: ["Paint.Core.Mixer", WRONG], open: { symbol: WRONG, line: 2 }, marks: [{ at: WRONG, text: "here" }] }, "Int"),
+    station("A color.", [RIGHT], { open: { symbol: RIGHT } }, "Color"),
+    station("Any.", ["Mixer.Mix"], { open: { symbol: "Mixer.Mix" } }, "Short"),
+  ]);
+  const stationOf = (md: string, n: number) => md.split(/^## /m).find((s) => s.startsWith(`${n}. `))!;
+
+  it("keeps a station whose member ID the analysis lacks, marks it outdated and links no other overload", () => {
+    const md = tourMarkdown(tour, { lookup: tourSymbolLookup(paintModel(true)), linkBase: "" });
+    const one = stationOf(md, 1);
+    expect(one).toContain("A number.");
+    expect(one).toContain(`the code of \`${WRONG}\` would open, but the analysis does not have it (outdated).`);
+    expect(one).toContain(`selected: \`Paint.Core.Mixer\` and \`${WRONG}\` (not in the analysis)`);
+    expect(one).toContain(`- \`${WRONG}\` (not in the analysis): here`);
+    expect(one).toContain(`- \`${WRONG}\` · not in the analysis (renamed or removed since the tour was written?)`);
+    expect(one).toContain("*This station names symbols the analysis does not have: it may be outdated.*");
+    expect(one).not.toContain("Mixer.cs:5");
+    expect(one).not.toContain("#L5");
+    expect(one).not.toContain("opens at line");
+  });
+
+  it("links the overload a member ID names exactly, and every overload of a short name as before", () => {
+    const md = tourMarkdown(tour, { lookup: tourSymbolLookup(paintModel(true)), linkBase: "" });
+    expect(stationOf(md, 2)).toContain(`the code of \`${RIGHT}\` opens.`);
+    expect(stationOf(md, 2)).toContain("- `Paint.Core.Mixer.Mix(Paint.Core.Color)` · method · namespace `Paint.Core` · [`Paint.Core/Mixer.cs:5`](Paint.Core/Mixer.cs#L5)");
+    expect(stationOf(md, 3)).toContain("the code of `Mixer.Mix` opens.");
+    expect(stationOf(md, 3)).toContain("- `Paint.Core.Mixer.Mix` · method · namespace `Paint.Core` · [`Paint.Core/Mixer.cs:5`](Paint.Core/Mixer.cs#L5)");
+    expect(md.match(/may be outdated/g)).toHaveLength(1);
+  });
+
+  it("leaves a member ID unchecked when the analysis has no member data", () => {
+    const md = tourMarkdown(tour, { lookup: tourSymbolLookup(paintModel(false)) });
+    expect(md).not.toContain("outdated");
+    expect(md).not.toContain("not in the analysis");
+    expect(stationOf(md, 1)).toContain(`the code of \`${WRONG}\` opens at line 2.`);
+    expect(stationOf(md, 1)).toContain("- `Paint.Core.Mixer.Mix(int)` · member, not checked (the analysis has no member data) · namespace `Paint.Core` · type in `Paint.Core/Mixer.cs:3`");
+  });
+
+  it("keeps two overloads named by their IDs apart in the symbol list, generic or not checked", () => {
+    // Without member data: each ID stays an entry of its own, with its parameters.
+    const both = tourOf([station("Both.", [WRONG, RIGHT], {}, "Both")]);
+    const unchecked = stationOf(tourMarkdown(both, { lookup: tourSymbolLookup(paintModel(false)) }), 1);
+    expect(unchecked).toContain("- `Paint.Core.Mixer.Mix(int)` · member, not checked");
+    expect(unchecked).toContain("- `Paint.Core.Mixer.Mix(Paint.Core.Color)` · member, not checked");
+    // Generic overloads found by their IDs: both listed, each with its own line.
+    const model = paintModel(true);
+    const mixer = model.types[0]!;
+    const one = "m:Paint.Core|Paint.Core.Mixer.Blend<T>(T)";
+    const two = "m:Paint.Core|Paint.Core.Mixer.Blend<T>(T, int)";
+    model.members!.push(
+      { id: one, type: mixer.id, name: "Blend", kind: "method", access: "public", file: 0, start: 11, end: 12, loc: 2 },
+      { id: two, type: mixer.id, name: "Blend", kind: "method", access: "public", file: 0, start: 14, end: 15, loc: 2 },
+    );
+    const generic = stationOf(tourMarkdown(tourOf([station("Generic.", [one, two], {}, "Generic")]), { lookup: tourSymbolLookup(model) }), 1);
+    expect(generic).toContain("- `Paint.Core.Mixer.Blend<T>(T)` · method · namespace `Paint.Core` · `Paint.Core/Mixer.cs:11`");
+    expect(generic).toContain("- `Paint.Core.Mixer.Blend<T>(T, int)` · method · namespace `Paint.Core` · `Paint.Core/Mixer.cs:14`");
+  });
+});
+
 describe("pictures of the stations", () => {
   const tour = tourOf([station("One."), station("Two.", [], {}, "A [title] *with* `marks`"), station("Three.")]);
 

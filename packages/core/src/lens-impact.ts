@@ -173,7 +173,9 @@ export function impactOf(city: CityPackage, select: readonly string[], options: 
   const certainVia = new Int32Array(n).fill(-1);
   const bits = new Uint8Array(n);
   const emphasis = new Float32Array(n);
-  const kinds = options.kinds && options.kinds.length > 0 ? EDGE_KINDS.filter((k) => options.kinds!.includes(k)) : null;
+  // Every kind chosen is no filter: the result and its words are those of all kinds.
+  const chosen = options.kinds && options.kinds.length > 0 ? EDGE_KINDS.filter((k) => options.kinds!.includes(k)) : null;
+  const kinds = chosen && chosen.length < EDGE_KINDS.length ? chosen : null;
   const selection: number[] = [];
   const groups: number[] = [];
   const unknown: string[] = [];
@@ -376,9 +378,26 @@ export function impactRows(city: CityPackage, r: ImpactResult, which: "all" | "t
   }
   const out: ImpactRow[] = [];
   for (let i = 0; i < city.nodeCount; i++) if (keep(i) && r.distance[i]! <= cutoff) out.push({ node: i, distance: r.distance[i]!, bits: r.bits[i]! });
-  const label = (i: number) => city.strings[city.labelRef[i]!]!;
-  out.sort((a, b) => a.distance - b.distance || (label(a.node) < label(b.node) ? -1 : label(a.node) > label(b.node) ? 1 : a.node - b.node));
+  out.sort(rowOrder(city));
   return Number.isFinite(limit) ? out.slice(0, limit) : out;
+}
+
+/** The order of `impactRows`: nearest first, then by label, then by node, so equal names at equal distance stay stable. */
+function rowOrder(city: CityPackage): (a: ImpactRow, b: ImpactRow) => number {
+  const label = (i: number) => city.strings[city.labelRef[i]!]!;
+  return (a, b) => a.distance - b.distance || (label(a.node) < label(b.node) ? -1 : label(a.node) > label(b.node) ? 1 : a.node - b.node);
+}
+
+/**
+ * The dependents whose shortest way is uncertain while a certain one is longer (`ImpactBit.NearerUncertain`) that the
+ * card and `look` name as examples: the first `limit` in the order of `impactRows`, and how many there are in all. Only
+ * those candidates are sorted, not every dependent (a wide impact at L has 90,000 rows and a handful of them).
+ */
+export function impactNearerRows(city: CityPackage, r: ImpactResult, limit: number): { rows: ImpactRow[]; total: number } {
+  const out: ImpactRow[] = [];
+  for (let i = 0; i < city.nodeCount; i++) if (r.distance[i]! > 0 && r.bits[i]! & ImpactBit.NearerUncertain) out.push({ node: i, distance: r.distance[i]!, bits: r.bits[i]! });
+  out.sort(rowOrder(city));
+  return { rows: limit > 0 ? out.slice(0, limit) : [], total: out.length };
 }
 
 const fmt = (n: number) => n.toLocaleString("en-US");
@@ -400,7 +419,8 @@ export function impactSummaryText(r: ImpactResult): string {
   if (!r.available) return "relations not known in this package";
   if (r.selection.length === 0) return "nothing selected";
   const t = r.total;
-  if (t.types === 0 && t.tests === 0) return "no other type depends on the selection";
+  // Under chosen kinds an empty result says nothing of the other kinds: it names the kinds it looked at.
+  if (t.types === 0 && t.tests === 0) return r.kinds ? `no dependent types found over ${r.kinds.join(", ")}` : "no other type depends on the selection";
   const cities = r.cities.filter((c) => c.types > 0).length;
   const parts = [`${plural(t.types, "type")}${t.types > 0 ? ` in ${plural(cities, "city", "cities")}` : ""}`, t.tests === 0 ? "none in test projects" : `${plural(t.tests, "type")} in test projects`];
   return parts.join(", ");
@@ -473,42 +493,171 @@ export function impactWayText(r: ImpactResult, node: number, name?: (node: numbe
   return `${first} A dependency is established in ${fmt(r.certainDistance[node]!)} steps${via}.`;
 }
 
-/** The dependents in test projects split by what the provider maps to the selection (`testedBy`). */
+/**
+ * A test method the provider maps to the selection (`testedBy` of the selected types and their members): the type ID of
+ * its class and, where the data give it, the member ID of the method. A bare type ID stands for a class whose methods
+ * are not named.
+ */
+export interface ImpactMappedTest {
+  testType: string;
+  testMethod?: string;
+}
+
+/** A test class the provider maps to the selection that the relations followed do not reach. */
+export interface ImpactTestsOutside {
+  testType: string;
+  /** Its node; -1 when the city does not hold it. */
+  node: number;
+  /** Its mapped test methods (member IDs) as the provider gave them, distinct; empty when only the class is known. */
+  methods: string[];
+}
+
+/**
+ * Two things kept apart: which dependents in test projects the relations followed reach (`mapped`, `other`: they follow
+ * the kinds, as counts, highlights and lists do), and which tests the provider maps to the selection at all (`known`,
+ * `outside`: they do not depend on the kinds).
+ */
 export interface ImpactTestTypes {
   /** Dependents in test projects that are the class of a test method mapped to the selection, nearest first. */
   mapped: number[];
   /** The other dependents in test projects: fixtures, fakes, helpers, or tests the provider does not map. */
   other: number;
+  /** Distinct test methods the provider maps to the selection, reached or not (a class without named methods counts once); 0: it maps none. */
+  known: number;
+  /**
+   * Mapped test classes the relations followed do not reach: under chosen kinds they lie outside the filter, with all
+   * kinds no type relation leads from them to the selection. The mapping holds all the same. In the order given.
+   */
+  outside: ImpactTestsOutside[];
+  /**
+   * Mapped tests the model does not list (`testedBy` is capped; `testedByTotal` counts them all), summed over the
+   * selected types and members: what is said of the mapped tests holds for the listed ones only. 0: the lists are complete.
+   */
+  unlisted: number;
 }
 
 /**
- * Splits the dependents in test projects by the test classes the provider names for the selection (`testType` of the
- * `testedBy` entries of the selected types and their members). A class that is no dependent is left out.
+ * Splits what the provider maps to the selection (`testType` and `testMethod` of the `testedBy` entries of the selected
+ * types and their members) over the impact: test classes among the dependents in test projects, and those the relations
+ * followed do not reach. A test class in the selection itself is neither.
  */
-export function impactTestTypes(city: CityPackage, r: ImpactResult, testTypeIds: Iterable<string>, graph: CityGraph | null = cityGraph(city)): ImpactTestTypes {
+export function impactTestTypes(city: CityPackage, r: ImpactResult, tests: Iterable<string | ImpactMappedTest>, graph: CityGraph | null = cityGraph(city), unlisted = 0): ImpactTestTypes {
   const nodeOfId = graph?.nodeOfId ?? idMap(city);
   const mapped = new Set<number>();
-  for (const id of testTypeIds) {
-    const v = nodeOfId.get(id);
-    if (v !== undefined && r.distance[v]! > 0 && r.bits[v]! & ImpactBit.Test) mapped.add(v);
+  const outside = new Map<string, ImpactTestsOutside>();
+  const known = new Set<string>();
+  for (const t of tests) {
+    const testType = typeof t === "string" ? t : t.testType;
+    const testMethod = typeof t === "string" ? undefined : t.testMethod;
+    known.add(testMethod ? `m ${testMethod}` : `t ${testType}`);
+    const v = nodeOfId.get(testType);
+    if (v !== undefined && r.stage[v] === IMPACT_SELECTED) continue;
+    if (v !== undefined && r.distance[v]! > 0) {
+      if (r.bits[v]! & ImpactBit.Test) mapped.add(v);
+      continue;
+    }
+    let o = outside.get(testType);
+    if (!o) outside.set(testType, (o = { testType, node: v ?? -1, methods: [] }));
+    if (testMethod && !o.methods.includes(testMethod)) o.methods.push(testMethod);
   }
+  // A class named bare and with methods counts by its methods.
+  for (const o of outside.values()) if (o.methods.length > 0) known.delete(`t ${o.testType}`);
   const label = (i: number) => city.strings[city.labelRef[i]!]!;
   const list = [...mapped].sort((a, b) => r.distance[a]! - r.distance[b]! || (label(a) < label(b) ? -1 : label(a) > label(b) ? 1 : a - b));
-  return { mapped: list, other: r.total.tests - list.length };
+  return { mapped: list, other: r.total.tests - list.length, known: known.size, outside: [...outside.values()], unlisted: Number.isFinite(unlisted) ? Math.max(0, Math.floor(unlisted)) : 0 };
 }
 
-/** At most this many test classes are named. */
-const TEST_TYPES_NAMED = 3;
+/**
+ * The name of a mapped test method after its class: "Mixes()" for "m:P|N.MixerTests.Mixes()" of the class
+ * "t:P|N.MixerTests", with its parameters, so overloads stay apart. Only where the member ID is the key of the class
+ * and one more name; null where the data do not identify the method that way.
+ */
+export function testMethodOf(testType: string, testMethod: string): string | null {
+  if (!testType.startsWith("t:") || !testMethod.startsWith("m:")) return null;
+  const prefix = `${testType.slice(2)}.`;
+  const key = testMethod.slice(2);
+  if (!key.startsWith(prefix)) return null;
+  const tail = key.slice(prefix.length);
+  const name = tail.includes("(") ? tail.slice(0, tail.indexOf("(")) : tail;
+  return name === "" || name.includes(".") || name.includes("|") ? null : tail;
+}
+
+/** One item of the sentence on mapped tests outside the reach: a test method by its name, or the test methods of a class. */
+export interface ImpactOutsideItem {
+  kind: "method" | "class";
+  /** "MixerTests.Mixes()" for a method, "MixerTests" for a class. */
+  label: string;
+  /** Member ID of the method, type ID of the class. */
+  id: string;
+  /** For a class: how many of its methods are mapped; 0 when the data name none. */
+  count: number;
+}
 
 /**
- * The types in test projects in words: by their project only, unless the provider maps test methods to the selection.
- * `mapped` null: the model does not carry `testedBy`.
+ * The items of `impactTestsOutsideText`: per class its methods by name where every one of them is identified
+ * (`testMethodOf`), the class with a count otherwise. A class is named as the city names it, by the key of its ID where the city does not hold it.
+ */
+export function impactOutsideItems(city: CityPackage, tests: ImpactTestTypes): ImpactOutsideItem[] {
+  const items: ImpactOutsideItem[] = [];
+  for (const o of tests.outside) {
+    const cls = o.node >= 0 ? city.strings[city.labelRef[o.node]!]! : o.testType.slice(o.testType.indexOf("|") + 1);
+    const tails = o.methods.map((x) => testMethodOf(o.testType, x));
+    if (tails.length > 0 && tails.every((x) => x !== null)) o.methods.forEach((x, k) => items.push({ kind: "method", label: `${cls}.${tails[k]}`, id: x, count: 1 }));
+    else items.push({ kind: "class", label: cls, id: o.testType, count: o.methods.length });
+  }
+  return items;
+}
+
+/** At most this many test classes or methods are named. */
+const TEST_TYPES_NAMED = 3;
+
+const andList = (xs: string[]) => (xs.length <= 1 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
+
+/**
+ * The tests the provider maps to the selection that the relations followed do not reach, in words; null when there are
+ * none (or the model does not carry `testedBy`). "The provider maps MixerTests.Mixes() to the selection; the test class
+ * lies outside the current filter (use)". `name` writes an item from its label and ID (`look` adds the ID).
+ */
+export function impactTestsOutsideText(city: CityPackage, r: ImpactResult, tests: ImpactTestTypes | null, name: (label: string, id: string) => string = (label) => label): string | null {
+  if (!tests || tests.outside.length === 0) return null;
+  const items = impactOutsideItems(city, tests);
+  const word = (x: ImpactOutsideItem) => (x.kind === "method" ? name(x.label, x.id) : `${x.count === 1 ? "a test method" : x.count > 1 ? `${fmt(x.count)} test methods` : "test methods"} of ${name(x.label, x.id)}`);
+  const listed = items.slice(0, TEST_TYPES_NAMED).map(word);
+  const list = items.length > TEST_TYPES_NAMED ? `${listed.join(", ")} and ${fmt(items.length - TEST_TYPES_NAMED)} more` : andList(listed);
+  const one = tests.outside.length === 1;
+  const classes = one ? "the test class" : `the ${fmt(tests.outside.length)} test classes`;
+  // A class the city does not hold (its project is left out) no filter brings in: that is said instead.
+  const where = tests.outside.every((o) => o.node < 0)
+    ? `the city does not hold ${classes}`
+    : r.kinds
+      ? `${classes} ${one ? "lies" : "lie"} outside the current filter (${r.kinds.join(", ")})${tests.outside.some((o) => o.node < 0) ? " or not in the city" : ""}`
+      : `the type relations do not reach ${classes}`;
+  return `The provider maps ${list} to the selection; ${where}${impactUnlistedText(tests)}`;
+}
+
+/** "; the model lists only some of the mapped tests (30 more are not named)": what is said holds for the listed ones only. */
+export function impactUnlistedText(tests: ImpactTestTypes | null): string {
+  if (!tests || tests.unlisted <= 0) return "";
+  return `; the model lists only some of the mapped tests (${fmt(tests.unlisted)} more are not named)`;
+}
+
+/** What an older or reduced model (no `testedBy`) cannot tell where no type of a test project is reached. */
+export const IMPACT_TESTS_UNKNOWN = "Which test methods reach the selection the model does not say (it carries no testedBy)";
+
+/**
+ * The reached types in test projects in words: by their project only, unless the provider maps test methods to the
+ * selection and their classes are among them. `mapped` null: the model does not carry `testedBy`. What the provider maps
+ * outside the reach says `impactTestsOutsideText`.
  */
 export function impactTestsText(r: ImpactResult, mapped: ImpactTestTypes | null, name?: (node: number) => string): string {
   const n = r.total.tests;
   const head = `${plural(n, "type")} in test projects`;
-  if (mapped === null) return `${head}, counted by their project: which of them are tests, fixtures or helpers the model does not say`;
-  if (mapped.mapped.length === 0) return `${head}, counted by their project: the provider maps no test method to the selection`;
+  const by = `counted by ${n === 1 ? "its" : "their"} project`;
+  if (mapped === null) return `${head}, ${by}: ${n === 1 ? "whether it is a test, fixture or helper" : "which of them are tests, fixtures or helpers"} the model does not say`;
+  if (mapped.mapped.length === 0) {
+    if (mapped.known === 0) return mapped.unlisted > 0 ? `${head}, ${by}: the model counts ${plural(mapped.unlisted, "mapped test")} but names none` : `${head}, ${by}: the provider maps no test method to the selection`;
+    return `${head}, ${by}: ${n === 1 ? "it is not the class" : "none of them is the class"} of a test method the provider maps to the selection${impactUnlistedText(mapped)}`;
+  }
   const k = mapped.mapped.length;
   const names = name ? mapped.mapped.slice(0, TEST_TYPES_NAMED).map(name).join(", ") + (k > TEST_TYPES_NAMED ? ` and ${fmt(k - TEST_TYPES_NAMED)} more` : "") : plural(k, "type");
   const rest = mapped.other > 0 ? `; ${fmt(mapped.other)} ${mapped.other === 1 ? "other is" : "others are"} counted by ${mapped.other === 1 ? "its" : "their"} project only (a fixture, fake, helper or a test the provider does not map)` : "";

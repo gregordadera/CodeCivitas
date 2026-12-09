@@ -789,7 +789,9 @@ src/app/relations-probe.ts   measures click to focus, lens change and idle frame
 - **Labels.** The focus, the collapsed ends and up to 30 related buildings are named, in the colour of their role.
 
 `await __codecivitas.measureRelations()` in the console of the window prints the timings. Frame times only count
-in a visible window; browsers throttle hidden ones.
+in a visible window; browsers throttle hidden ones. A time ends with a frame the renderer drew (its frame counter moved
+on); a wait that ran out is counted as a timeout (`focusTimeouts`, `lensTimeouts`) and left out of the medians, which are
+null when nothing came in time.
 
 ## Lens Unused
 

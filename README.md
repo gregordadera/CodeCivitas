@@ -7,7 +7,7 @@
 
 **Explore your codebase as a city, together with your AI agent.**
 
-> **Version 0.2.0 is out:** see [what is new](#new-in-020) and [Get started](#get-started).
+> **Version 0.2.1 is out:** see [what is new](#new-in-021) and [Get started](#get-started).
 
 English · [Deutsch](README.de.md)
 
@@ -90,6 +90,17 @@ card tells you what the class is, who uses it and what it uses.
   no longer used since your last visit.
 - **Keep notes.** Mark what you keep on purpose, and the city and your agent will remember it.
 - **In English and German.**
+
+## New in 0.2.1
+
+- **Your own change wins over a late confirmation.** When you switch the lens or move the camera while a scene of your
+  agent is still flying in, its confirmation that arrives later no longer switches back what your agent reads. The
+  parts of the scene you did not touch still count.
+- **Impact with a filter on the kinds of relations** keeps the test classes the analysis maps to the selected type
+  apart from the types the chosen kinds reach, and names every mapped class, also when several share an inherited test
+  method. A capped list says that it names only some of the tests.
+- **Tour documents name the right overload**, and the model comparison shows a new restored NuGet version also when
+  the declared range stays the same.
 
 ## New in 0.2.0
 

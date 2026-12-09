@@ -24,6 +24,7 @@
 
 import {
   EDGE_KINDS,
+  impactNearerRows,
   impactOf,
   impactTestTypes,
   impactRows,
@@ -52,6 +53,8 @@ import {
   impactStages as impactStagesText,
   impactSummary as impactSummaryText,
   impactTests,
+  impactTestsOutside,
+  impactTestsUnknown,
   impactWay,
 } from "../i18n/core/impact.js";
 
@@ -442,15 +445,19 @@ export function impactHover(city: CityPackage | null, r: ImpactResult | null, no
 }
 
 /**
- * The test classes the provider maps to a selected type (`testedBy` of the type and of its members, from its details),
- * split over the dependents in test projects. Null when the model does not carry the part; undefined while the details
- * of that type are not there yet (the card then says nothing of it rather than something wrong).
+ * The test methods the provider maps to a selected type (`testedBy` of the type and of its members, from its details),
+ * split over the impact: classes among the dependents in test projects, and classes the kinds followed do not reach.
+ * Null when the model does not carry the part; undefined while the details of that type are not there yet (the card
+ * then says nothing of it rather than something wrong).
  */
 export function impactTestsOfDetails(city: CityPackage, r: ImpactResult | null, d: TypeDetails | null | undefined, id: string): ImpactTestTypes | null | undefined {
   if (!r || !d || d.id !== id) return undefined;
   if (!d.testsKnown) return null;
-  const ids = [...(d.tests?.tests ?? []), ...d.members.flatMap((x) => x.tests?.tests ?? [])].map((t) => t.testType);
-  return impactTestTypes(city, r, ids);
+  const lists = [d.tests, ...d.members.map((x) => x.tests)];
+  const tests = lists.flatMap((x) => x?.tests ?? []).map((t) => ({ testType: t.testType, testMethod: t.testMethod }));
+  // A capped list counts the rest in `total`: what the card says of the mapped tests holds for the listed ones only.
+  const unlisted = lists.reduce((sum, x) => sum + (x && Number.isFinite(x.total) ? Math.max(0, x.total - x.tests.length) : 0), 0);
+  return impactTestTypes(city, r, tests, undefined, unlisted);
 }
 
 /** At most this many dependents are named on the card whose shortest way is uncertain while a certain one is longer. */
@@ -458,18 +465,24 @@ const NEARER_ON_CARD = 3;
 
 /**
  * The lines of the card of the selection: what it reaches, the stages, the dependents only an uncertain relation brings
- * nearer (with the certain way the search found), and what is known of the types in test projects. `tests`: the test
- * classes the provider maps to the selection (null: the model does not say; undefined: not known yet, no line).
+ * nearer (with the certain way the search found), and what is known of the tests. `tests`: the test methods the
+ * provider maps to the selection (null: the model does not say; undefined: not known yet, no line). The reached types
+ * in test projects follow the kinds; what the provider maps does not, and a mapped class the kinds do not reach is
+ * named apart.
  */
 function selectionLines(city: CityPackage, r: ImpactResult, tests?: ImpactTestTypes | null): string[] {
   const lines = [m("impactOf", { summary: impactSummaryText(r) }), `${capital(impactStagesText(r))}.`];
   if (r.total.nearerUncertain > 0) {
     const name = (v: number) => labelOf(city, v);
-    const rows = impactRows(city, r).filter((x) => x.bits & ImpactBit.NearerUncertain);
-    for (const x of rows.slice(0, NEARER_ON_CARD)) lines.push(m("nearerLine", { name: name(x.node), way: impactWay(r, x.node, name)! }));
-    if (rows.length > NEARER_ON_CARD) lines.push(m("nearerMore", { count: rows.length - NEARER_ON_CARD }));
+    const nearer = impactNearerRows(city, r, NEARER_ON_CARD);
+    for (const x of nearer.rows) lines.push(m("nearerLine", { name: name(x.node), way: impactWay(r, x.node, name)! }));
+    if (nearer.total > nearer.rows.length) lines.push(m("nearerMore", { count: nearer.total - nearer.rows.length }));
   }
-  if (r.total.tests > 0 && tests !== undefined) lines.push(`${capital(impactTests(r, tests, (v) => labelOf(city, v)))}.`);
+  if (tests === undefined) return lines;
+  if (r.total.tests > 0) lines.push(`${capital(impactTests(r, tests, (v) => labelOf(city, v)))}.`);
+  else if (tests === null) lines.push(`${impactTestsUnknown()}.`);
+  const outside = impactTestsOutside(city, r, tests);
+  if (outside) lines.push(`${outside}.`);
   return lines;
 }
 

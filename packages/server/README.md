@@ -581,11 +581,16 @@ home), opens its window in Chrome, Edge or Chromium at a fixed size (1600×900, 
 (`--detail`, the window's own setting) and measures: the renderer benchmark's overview flight and low flight apart
 (average FPS and 1 % low FPS, draw calls, triangles), and click to visible: a real mouse click on one fixed class
 (`--select`, default the class outside test projects with the most dependents) to the first frame that shows it selected
-with its relations (`clickProbe`, `view/src/app/relations-probe.ts`), median and count of `--clicks` (7). The JSON
+with its relations (`clickProbe`, `view/src/app/relations-probe.ts`), of `--clicks` (7). A click counts only when the
+frame counter moved on after its relations reached the renderer; one that timed out is named with the step it waited
+for and left out of the median, and the next click is measured all the same. The JSON and the console name the clicks
+requested, valid and timed out; with none valid the median is null (shown as "none"). The JSON
 (`codecivitas-bench-release/1`) names the version and commit, the model (ID, SHA-256, types, relations, lines of code),
 size, graphics level, the GPU the browser reports, browser, CPU and memory. `--gpu high` asks the browser for the high-performance adapter on a machine with two; over Remote Desktop
 the display mode is held to about 30 frames per second, `--mode sync` measures the cost per frame without it. `--compare a.json b.json` sets two results
-side by side, warns where model, settings or GPU differ, and calls a change of less than 3 % noise. A reference run on
+side by side, warns where model, settings or GPU differ, where clicks timed out, and where a file comes from before
+0.2.1 (its click times did not tell a timeout from a drawn frame), and calls a change of less than 3 % noise. A row
+without a rating says why (`unrated`: `noise`, `hidden-page` for the frame rates when a page was hidden, `no-value`). A reference run on
 given hardware, e.g. with a real solution:
 
     codecivitas C:\src\Big.sln             once: analyses it and keeps its model in the home

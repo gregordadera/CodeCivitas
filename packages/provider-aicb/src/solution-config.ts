@@ -127,7 +127,7 @@ export async function withLeanAicb<T>(launch: AicbLaunch, options: AicbProviderO
   const lean: AicbLaunch = { ...launch, env: { ...launch.env, AICB_MCP_TOOLS: DEFAULT_AICB_LAUNCH.env!.AICB_MCP_TOOLS! } };
   const transport = new StdioClientTransport({ command: lean.command, args: lean.args, env: { ...inheritedEnvironment(), ...lean.env }, stderr: "pipe" });
   const lastWords = forwardLines(transport, options.log);
-  const client = new Client({ name: "codecivitas", version: "0.2.0" });
+  const client = new Client({ name: "codecivitas", version: "0.2.1" });
   try {
     await client.connect(transport);
   } catch (e) {

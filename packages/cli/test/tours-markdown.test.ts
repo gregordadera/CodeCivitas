@@ -151,6 +151,66 @@ describe.skipIf(!built)("codecivitas tours markdown: the command", () => {
     expect(missing.stderr).toContain('There is no tour "nope" in .codecivitas/tours. There are: other, shop.');
   });
 
+  it("agrees with tours check on a member ID: the overload it names, or outdated, never another overload", () => {
+    const wrong = "m:Paint.Core|Paint.Core.Mixer.Mix(int)";
+    const right = "m:Paint.Core|Paint.Core.Mixer.Mix(Paint.Core.Color)";
+    const tour = {
+      schema: "codecivitas.tour/0.1",
+      title: "Paint",
+      lang: "en",
+      level: "developer",
+      origin: "agent",
+      stations: [
+        { title: "Mix an int", text: "The mixer takes a number.", scene: { open: { symbol: wrong, line: 2 } }, symbols: [wrong] },
+        { title: "Mix a color", text: "The mixer takes a color.", scene: { open: { symbol: right } }, symbols: [right] },
+        { title: "Mix by name", text: "Any overload.", scene: { open: { symbol: "Mixer.Mix" } }, symbols: ["Mixer.Mix"] },
+      ],
+    };
+    const t = folder({ paint: JSON.stringify(tour, null, 2) });
+    const model = (members: boolean) => ({
+      schema: "codecivitas.model/0.1",
+      source: { provider: "test", solution: "Paint.sln", analyzedAt: "2026-12-09T10:00:00Z", ...(members ? { parts: ["members"] } : {}) },
+      projects: [{ id: "p:Paint.Core", name: "Paint.Core", path: "Paint.Core/Paint.Core.csproj", folder: null, isTest: false, analyzed: true }],
+      types: [
+        { id: "t:Paint.Core|Paint.Core.Mixer", project: "p:Paint.Core", ns: "Paint.Core", name: "Mixer", qualifiedName: "Paint.Core.Mixer", kind: "class", access: "public", outer: null, generated: false, files: [{ path: "Paint.Core/Mixer.cs", start: 3, end: 20 }], metrics: { loc: 18, members: 1 } },
+        { id: "t:Paint.Core|Paint.Core.Color", project: "p:Paint.Core", ns: "Paint.Core", name: "Color", qualifiedName: "Paint.Core.Color", kind: "struct", access: "public", outer: null, generated: false, files: [{ path: "Paint.Core/Color.cs", start: 1, end: 9 }], metrics: { loc: 9, members: 0 } },
+      ],
+      members: members ? [{ id: right, type: "t:Paint.Core|Paint.Core.Mixer", name: "Mix", kind: "method", access: "public", file: 0, start: 5, end: 9, loc: 5 }] : [],
+      edges: [],
+    });
+    const check = (file: string) =>
+      spawnSync(process.execPath, [join(pkgDir, "bin", "codecivitas.mjs"), "tours", "check", t.dir, "--model", file], { encoding: "utf8", env: { ...process.env, CODECIVITAS_HOME: t.home, NO_COLOR: "1", FORCE_COLOR: "0" } });
+    const station = (md: string, n: number) => md.split(/^## /m).find((x) => x.startsWith(`${n}. `))!;
+
+    const withMembers = join(t.dir, "paint.model.json");
+    writeFileSync(withMembers, JSON.stringify(model(true)));
+    const c = check(withMembers);
+    expect(c.status).toBe(1);
+    expect(c.stdout).toMatch(/OUTDATED +paint/);
+    expect(c.stdout).toContain(`station 1: ${wrong}\n`);
+    const r = run([t.dir, "--model", withMembers, "--output", "paint.md"], t.home, t.dir);
+    expect(r.status, r.stderr).toBe(0);
+    const md = readFileSync(join(t.dir, "paint.md"), "utf8");
+    expect(md.match(/^## \d+\. /gm)).toHaveLength(3);
+    const one = station(md, 1);
+    expect(one).toContain(`the code of \`${wrong}\` would open, but the analysis does not have it (outdated).`);
+    expect(one).toContain(`- \`${wrong}\` · not in the analysis (renamed or removed since the tour was written?)`);
+    expect(one).not.toContain("Mixer.cs");
+    expect(station(md, 2)).toContain("- `Paint.Core.Mixer.Mix(Paint.Core.Color)` · method · namespace `Paint.Core` · [`Paint.Core/Mixer.cs:5`](Paint.Core/Mixer.cs#L5)");
+    expect(station(md, 3)).toContain("- `Paint.Core.Mixer.Mix` · method · namespace `Paint.Core` · [`Paint.Core/Mixer.cs:5`](Paint.Core/Mixer.cs#L5)");
+
+    const withoutMembers = join(t.dir, "paint-types.model.json");
+    writeFileSync(withoutMembers, JSON.stringify(model(false)));
+    const c2 = check(withoutMembers);
+    expect(c2.status, c2.stdout).toBe(0);
+    expect(c2.stdout).toContain(`station 1: ${wrong}; station 2: ${right}; station 3: Mixer.Mix`);
+    const r2 = run([t.dir, "--model", withoutMembers], t.home, t.dir);
+    expect(r2.status, r2.stderr).toBe(0);
+    expect(r2.stdout).not.toContain("outdated");
+    expect(station(r2.stdout, 1)).toContain(`the code of \`${wrong}\` opens at line 2.`);
+    expect(station(r2.stdout, 1)).toContain("member, not checked (the analysis has no member data)");
+  });
+
   it("writes the tours that can be read and ends with 1 for one that cannot; 1 with no tour; 2 with no folder", () => {
     const t = folder({ shop: EXAMPLE, half: EXAMPLE.slice(0, 200) });
     const r = run([t.dir], t.home);

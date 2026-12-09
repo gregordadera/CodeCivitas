@@ -5,7 +5,7 @@
  */
 
 import { cityChangesSummary, cityChangesTotal, type CityChangeCounts } from "./changes-city.js";
-import type { CycleChange, ModelComparison, TypeChanges } from "./compare.js";
+import type { CycleChange, ModelComparison, PackageChange, TypeChanges } from "./compare.js";
 import { compareStrings } from "./text.js";
 
 export interface SummaryOptions {
@@ -27,6 +27,32 @@ function list(items: readonly string[], max: number): string {
   if (rest > 0) return `${shown.join(", ")} and ${rest} more`;
   if (shown.length <= 1) return shown.join("");
   return `${shown.slice(0, -1).join(", ")} and ${shown[shown.length - 1]}`;
+}
+
+/** A range ("[1.0,2.0)", "(,2.0]") as NuGet writes one, else a version or a property. */
+const isRange = (v: string) => /^[[(]/.test(v.trim());
+
+/** "declared range", "declared version", or "declared" when one side is a range and the other is not. */
+function declaredWord(values: readonly (string | undefined)[]): string {
+  const known = values.filter((v) => v !== undefined);
+  if (known.length > 0 && known.every(isRange)) return "declared range";
+  if (known.every((v) => !isRange(v))) return "declared version";
+  return "declared";
+}
+
+/**
+ * One package whose versions changed in a project, the version as written and the restored one apart:
+ * "Example.Lib in Paint.Core: restored version 1.2.0 → 1.3.0 (declared range [1.0,2.0) unchanged)". Its only commas
+ * stand inside a version range ("[1.0,2.0)", no space after them): the sentence lists several with ", ".
+ */
+export function packageChangeText(x: PackageChange, project: string): string {
+  const parts: string[] = [];
+  if (x.declared) parts.push(`${declaredWord([x.declared.before, x.declared.after])} ${x.declared.before ?? "(none)"} → ${x.declared.after ?? "(none)"}`);
+  if (x.resolved) parts.push(`restored version ${x.resolved.before} → ${x.resolved.after}`);
+  let text = `${x.name} in ${project}: ${parts.join(" and ")}`;
+  if (x.declaredUnchanged !== undefined) text += ` (${declaredWord([x.declaredUnchanged])} ${x.declaredUnchanged} unchanged)`;
+  else if (x.resolvedUnchanged !== undefined) text += ` (restored version ${x.resolvedUnchanged} unchanged)`;
+  return text;
 }
 
 /** Counts per label, largest first, then by label. */
@@ -172,7 +198,7 @@ export function comparisonSummary(c: ModelComparison, options: SummaryOptions = 
       const ch = p.changes;
       for (const x of ch.packages?.added ?? []) pkgs.push(`${x.name} added in ${p.name}`);
       for (const x of ch.packages?.removed ?? []) pkgs.push(`${x.name} removed from ${p.name}`);
-      for (const x of ch.packages?.changed ?? []) pkgs.push(`${x.name} ${x.before ?? "(no version)"} → ${x.after ?? "(no version)"} in ${p.name}`);
+      for (const x of ch.packages?.changed ?? []) pkgs.push(packageChangeText(x, p.name));
       for (const x of ch.outsideProjects?.added ?? []) refs.push(`outside project ${x.name} added in ${p.name}`);
       for (const x of ch.outsideProjects?.removed ?? []) refs.push(`outside project ${x.name} removed from ${p.name}`);
       for (const x of ch.unresolved?.added ?? []) refs.push(`${x.name} no longer resolves in ${p.name}`);
