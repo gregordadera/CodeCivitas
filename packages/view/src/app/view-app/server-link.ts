@@ -36,6 +36,8 @@ export class ServerLink {
   leading = true;
   private suspended = false;
   online = false;
+  /** The connection was open once: a closed one since then is a drop, not the start. */
+  everOnline = false;
   lost: ServerLost | null = null;
   /** When the phase of the model status began (`statusPhase`), ms since 1970. */
   statusSinceAt: number | null = null;
@@ -58,6 +60,11 @@ export class ServerLink {
 
   get connected(): boolean {
     return this.online;
+  }
+
+  /** The connection dropped and is not back yet: what is sent now goes nowhere (the bridge drops it). */
+  get offline(): boolean {
+    return this.everOnline && !this.online;
   }
 
   /** The server is gone for more than a moment, and why (`ServerLost`); null while connected or still just retrying. */

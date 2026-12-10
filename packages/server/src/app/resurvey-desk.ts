@@ -4,6 +4,7 @@
  * load that shows its city (`CityLoader.showStore` calls `finishResurvey`).
  */
 
+import { basename } from "node:path";
 import {
   buildCity,
   type ModelStatus,
@@ -12,6 +13,7 @@ import {
   type CityChanges,
   type CityPackage,
   type LandSize,
+  type NewRulesInfo,
   type ResurveyInfo,
   type ResurveyState,
 } from "@codecivitas/core";
@@ -19,7 +21,7 @@ import type { ModelChanges } from "../changes.js";
 import { sameLots } from "../model-thread.js";
 import type { ViewHub } from "../hub.js";
 import type { WorkerFresh } from "../model-worker.js";
-import { planPathFor, samePlan } from "../plans.js";
+import { planPathFor, samePlan, type OldRulesPlan } from "../plans.js";
 import {
   compactLine,
   commitBackup,
@@ -32,6 +34,7 @@ import {
   FRESH_WAIT_MS,
   hasLots,
   landOf,
+  newRulesLine,
   cityMoves,
   movedAnything,
   planHash,
@@ -92,6 +95,25 @@ export class ResurveyDesk {
   private compactToldNo = -1;
   /** The model file whose resurvey the user undid in this run: `look` suggests no resurvey of it again (the user chose). */
   private compactDeclined: string | null = null;
+  /**
+   * Per model file, the city laid out anew in this run because its plan was of other layout rules
+   * (`relaidByNewRules`): what the status says (`ResurveyState.newRules`), and whether `look` said it already.
+   */
+  private readonly newRules = new Map<string, { info: NewRulesInfo; path: string; metric?: string; told: boolean }>();
+
+  /**
+   * The plan file of a model file held a plan of other layout rules (an older or newer CodeCivitas) and was copied before
+   * this layout replaced it: every window says once that the city was laid out anew, what stayed and where the copy lies
+   * (`status.resurvey.newRules`), and so does the next `look`. `arranged`: the layout carried the arrangement of the
+   * buildings from that plan.
+   */
+  relaidByNewRules(modelPath: string, kept: OldRulesPlan, arranged: boolean): void {
+    const info: NewRulesInfo = { at: kept.at, backup: basename(kept.path) };
+    if (arranged) info.arranged = true;
+    this.newRules.set(modelPath, { info, path: kept.path, ...(kept.metric !== undefined ? { metric: kept.metric } : {}), told: false });
+    // A city still being shown gets it with its `ready` (`CityLoader.showStore`).
+    if (this.hub.status.state === "ready" && this.host.loadedFile?.path === modelPath) this.publishResurvey();
+  }
 
   // --- surveying the city anew -------------------------------------------------------------------------
 
@@ -308,6 +330,8 @@ export class ResurveyDesk {
     if (this.resurveying && this.resurveying.path === path) out.running = this.resurveying.kind;
     const last = path !== undefined ? this.host.resurveys.get(path) : undefined;
     if (last) out.undo = last.info;
+    const relaid = path !== undefined ? this.newRules.get(path) : undefined;
+    if (relaid) out.newRules = relaid.info;
     const f = this.freshLand;
     const store = this.hub.modelStore;
     if (!out.running && f?.land && f.no === this.host.analysisNo && store) {
@@ -316,7 +340,7 @@ export class ResurveyDesk {
       // Nothing would move: measured for the city shown; a city laid out since is not measured.
       else if (f.same === true && f.city === store.city) out.fresh = true;
     }
-    return out.running || out.undo || out.compact || out.fresh ? out : undefined;
+    return out.running || out.undo || out.compact || out.fresh || out.newRules ? out : undefined;
   }
 
   /** Sends the status with what it says about surveying anew, when that changed. */
@@ -412,6 +436,12 @@ export class ResurveyDesk {
    */
   async resurveyLines(): Promise<string[]> {
     const out: string[] = [];
+    const path = this.host.loadedFile?.path;
+    const relaid = path !== undefined ? this.newRules.get(path) : undefined;
+    if (relaid && !relaid.told) {
+      relaid.told = true;
+      out.push(newRulesLine(relaid.info.arranged === true, relaid.path, relaid.metric));
+    }
     const news = this.resurveyNews;
     if (news) {
       this.resurveyNews = null;

@@ -620,6 +620,11 @@ export interface UsagesOnModel {
   users: UsageRow[];
   total: number;
   truncated: boolean;
+  /**
+   * False: AICB did not resolve the name (`not_found`) or sent no list of users. Then `total` is no count: it must not
+   * read as "nobody uses it".
+   */
+  found: boolean;
   note?: string;
   nearest?: string;
 }
@@ -628,6 +633,7 @@ export interface UsagesOnModel {
 export function readUsagesAnswer(value: unknown, names: SymbolNames, index: PlaceIndex): UsagesOnModel | null {
   if (!isObject(value) || !str(value.symbol)) return null;
   const list = isObject(value.usedBy) ? value.usedBy : {};
+  const listed = Array.isArray(list.items);
   const users: UsageRow[] = [];
   for (const raw of Array.isArray(list.items) ? list.items : []) {
     if (!isObject(raw) || users.length >= LIVE_LIST_MAX) continue;
@@ -660,7 +666,7 @@ export function readUsagesAnswer(value: unknown, names: SymbolNames, index: Plac
   }
   const symbol = value.symbol as string;
   const resolvedKind = str(value.resolvedKind) ?? "unknown";
-  const out: UsagesOnModel = { symbol, resolvedKind, typeIds: [], memberIds: [], idsFrom: "none", users, total: num(list.totalFound) ?? users.length, truncated: list.truncated === true };
+  const out: UsagesOnModel = { symbol, resolvedKind, typeIds: [], memberIds: [], idsFrom: "none", users, total: num(list.totalFound) ?? users.length, truncated: list.truncated === true, found: listed && resolvedKind !== "not_found" };
   Object.assign(out, symbolIds(names, value, symbol, resolvedKind));
   if (str(value.note)) out.note = value.note as string;
   if (str(value.nearest)) out.nearest = value.nearest as string;

@@ -10,6 +10,7 @@ import {
   ASK_TIMEOUT_MS,
   CityActions,
   lessArea,
+  newRulesText,
   refusedText,
   surveyButtons,
   surveyedText,
@@ -70,6 +71,25 @@ describe("CityActions", () => {
     const count = notes.length;
     expect(actions.receive({ type: "error", requestId: "v1", code: "busy", message: "A new analysis runs already." })).toBe(true);
     expect(notes).toHaveLength(count);
+  });
+
+  it("hears a new analysis the server keeps until the running one ends, and frees the button", () => {
+    const { actions, notes } = setup();
+    actions.reanalyze();
+    const queued: ServerMessage = { type: "reanalyze.queued", requestId: "v1", after: "analysis", message: "An analysis runs already; the solution is analysed again when it ends." };
+    expect(actions.receive(queued)).toBe(true);
+    expect(notes.at(-1)).toMatchObject({ kind: "queued", action: "reanalyze", after: "analysis", message: queued.type === "reanalyze.queued" ? queued.message : "" });
+    expect(actions.asking("reanalyze")).toBe(false);
+    // Not ours: another window's request, or ours a second time.
+    expect(actions.receive({ ...queued, requestId: "z9" })).toBe(false);
+    expect(actions.receive(queued)).toBe(false);
+    // After the status said one runs (the server's own, started a moment before), it is still news: one more follows.
+    actions.reanalyze();
+    actions.statusChanged(ready({ freshness: { analyzedAt: "x", changedFiles: 1, examples: [], auto: true, running: true } }));
+    const count = notes.length;
+    expect(actions.receive({ type: "reanalyze.queued", requestId: "v2", after: "city", message: "…" })).toBe(true);
+    expect(notes).toHaveLength(count + 1);
+    expect(notes.at(-1)).toMatchObject({ kind: "queued", after: "city" });
   });
 
   it("surveys anew, hears the answer, and undoes; one of the two at a time", () => {
@@ -136,6 +156,33 @@ describe("words of surveying anew", () => {
       const de = surveyQuestion(compact, { width: 1278, depth: 3218 });
       expect(de[0]).toMatch(/^Stadt neu vermessen\? Sie wird frisch angelegt wie bei ihrer ersten Analyse: Gebäude rücken auf neue Grundstücke, alle auf einmal\./);
       expect(de[1]).toBe("Frisch angelegt wäre das Land 2.237 × 1.488 m statt 1.278 × 3.218 m (19 % weniger Fläche).");
+    });
+  });
+
+  it("says once that a new version laid the city out anew, what stayed and where the old plan lies, in both languages", () => {
+    const { actions, notes } = setup();
+    const newRules = { at: "2026-12-10T08:00:00.000Z", backup: "Shop-1a2b3c4d5e.before-new-rules.2026-12-10T08-00-00Z.plan.json", arranged: true as const };
+    actions.statusChanged({ state: "loading", solution: "S.sln", resurvey: { newRules } });
+    expect(notes).toEqual([]);
+    actions.statusChanged(ready({ resurvey: { newRules } }));
+    expect(notes).toHaveLength(1);
+    expect(notes[0]).toMatchObject({ kind: "newRules", info: newRules });
+    expect(notes[0]!.text).toBe(
+      "This version of CodeCivitas lays out cities by new rules, so the city was laid out anew. Zoning, bookmarks, tours, the to-do list and notes stay, and the buildings keep their order in each district, trades by hand included; a building moved onto free land by hand stands among its neighbours again. The old city plan is kept as Shop-1a2b3c4d5e.before-new-rules.2026-12-10T08-00-00Z.plan.json in plans/ of your CodeCivitas home.",
+    );
+    // Once: the same status again, or with other news, says nothing more.
+    actions.statusChanged(ready({ resurvey: { newRules } }));
+    actions.statusChanged(ready({ resurvey: { newRules, undo: info() } }));
+    expect(notes).toHaveLength(1);
+    const unread = { at: "2026-12-10T08:00:00.000Z", backup: "x.plan.json" };
+    expect(newRulesText(unread)).toBe(
+      "This version of CodeCivitas lays out cities by new rules and could not read the old city plan, so the city was laid out anew, as at its first analysis. Zoning, bookmarks, tours, the to-do list and notes stay. The old city plan is kept as x.plan.json in plans/ of your CodeCivitas home.",
+    );
+    withLocale("de", () => {
+      expect(newRulesText(newRules)).toBe(
+        "Diese Version von CodeCivitas legt Städte nach neuen Regeln an, deshalb wurde die Stadt neu angelegt. Zonierung, Lesezeichen, Touren, Merkliste und Vermerke bleiben, und die Gebäude behalten ihre Reihenfolge im Viertel, auch von Hand getauschte; ein von Hand auf freies Land gerücktes Gebäude steht wieder zwischen seinen Nachbarn. Der alte Stadtplan liegt als Shop-1a2b3c4d5e.before-new-rules.2026-12-10T08-00-00Z.plan.json in plans/ deines CodeCivitas-Home.",
+      );
+      expect(newRulesText(unread)).toMatch(/^Diese Version von CodeCivitas legt Städte nach neuen Regeln an und konnte den alten Stadtplan nicht lesen/);
     });
   });
 });

@@ -185,7 +185,15 @@ export function groundPicture(input: GroundInput): GroundPicture {
 }
 
 function paintOf(input: GroundInput): MinimapPaint {
-  return { dusk: input.light.dusk, night: input.light.night, colors: input.colors, palette: input.palette, states: input.states, ...(input.strongest ? { strongest: true } : {}) };
+  return {
+    dusk: input.light.dusk,
+    night: input.light.night,
+    colors: input.colors,
+    palette: input.palette,
+    states: input.states,
+    ...(input.light.scenery ? { scenery: input.light.scenery } : {}),
+    ...(input.strongest ? { strongest: true } : {}),
+  };
 }
 
 // --- buildings ---------------------------------------------------------------------------------------------------

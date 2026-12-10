@@ -57,7 +57,7 @@ describe("a refusal of the server in the window", () => {
   });
 
   it("has a sentence for every reason the protocol names, in both languages", () => {
-    const values = { nameMax: 1, symbolsMax: 1, max: 1, id: "1", name: "n", station: 1, total: 1, file: "f", saved: "s" };
+    const values = { nameMax: 1, symbolsMax: 1, max: 1, id: "1", name: "n", station: 1, total: 1, file: "f", saved: "s", what: "bookmarks", count: 1 };
     for (const reason of ERROR_REASONS) {
       for (const say of [de, en]) {
         const text = say({ code: "x", message: "FALLBACK", reason, values });

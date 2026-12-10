@@ -138,6 +138,8 @@ describe("reading one trail line", () => {
   it("counts other versions and broken lines, and never throws", () => {
     expect(readTrailLine('{"v":2,"t":"x"}')).toEqual({ kind: "version", v: "2" });
     expect(readTrailLine('{"v":"1.1"}')).toEqual({ kind: "version", v: "1.1" });
+    // A foreign version is cut: it is a key of the counts.
+    expect(readTrailLine(JSON.stringify({ v: "9".repeat(10_000) }))).toEqual({ kind: "version", v: "9".repeat(40) });
     expect(readTrailLine("   ")).toEqual({ kind: "blank" });
     expect(readTrailLine("{")).toEqual({ kind: "broken", reason: "json" });
     expect(readTrailLine("[1]")).toEqual({ kind: "broken", reason: "notObject" });

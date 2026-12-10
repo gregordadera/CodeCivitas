@@ -1,15 +1,16 @@
 /**
  * The local endpoint against hostile requests, on the real HTTP server with raw sockets, so the
  * request target reaches the server exactly as written (no client normalises it). Any web page can send such
- * requests to localhost; none of them may end the process, reach a file outside the view folder or pass without the
- * token.
+ * requests to localhost; none of them may end the process, reach a file outside the view folder or reach data without
+ * the token. The page itself is served without it: the open-source viewer, which holds no data (as under /view/).
  */
 
 import { createHash } from "node:crypto";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { connect } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 import { PROTOCOL } from "@codecivitas/core";
 import { inlineScriptHashes, LocalEndpoint } from "../src/http.js";
@@ -107,24 +108,75 @@ describe("local endpoint against malformed requests", () => {
 });
 
 describe("local endpoint: token, host and method", () => {
-  it("needs the exact token, also for HEAD and in any position of the query", async () => {
+  it("serves the page without the token, so a reload works; it holds no token and no data", async () => {
+    const { viewDir } = viewFolder();
+    writeFileSync(join(viewDir, "index.html"), "<html><body>VIEW</body></html>");
+    for (const dir of [null, viewDir]) {
+      const { port, token } = await started(dir);
+      for (const target of ["/", "/index.html", `/?token=${token}`, "/?token=wrong", "/?launch=whatever", "/?lang=de&view=2d"]) {
+        for (const method of ["GET", "HEAD"]) {
+          const r = await get(port, target, {}, method);
+          expect(r.status, `${method} ${target}`).toBe(200);
+          expect(r.head, target).toMatch(/cache-control: no-store/i);
+          expect(r.head, target).toMatch(/referrer-policy: no-referrer/i);
+          expect(r.head, target).not.toMatch(/^location:/im);
+          expect(r.head + r.body, target).not.toContain(token);
+        }
+      }
+      // Absolute form: the target names another host; not served.
+      expect((await get(port, `http://evil.example/?token=${token}`)).status).not.toBe(200);
+    }
+  });
+
+  it("needs the exact token for the socket, the question to the agent and the details of /health, in any position of the query", async () => {
     const { port, token } = await started();
-    expect((await get(port, `/?token=${token}`)).status).toBe(200);
-    expect((await get(port, "/", {}, "HEAD")).status).toBe(401);
-    expect((await get(port, `/?token=${token.toUpperCase() === token ? token.toLowerCase() : token.toUpperCase()}`)).status).toBe(401);
-    expect((await get(port, `/?token=${token.slice(0, -1)}`)).status).toBe(401);
-    expect((await get(port, `/?token=${token}x`)).status).toBe(401);
-    expect((await get(port, `/?token=x&token=${token}`)).status).toBe(401); // the first value counts
-    expect((await get(port, `/index.html`)).status).toBe(401);
-    // Absolute form: the target names another host; not served.
-    expect((await get(port, `http://evil.example/?token=${token}`)).status).not.toBe(200);
+    const wrong = [token.toUpperCase() === token ? token.toLowerCase() : token.toUpperCase(), token.slice(0, -1), `${token}x`, "", "wrong"];
+    for (const t of wrong) {
+      expect((await upgrade(port, `/ws?token=${encodeURIComponent(t)}`)).status, t).toBe(401);
+      expect((await get(port, `/agent/question?token=${encodeURIComponent(t)}`)).status, t).toBe(401);
+      expect((await get(port, `/health?token=${encodeURIComponent(t)}`)).body, t).not.toContain("protocol");
+    }
+    expect((await upgrade(port, "/ws")).status).toBe(401);
+    expect((await upgrade(port, `/ws?token=x&token=${token}`)).status).toBe(401); // the first value counts
+    expect((await upgrade(port, `/ws?token=${token}`)).status).toBe(101);
+    expect((await get(port, `/agent/question?token=${token}`)).status).toBe(404); // no Codex question here
+    expect((await get(port, `/health?token=${token}`)).body).toContain("protocol");
   });
 
   it("accepts only GET and HEAD", async () => {
     const { port, token } = await started();
     for (const method of ["POST", "PUT", "DELETE", "OPTIONS", "PATCH"]) {
       expect((await get(port, `/?token=${token}`, { "Content-Length": "0" }, method)).status, method).toBe(405);
+      expect((await get(port, "/", { "Content-Length": "0" }, method)).status, method).toBe(405);
     }
+  });
+
+  it("exchanges a one-time code for the token only by POST from its own origin, with the code as plain text", async () => {
+    const { endpoint, port, token } = await started();
+    const code = new URL(endpoint.launchUrl()).searchParams.get("launch")!;
+    const origin = `http://localhost:${port}`;
+    const post = (body: string, headers: Record<string, string> = {}, method = "POST") =>
+      raw(port, `${method} /launch HTTP/1.1\r\n${Object.entries({ Host: `localhost:${port}`, Origin: origin, "Content-Type": "text/plain;charset=UTF-8", "Content-Length": String(Buffer.byteLength(body)), Connection: "close", ...headers }).map(([k, v]) => `${k}: ${v}`).join("\r\n")}\r\n\r\n${body}`);
+    // Refused before the code is looked at: none of these uses it up.
+    for (const method of ["GET", "HEAD", "PUT", "OPTIONS"]) expect((await post(code, {}, method)).status, method).toBe(405);
+    for (const o of ["null", "https://evil.example", `http://localhost:${port + 1}`, `http://127.0.0.1:${port}`]) expect((await post(code, { Origin: o })).status, o).toBe(403);
+    expect((await post(code, { Origin: "" })).status).toBe(403);
+    for (const type of ["application/x-www-form-urlencoded", "multipart/form-data", "application/json", "text/plain"]) expect((await post(code, { "Content-Type": type })).status, type).toBe(415);
+    expect((await post("x".repeat(129))).status).toBe(413);
+    for (const host of [`evil.example:${port}`, `localhost:${port + 1}`]) expect((await post(code, { Host: host, Origin: `http://${host}` })).status, host).toBe(403);
+    // The code works once; the answer is the token in a body that is not kept, never an address.
+    const ok = await post(code);
+    expect(ok.status).toBe(200);
+    expect(ok.body).toContain(JSON.stringify({ token })); // as sent: in a chunk of its own
+    expect(ok.head).toMatch(/cache-control: no-store/i);
+    expect(ok.head).toMatch(/content-type: application\/json/i);
+    expect(ok.head).not.toMatch(/^location:/im);
+    expect(ok.head).not.toMatch(/access-control-allow-origin/i);
+    const again = await post(code);
+    expect(again.status).toBe(401);
+    expect(again.body).not.toContain(token);
+    // Not the token itself, nor a guess.
+    for (const guess of [token, "", "x", `${code}x`]) expect((await post(guess)).status, guess).not.toBe(200);
   });
 
   it("refuses Host headers that are not the loopback interface on this port", async () => {
@@ -175,8 +227,9 @@ describe("local endpoint: token, host and method", () => {
     const head = (await get(built.port, `/?token=${built.token}`)).head;
     const expected = `'sha256-${createHash("sha256").update("\n  var dark = 1;\n").digest("base64")}'`;
     expect(scriptSrc(head).split(" ")).toEqual(["'self'", expected]);
-    // Answers that are no page run no script at all.
-    expect(scriptSrc((await get(built.port, "/")).head)).toBe("'self'");
+    // The page without a token has the same policy; answers that are no page run no script at all.
+    expect(scriptSrc((await get(built.port, "/")).head).split(" ")).toEqual(["'self'", expected]);
+    expect(scriptSrc((await get(built.port, "/nothing")).head)).toBe("'self'");
   });
 
   it("tells only the token holder the protocol and the number of windows on /health", async () => {
@@ -222,5 +275,46 @@ describe("local endpoint: view assets", () => {
       expect([400, 404], target).toContain(r.status);
       expect(r.body, target).not.toContain("SECRET");
     }
+  });
+
+  it("guards the practice page under /view/ as the window at /: its inline scripts by their hash, no framing, no sniffing", async () => {
+    // The window's own page (the practice tab of the guide opens it as /view/index.html), built when it is.
+    const pages = [fileURLToPath(new URL("../../view/window/index.html", import.meta.url)), fileURLToPath(new URL("../../view/dist/window/index.html", import.meta.url))].filter((p) => existsSync(p));
+    expect(pages.length).toBeGreaterThan(0);
+    for (const page of pages) {
+      const { viewDir } = viewFolder();
+      const html = readFileSync(page, "utf8");
+      writeFileSync(join(viewDir, "index.html"), html);
+      const { port, token } = await started(viewDir);
+      const r = await get(port, "/view/index.html?guide=relations&lang=de");
+      expect(r.status, page).toBe(200);
+      expect(r.head).toMatch(/content-type: text\/html/i);
+      expect(r.head).toMatch(/x-content-type-options: nosniff/i);
+      expect(r.head).toMatch(/referrer-policy: no-referrer/i);
+      const csp = /content-security-policy: ([^\r\n]+)/i.exec(r.head)?.[1] ?? "";
+      for (const d of ["default-src 'self'", "object-src 'none'", "base-uri 'none'", "form-action 'none'", "frame-ancestors 'none'"]) expect(csp, page).toContain(d);
+      // Every inline script of the page runs (its hash, taken here on its own), and nothing else inline does.
+      const scripts = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi)].filter((m) => !/\bsrc\s*=/i.test(m[1]!));
+      expect(scripts.length, page).toBeGreaterThan(0);
+      const hashes = scripts.map((m) => `'sha256-${createHash("sha256").update(m[2]!.replace(/\r\n?/g, "\n")).digest("base64")}'`);
+      const scriptSrc = /script-src ([^;]+)/.exec(csp)?.[1] ?? "";
+      expect(scriptSrc.split(" "), page).toEqual(["'self'", ...hashes]);
+      expect(scriptSrc).not.toContain("unsafe-inline");
+      // The same policy as the window at /, which serves the same page, with or without the token.
+      const window = /content-security-policy: ([^\r\n]+)/i.exec((await get(port, `/?token=${token}`)).head)?.[1];
+      expect(csp).toBe(window);
+      expect(/content-security-policy: ([^\r\n]+)/i.exec((await get(port, "/")).head)?.[1]).toBe(window);
+    }
+  });
+
+  it("sends every other file under /view/ with nosniff and no referrer, without a policy that would bind a worker", async () => {
+    const { viewDir } = viewFolder();
+    const { port } = await started(viewDir);
+    const asset = await get(port, "/view/assets/a.js");
+    expect(asset.status).toBe(200);
+    expect(asset.head).toMatch(/content-type: text\/javascript/i);
+    expect(asset.head).toMatch(/x-content-type-options: nosniff/i);
+    expect(asset.head).toMatch(/referrer-policy: no-referrer/i);
+    expect(asset.head).not.toMatch(/content-security-policy/i);
   });
 });

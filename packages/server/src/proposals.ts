@@ -832,9 +832,10 @@ export class ProposalStore {
   /**
    * Makes a draft: checks the proposal against the model and previews it (`previewProposal` runs `checkProposal`
    * first). The origin follows the author, whatever the value says. An open draft with the same steps and origin is
-   * replaced, so a second click or a repeated suggestion does not make two. Throws `ProposalError` with the problems.
+   * replaced, so a second click or a repeated suggestion does not make two; `replaced` names its ID (whatever was
+   * said of it, a provider check included, is not about the new one). Throws `ProposalError` with the problems.
    */
-  create(value: unknown, model: Model, author: ProposalAuthor, now: Date = new Date()): StoredProposal {
+  create(value: unknown, model: Model, author: ProposalAuthor, now: Date = new Date()): StoredProposal & { replaced?: number } {
     return this.change(() => {
       if (typeof value !== "object" || value === null || Array.isArray(value)) throw new ProposalError('A proposal is an object: { schema: "codecivitas.proposal/0.1", title, origin, steps }.');
       const origin = author.by === "user" ? "user" : "agent";
@@ -856,7 +857,7 @@ export class ProposalStore {
       this.prune();
       this.write();
       this.place([stored.id], true);
-      return copy(stored);
+      return twin ? { ...copy(stored), replaced: twin.id } : copy(stored);
     });
   }
 

@@ -92,7 +92,8 @@ export function readTrailLine(text: string): TrailLineResult {
   const o = raw as Record<string, unknown>;
   if (o.v !== TRAIL_LINE_VERSION) {
     // A later version may change the meaning of any field: counted by its version, never half read.
-    if (typeof o.v === "number" || typeof o.v === "string") return { kind: "version", v: String(o.v) };
+    // Cut: a foreign line cannot make a key of the counts large.
+    if (typeof o.v === "number" || typeof o.v === "string") return { kind: "version", v: String(o.v).slice(0, 40) };
     return { kind: "broken", reason: "field" };
   }
   const time = typeof o.t === "string" ? Date.parse(o.t) : NaN;

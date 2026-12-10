@@ -246,13 +246,19 @@ export function setupCockpit(ctx: WindowContext): void {
       layoutZones();
       renderMap();
     };
+    // The drag ends with the button, and also when the browser takes the pointer (a touch turned into a scroll, a pen
+    // out of range): the listeners go either way, and the width reached so far is kept.
     const up = () => {
       grip.removeEventListener("pointermove", move);
       grip.removeEventListener("pointerup", up);
+      grip.removeEventListener("pointercancel", up);
+      grip.removeEventListener("lostpointercapture", up);
       if (panelWidth) prefs.setItem(PANEL_WIDTH_COOKIE, String(panelWidth));
     };
     grip.addEventListener("pointermove", move);
     grip.addEventListener("pointerup", up);
+    grip.addEventListener("pointercancel", up);
+    grip.addEventListener("lostpointercapture", up);
   });
   // And with the keys (V9d): the grip is a separator, ← and → move it, the width is kept as after a drag.
   widthSplitter(grip, {

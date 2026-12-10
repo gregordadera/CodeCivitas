@@ -10,9 +10,11 @@
  * - **Old files are deleted.** AICB writes one file per process and never removes one, so the folder would grow without
  *   end. CodeCivitas shows footprints up to two hours old; a file unchanged for a day is removed, and above 64 MB in all
  *   the oldest go (never one changed in the last ten minutes). Only in this folder, only files named like trail files
-  or like the timeline's event files (`*.events.ndjson`, written into the same folder), counted together.
-- **Event files** are read by a second instance with their own kind (`TrailFolderKind`): the timeline's reader, and
-  a first read that reaches as far back as the timeline does.
+ *   or like the timeline's event files (`*.events.ndjson`, written into the same folder), counted together.
+ * - **Event files** are read by a second instance with their own kind (`TrailFolderKind`): the timeline's reader, and
+ *   a first read that reaches as far back as the timeline does.
+ * - **At most 200 files are read**, those changed last. A file left out keeps its offset: only one gone from the folder
+ *   is finished and forgotten.
  * - **The first read** skips a file unchanged for longer than a footprint is shown, and of a large file reads the last
  *   2 MB from the next line on.
  * - **A folder that disappears** is made again: AICB keeps writing to the path, and a watch on the old folder would
@@ -50,7 +52,7 @@ export const TRAIL_BUSY_MS = 10 * 60_000;
 export const TRAIL_FIRST_BYTES = 2 * 1024 * 1024;
 /** One read takes at most this many bytes; what is left comes with the next. */
 export const TRAIL_READ_BYTES = 1024 * 1024;
-/** Files looked at, the newest by name. */
+/** Files read, those changed last. */
 export const TRAIL_FILES_MAX = 200;
 
 interface FileState {
@@ -127,34 +129,56 @@ export class TrailFolder<L = TrailReadLine> {
     }
   }
 
-  private names(): string[] | null {
+  /** The files of this kind in the folder, all and those read now (in reading order); null when it is not there. */
+  private names(): { all: string[]; read: string[] } | null {
     let names: string[];
     try {
       names = readdirSync(this.path);
     } catch {
       return null;
     }
-    return this.list(names).slice(-TRAIL_FILES_MAX);
+    const all = this.list(names);
+    return { all, read: all.length > TRAIL_FILES_MAX ? this.newest(all) : all };
+  }
+
+  /**
+   * Of more files than are read, the `TRAIL_FILES_MAX` changed last, in reading order. Not the last by that order: event
+   * files are in the order of their names, and a process that is still writing may have an early one.
+   */
+  private newest(all: readonly string[]): string[] {
+    const files = all.map((name, at) => {
+      let mtime = -Infinity;
+      try {
+        mtime = lstatSync(join(this.path, name)).mtimeMs;
+      } catch {
+        // Gone meanwhile.
+      }
+      return { name, at, mtime };
+    });
+    files.sort((x, y) => y.mtime - x.mtime || y.at - x.at);
+    return files
+      .slice(0, TRAIL_FILES_MAX)
+      .sort((x, y) => x.at - y.at)
+      .map((f) => f.name);
   }
 
   /** True when the folder holds no file of this kind. */
   isEmpty(): boolean {
-    return (this.names()?.length ?? 0) === 0;
+    return (this.names()?.all.length ?? 0) === 0;
   }
 
   /** Reads what the files gained. Never throws. */
   read(now = Date.now()): TrailFolderRead<L> {
     const lines: L[] = [];
-    let names = this.names();
+    const listed = this.names();
     let recreated = false;
-    if (names === null) {
-      recreated = this.make && this.ensure();
-      names = [];
-    }
+    if (listed === null) recreated = this.make && this.ensure();
+    const names = listed?.read ?? [];
     let budget = TRAIL_READ_BYTES;
     let more = false;
-    const seen = new Set(names);
-    // A file that is gone is finished: its last line may have had no line break.
+    const seen = new Set(listed?.all ?? []);
+    // A file that is gone is finished: its last line may have had no line break. One only left out of the files read
+    // now keeps its offset, or it would be read again from its start when it comes back.
     for (const name of [...this.files.keys()]) {
       if (seen.has(name)) continue;
       lines.push(...this.reader.finish(name));

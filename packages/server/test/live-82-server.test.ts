@@ -44,10 +44,19 @@ class LiveProvider implements ModelProvider {
   closed = false;
   /** AICB's shared mode, as `server_info` would have said it. */
   processInfo: { shared?: true; pid?: number } | null = null;
+  /** Set: the answer of find_usages for a name, in place of the one user. */
+  usagesValue: ((symbol: string) => unknown) | null = null;
+  /** Set: review_context does not find these names. */
+  missing: ((symbol: string) => boolean) | null = null;
+  /** Set: review_context of these names waits for what it returns. */
+  holdReview: ((symbols: readonly string[]) => Promise<void> | null) | null = null;
+  /** Set: the next export waits for it. */
+  holdExport: Promise<void> | null = null;
 
   constructor(private readonly model: object) {}
 
   async exportModel(input: ExportModelInput): Promise<ExportModelResult> {
+    if (this.holdExport) await this.holdExport;
     mkdirSync(dirname(input.outputPath), { recursive: true });
     writeFileSync(input.outputPath, JSON.stringify(this.model));
     return { outputPath: input.outputPath, schema: "codecivitas.model/0.1", counts: { projects: 2, types: 1, members: 0, edges: 0 }, warnings: ["Part of the export: a note of the export."] };
@@ -79,13 +88,16 @@ class LiveProvider implements ModelProvider {
 
   async findUsages(_s: string, symbol: string): Promise<LiveAnswer> {
     this.asked.push(`usages ${symbol}`);
+    if (this.usagesValue) return { value: this.usagesValue(symbol), ms: 1, bytes: 1 };
     if (this.noSignatures && symbol.includes("(")) return { value: { symbol, resolvedKind: "not_found", usedBy: { items: [], count: 0, totalFound: 0, truncated: false } }, ms: 1, bytes: 1 };
     return { value: { symbol, resolvedKind: "method", usedBy: { items: [{ name: "Shop.Web.Controllers.InvoiceController.Post(Shop.Billing.Invoice)", file: "src/Shop.Web/Controllers/InvoiceController.cs", line: 45 }], count: 1, totalFound: 1, truncated: false } }, ms: 1, bytes: 1 };
   }
 
   async reviewContext(_s: string, symbols: readonly string[]): Promise<LiveAnswer> {
     this.asked.push(`review ${symbols.join(",")}`);
-    return { value: symbols.map((symbol) => this.noSignatures && symbol.includes("(") ? { symbol, resolvedKind: "not_found" } : ({ symbol, resolvedKind: "method", directUsages: 1, transitiveImpact: 4, risk: "high", implementations: [], coveringTests: [], coveringTestsTotal: 0 })), ms: 1, bytes: 1 };
+    const hold = this.holdReview?.(symbols);
+    if (hold) await hold;
+    return { value: symbols.map((symbol) => (this.noSignatures && symbol.includes("(")) || this.missing?.(symbol) ? { symbol, resolvedKind: "not_found" } : ({ symbol, resolvedKind: "method", directUsages: 1, transitiveImpact: 4, risk: "high", implementations: [], coveringTests: [], coveringTestsTotal: 0 })), ms: 1, bytes: 1 };
   }
 
   async evaluateChangeSet(_s: string, changes: readonly { filePath: string }[], options: EvaluateOptions = {}): Promise<LiveAnswer> {
@@ -313,5 +325,130 @@ describe("AICB's shared mode in the window's state", () => {
     expect(alone.info).not.toHaveProperty("aicb");
     const silent = await setup();
     expect(silent.info).not.toHaveProperty("aicb");
+  });
+});
+
+/** A second overload of Issue on lines 140 to 141: the provider is asked for each by its parameters. */
+const INT_ISSUE = "m:Shop.Core|Shop.Billing.InvoiceService.Issue(int)";
+const withOverload = (model: ReturnType<typeof shopWorkspace>["model"]) => {
+  const issue = model.members!.find((m) => m.id === ISSUE)!;
+  model.members!.push({ ...issue, id: INT_ISSUE, start: 140, end: 141, loc: 2 });
+};
+/** The next state of the windows that passes `test`, not one sent before. */
+const liveFrom = (view: FakeView, test: (l: LiveInfo) => boolean) => {
+  const from = view.messages.length;
+  return () => view.next("live", (m) => view.messages.indexOf(m) >= from && m.live !== null && test(m.live), 10_000).then((m) => m.live!);
+};
+
+describe("callers of a name the provider does not know", () => {
+  it("says the name is not known (with AICB's nearest), never that nobody uses it, and keeps no count", async () => {
+    const { view, provider } = await setup();
+    provider.usagesValue = (symbol) => ({ symbol, resolvedKind: "not_found", nearest: "InvoiceService.Issued", usedBy: { items: [], count: 0, totalFound: 0, truncated: false } });
+    const ended = liveFrom(view, (l) => l.running.length === 0);
+    view.send({ type: "live.usages", requestId: "u", id: ISSUE });
+    const failed = await answer(view, "u");
+    expect(failed).toMatchObject({ kind: "failed", what: "usages", code: "not-found", name: "InvoiceService.Issue", nearest: "InvoiceService.Issued" });
+    expect(failed.kind === "failed" && failed.message).toContain("does not know InvoiceService.Issue (the nearest it knows: InvoiceService.Issued)");
+    expect((await ended()).usages).toEqual([]);
+  });
+
+  it("says the same after the retry by the plain name, and of an answer without a list of users", async () => {
+    const { view, provider } = await setup(withOverload);
+    provider.usagesValue = (symbol) => ({ symbol, resolvedKind: "not_found" });
+    view.send({ type: "live.usages", requestId: "u", id: ISSUE });
+    expect(await answer(view, "u")).toMatchObject({ kind: "failed", code: "not-found", name: "InvoiceService.Issue" });
+    expect(provider.asked).toEqual(["usages InvoiceService.Issue(Shop.Billing.Invoice)", "usages InvoiceService.Issue"]);
+    provider.usagesValue = (symbol) => ({ symbol, resolvedKind: "method" });
+    const ended = liveFrom(view, (l) => l.running.length === 0);
+    view.send({ type: "live.usages", requestId: "v", id: ISSUE });
+    const failed = await answer(view, "v");
+    expect(failed).toMatchObject({ kind: "failed", code: "not-found" });
+    expect(failed).not.toHaveProperty("nearest");
+    expect((await ended()).usages).toEqual([]);
+  });
+});
+
+describe("a new analysis shown while a call waits", () => {
+  it("starts no tour of the callers with the names of the old model, and marks a check outdated", async () => {
+    const { app, view, provider } = await setup();
+    const created = (await view.request({ type: "proposal.create", requestId: "p", proposal: { title: "Remove Issue", steps: [{ op: "remove", target: ISSUE }] } })) as ServerMessage & { type: "proposals" };
+    const id = created.proposals[0]!.id;
+    let release!: () => void;
+    provider.holdExport = new Promise<void>((r) => (release = r));
+    expect(app.reanalyse("user")).toBeNull();
+    view.send({ type: "live.usages", requestId: "u", id: ISSUE });
+    await live(view, (l) => l.running.some((r) => r.kind === "usages" && r.waiting === true));
+    const tours = view.messages.filter((m) => m.type === "tour" && m.tour !== null).length;
+    provider.holdExport = null;
+    release();
+    expect(await answer(view, "u")).toMatchObject({ kind: "failed", code: "outdated" });
+    expect(view.messages.filter((m) => m.type === "tour" && m.tour !== null).length).toBe(tours);
+    // The same for a check: asked while the next analysis runs, answered on the model before it.
+    provider.holdExport = new Promise<void>((r) => (release = r));
+    expect(app.reanalyse("user")).toBeNull();
+    view.send({ type: "live.evaluate", requestId: "v", proposal: id });
+    await live(view, (l) => l.running.some((r) => r.kind === "evaluate" && r.waiting === true));
+    provider.holdExport = null;
+    release();
+    expect(await answer(view, "v")).toEqual({ kind: "done", what: "evaluate" });
+    const done = await live(view, (l) => l.evaluations.length > 0 && !l.running.some((r) => r.kind === "evaluate"));
+    expect(done.evaluations[0]).toMatchObject({ proposal: id, state: "ready", outdated: true });
+  });
+});
+
+describe("checks of proposals after a change", () => {
+  it("marks a check outdated by a new analysis, without a review", async () => {
+    const { app, view } = await setup();
+    const created = (await view.request({ type: "proposal.create", requestId: "p", proposal: { title: "Remove Issue", steps: [{ op: "remove", target: ISSUE }] } })) as ServerMessage & { type: "proposals" };
+    view.send({ type: "live.evaluate", requestId: "v", proposal: created.proposals[0]!.id });
+    await answer(view, "v");
+    const checked = await live(view, (l) => l.evaluations.length > 0 && !l.running.some((r) => r.kind === "evaluate"));
+    expect(checked.evaluations[0]!.outdated).toBeUndefined();
+    expect(checked.review).toBeUndefined();
+    expect(app.reanalyse("user")).toBeNull();
+    await app.exportDone;
+    const after = await live(view, (l) => l.evaluations[0]?.outdated === true);
+    expect(after.evaluations).toHaveLength(1);
+  });
+
+  it("drops the check of a draft replaced by the same proposal again", async () => {
+    const { view } = await setup();
+    const proposal = { title: "Remove Issue", steps: [{ op: "remove", target: ISSUE }] };
+    const created = (await view.request({ type: "proposal.create", requestId: "p", proposal })) as ServerMessage & { type: "proposals" };
+    const first = created.proposals[0]!.id;
+    view.send({ type: "live.evaluate", requestId: "v", proposal: first });
+    await answer(view, "v");
+    await live(view, (l) => l.evaluations.some((e) => e.proposal === first));
+    const dropped = liveFrom(view, (l) => !l.evaluations.some((e) => e.proposal === first));
+    const again = (await view.request({ type: "proposal.create", requestId: "q", proposal })) as ServerMessage & { type: "proposals" };
+    expect(again.proposals.map((p) => p.id)).not.toContain(first);
+    expect((await dropped()).evaluations).toEqual([]);
+  });
+});
+
+describe("a review row asked again by its plain name", () => {
+  it("stays unanswered when the review is cancelled before that answer", async () => {
+    const { ws, view, provider } = await setup(withOverload, (p) => {
+      p.missing = (symbol) => symbol === "InvoiceService.Issue(Shop.Billing.Invoice)";
+    });
+    let reached!: () => void;
+    const retried = new Promise<void>((r) => (reached = r));
+    provider.holdReview = (symbols) => {
+      if (!symbols.includes("InvoiceService.Issue")) return null;
+      reached();
+      return new Promise<void>(() => {});
+    };
+    const path = join(ws.dir, SOURCE);
+    writeFileSync(path, readFileSync(path, "utf8").replace("// line 100\n", "// line 100 changed\n").replace("// line 141\n", "// line 141 changed\n"));
+    view.send({ type: "live.review", requestId: "r", scope: "uncommitted" });
+    await retried;
+    expect(provider.asked.filter((a) => a.startsWith("review"))).toEqual(["review InvoiceService.Issue(Shop.Billing.Invoice),InvoiceService.Issue(int)", "review InvoiceService.Issue"]);
+    view.send({ type: "live.cancel", requestId: "c", kind: "review" });
+    expect(await answer(view, "r")).toMatchObject({ kind: "done", what: "review" });
+    const done = await live(view, (l) => l.review?.state === "ready" && l.review.partial === true);
+    const rows = new Map(done.review!.rows.map((r) => [r.memberId, r] as const));
+    expect(rows.get(INT_ISSUE)).toMatchObject({ risk: "high", fanIn: 1 });
+    expect(rows.get(INT_ISSUE)!.notAnswered).toBeUndefined();
+    expect(rows.get(ISSUE)!.notAnswered).toBe(true);
   });
 });

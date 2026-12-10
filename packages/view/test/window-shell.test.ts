@@ -12,6 +12,7 @@
 
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { encodeCity } from "@codecivitas/core";
 import type { CodeCivitasServer } from "../../server/src/app.js";
 import { BookmarkStore } from "../../server/src/bookmarks.js";
 import type { ViewApp } from "../src/app/view-app.js";
@@ -308,6 +309,82 @@ describe("the window shell, started on the sample city", () => {
     await until(() => app.scene.select.length === 0, "the empty selection");
   });
 
+  it("draws the list and the to-do pins anew for a new city with as many nodes as the one before", async () => {
+    const before = app.cityPackage!;
+    const lens = app.scene.lens;
+    const target = app.todos.find((t) => t.text === "check the shell")!.target;
+    const pinOf = () => [...$("todo-pins").querySelectorAll<HTMLButtonElement>(".todo-pin")][0];
+    const listText = () => shownBody()?.querySelector(".list-table")?.textContent ?? "";
+    await until(() => pinOf(), "the pin of the to-do");
+    // A lens that lists the types and draws no arcs: nothing but the city changes between the two lists.
+    app.setLens("complexity");
+    railButton("list").click();
+    await until(() => listText() !== "", "the list");
+    await settle();
+    expect(listText()).not.toMatch(/ next/);
+    // The next analysis: as many nodes, every one under another name.
+    const strings = [...before.strings];
+    const labelRef = new Uint32Array(before.labelRef);
+    for (let i = 0; i < before.nodeCount; i++) {
+      labelRef[i] = strings.length;
+      strings.push(`${before.strings[before.labelRef[i]!]} next`);
+    }
+    try {
+      shell.bridge.receive({ type: "city", city: encodeCity({ ...before, strings, labelRef }) });
+      await settle();
+      expect(app.cityPackage!.nodeCount).toBe(before.nodeCount);
+      const newLabel = app.labelOf(app.indexOf(target)!);
+      expect(newLabel).toMatch(/ next$/);
+      // The list names the types of the new city, the pin its type as it is called now.
+      expect(listText()).toMatch(/ next/);
+      expect(pinOf()!.title.split("\n")[0]).toBe(newLabel);
+      // A click on the pin goes to the type in the city on screen.
+      pinOf()!.click();
+      await until(() => app.scene.select[0] === target, "the type of the pin selected");
+    } finally {
+      shell.bridge.receive({ type: "city", city: encodeCity(before) });
+      railButton("list").click();
+      app.setLens(lens);
+      await settle();
+      press("Escape");
+      await until(() => app.scene.select.length === 0, "the empty selection");
+    }
+  });
+
+  it("ends a drag of the panel's grip when the browser takes the pointer", async () => {
+    railButton("list").click();
+    await settle();
+    const grip = $("panel-grip");
+    // happy-dom has no pointer capture; the grip only asks for it.
+    grip.setPointerCapture = () => undefined;
+    const pointer = (type: string, clientX: number) => grip.dispatchEvent(new PointerEvent(type, { pointerId: 1, clientX, bubbles: true, cancelable: true }));
+    const width = () => $("panel").style.width;
+    try {
+      pointer("pointerdown", 300);
+      pointer("pointermove", 330);
+      const narrower = width();
+      pointer("pointermove", 400);
+      const wider = width();
+      expect(wider).not.toBe(narrower);
+      // A touch that became a scroll: the browser cancels the pointer. Later moves drag nothing.
+      pointer("pointercancel", 400);
+      pointer("pointermove", 330);
+      expect(width()).toBe(wider);
+      // The same when the capture is lost without a cancel.
+      pointer("pointerdown", 400);
+      pointer("lostpointercapture", 400);
+      pointer("pointermove", 330);
+      expect(width()).toBe(wider);
+    } finally {
+      // Back to the width of a panel nobody dragged.
+      pointer("pointerdown", 0);
+      pointer("pointermove", 0);
+      pointer("pointerup", 0);
+      railButton("list").click();
+      await settle();
+    }
+  });
+
   it("drafts a proposal from the card", async () => {
     const i = buildings()[5]!;
     await selectBuilding(i);
@@ -429,6 +506,30 @@ describe("the window shell, started on the sample city", () => {
     await until(() => app.build.on, "the build mode by Z");
     press("z");
     await until(() => !app.build.on, "the end of the build mode by Z");
+  });
+
+  it("says that a new analysis asked for while one runs or the city is built follows, never 'try again'", async () => {
+    // The server keeps the ask (way 2 while an analysis runs or a city is built; `freshness.test.ts` has the server).
+    const real = server.hub.reanalyzeHandler;
+    let after: "analysis" | "city" = "analysis";
+    server.hub.reanalyzeHandler = (message, reply) =>
+      reply({ type: "reanalyze.queued", ...(message.requestId !== undefined ? { requestId: message.requestId } : {}), after, message: "An analysis runs already; the solution is analysed again when it ends." });
+    try {
+      expect(app.cityActions.reanalyze()).toBe(true);
+      await until(() => toast() === "An analysis is running; the solution is analysed again when it ends.", "the note that it follows");
+      // The button is free again: the status says when the new analysis runs.
+      expect(app.cityActions.asking("reanalyze")).toBe(false);
+      handles.setLanguage("de");
+      await settle();
+      after = "city";
+      expect(app.cityActions.reanalyze()).toBe(true);
+      await until(() => toast() === "Die Stadt wird noch gebaut; die Solution wird neu analysiert, sobald sie steht.", "the note in German");
+      expect(toast()).not.toMatch(/versuch es gleich noch einmal/);
+    } finally {
+      server.hub.reanalyzeHandler = real;
+      handles.setLanguage("en");
+      await settle();
+    }
   });
 
   it("warned of nothing on the way", () => {

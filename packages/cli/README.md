@@ -273,8 +273,11 @@ stands as in your window (your city plan, zoning, layer direction and landscape 
 window) and the solution's own tours from `.codecivitas/tours` play in it. The file contains names from the code (projects, namespaces, types, members, files
 relative to the solution) with the numbers, relations and verdicts of the analysis; it contains no source code and no
 comments (documentation summaries, reasons of code notes, `<ai>` tag values, the responsibility and context stated for
-a type, and attribute arguments are left out; the role, layer and domain the analysis gives a type stay).
-Share it only with whoever may read these names. Before writing, every part is checked for paths of this computer;
+a type, and attribute arguments are left out; the role, layer and domain the analysis gives a type stay). Your own
+words go into the page as written: the reasons of your zoning and the texts of the tours.
+Share it only with whoever may read these names and words. There is no size limit: a large solution makes a large
+file (about 4 MB per thousand types, beside 3.7 MB for the page itself; a solution of 5,400 types gives 26 MB), and
+above about 20 MB the command says so, as a browser takes a while to open it and mail or chat may refuse it. Before writing, every part is checked for paths of this computer;
 one found writes nothing. Without `--output` the file is `<Solution>.city.html` here; a file that is not an earlier
 export is never written over. Exit code 1 when there is no analysis, the export would name this computer or the file
 cannot be written, 2 when the command cannot run. `city` is a command word: to open a folder named `city`, write
@@ -349,9 +352,11 @@ the usual causes and what helps. `--verbose` prints the details of a start.
 
 ## Security
 
-The window listens on the loopback interface only (127.0.0.1 and ::1). Every start makes a new random token; the page
-and its WebSocket need it, and the server checks Host and Origin. The token is never written to disk; a second start
-gets at most a link that works once, for two minutes. Source files are served only from the solution's
+The window listens on the loopback interface only (127.0.0.1 and ::1). Every start makes a new random token; the
+window's WebSocket needs it, and the server checks Host and Origin. The token is never written to disk; the browser is
+started with a link that works once, for two minutes, and so is a second start. The window takes the token out of its
+address at once and keeps it in its tab only, so it is neither in the address bar nor in the browser history, and a
+reload of the tab still works. Source files are served only from the solution's
 folder. The page makes no requests to the internet. The optional voice of tours is your browser's speech; some
 browsers offer voices their vendor computes online. Unless you choose one in Settings (Tour sound), CodeCivitas takes a
 voice of this computer where there is one.

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { EDGE_KINDS, normalizeModel, ProjectFlag, TypeFlag, TYPE_KINDS, type Model } from "@codecivitas/core";
 import { readJson } from "./helpers.js";
-import { makeModel, tid } from "./model-builder.js";
+import { makeModel, tid, type EdgeSpec } from "./model-builder.js";
 
 describe("normalizeModel", () => {
   const shop = readJson<Model>("schema/examples/shop.model.json");
@@ -104,5 +104,53 @@ describe("normalizeModel", () => {
       for (let cur = t; cur >= 0; cur = result.types.outer[cur]!) expect(steps++).toBeLessThan(5);
     }
     expect(result.typeIndex.has(tid("A|A.X"))).toBe(true);
+  });
+});
+
+describe("edges of a hub type", () => {
+  /**
+   * The edges as the plain way gives them: every edge sorted by (from, to, kind), edges of the same key in the order of
+   * the model, then the duplicates merged. The fast way sorts the edges of each type in place; a type with thousands of
+   * outgoing edges took quadratic time (1.6 to 2.7 s for 60,000).
+   */
+  function reference(model: Model, typeIndex: Map<string, number>) {
+    // Only known kinds here.
+    const kindOf = (k: string) => (EDGE_KINDS as readonly string[]).indexOf(k);
+    const rows = model.edges.map((e, i) => ({ i, from: typeIndex.get(e.from)!, to: typeIndex.get(e.to)!, kind: kindOf(e.kind), locations: e.count, uncertain: e.uncertain ? 1 : 0 }));
+    rows.sort((a, b) => a.from - b.from || a.to - b.to || a.kind - b.kind || a.i - b.i);
+    const out: { from: number; to: number; kind: number; locations: number; uncertain: number }[] = [];
+    for (const r of rows) {
+      const last = out.at(-1);
+      if (last && last.from === r.from && last.to === r.to && last.kind === r.kind) {
+        last.locations += r.locations;
+        last.uncertain &= r.uncertain;
+      } else out.push({ from: r.from, to: r.to, kind: r.kind, locations: r.locations, uncertain: r.uncertain });
+    }
+    return out;
+  }
+
+  it("sorts 60,000 outgoing edges in reverse order of their targets like the plain way, and fast", () => {
+    const targets = 20_000;
+    const types = [{ project: "A", ns: "A", name: "Hub" }, { project: "A", ns: "A", name: "Small" }];
+    for (let i = 0; i < targets; i++) types.push({ project: "A", ns: "A", name: `T${i}` });
+    const edges: EdgeSpec[] = [];
+    // Last target first, and per target the kinds from last to first: the worst order for an insertion sort.
+    for (let i = targets - 1; i >= 0; i--) {
+      edges.push(["A|A.Hub", `A|A.T${i}`, "event", 1], ["A|A.Hub", `A|A.T${i}`, "use", 2, i % 2 === 0], ["A|A.Hub", `A|A.T${i}`, "call", 3]);
+      // Every tenth relation twice: merged into one, uncertain only if both parts are.
+      if (i % 10 === 0) edges.push(["A|A.Hub", `A|A.T${i}`, "use", 5, true]);
+    }
+    // A small bucket still sorts by insertion.
+    for (let i = 5; i >= 0; i--) edges.push(["A|A.Small", `A|A.T${i}`, "inherit", 1], ["A|A.Small", `A|A.T${i}`, "call", 1]);
+    const model = makeModel([{ name: "A" }], types, edges);
+    const t0 = performance.now();
+    const result = normalizeModel(model);
+    const elapsed = performance.now() - t0;
+    const expected = reference(model, result.typeIndex);
+    const e = result.edges;
+    const actual = Array.from({ length: e.count }, (_, k) => ({ from: e.from[k]!, to: e.to[k]!, kind: e.kind[k]!, locations: e.locations[k]!, uncertain: e.uncertain[k]! }));
+    expect(actual).toEqual(expected);
+    expect(e.count).toBe(3 * targets + 12);
+    expect(elapsed).toBeLessThan(1000);
   });
 });

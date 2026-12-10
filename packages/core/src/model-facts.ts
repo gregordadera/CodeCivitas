@@ -46,6 +46,7 @@ import {
   type KnownReturnsSemantic,
   type MemberAuthorization,
   type TestedBy,
+  type TestedByType,
   type TypeNode,
   type SemanticAxis,
   type Edge,
@@ -815,6 +816,28 @@ export function readTestedBy(raw: unknown): TestedBy[] {
     out.push({ testType: t.testType, testMethod: t.testMethod, reason: t.reason });
   }
   return out;
+}
+
+/**
+ * `testedByTypes` of a node as written (testedBy version 2): the test classes among all its tests, with how many of
+ * their methods reach it; null where the model does not carry the field (an older model). Entries without a class or a
+ * positive count are dropped, a class named twice counts once with the higher count.
+ */
+export function readTestedByTypes(raw: unknown): TestedByType[] | null {
+  if (!Array.isArray(raw)) return null;
+  const out = new Map<string, TestedByType>();
+  for (const t of raw) {
+    if (!isObject(t) || !isText(t.testType) || !isCount(t.methods) || t.methods === 0) continue;
+    const had = out.get(t.testType);
+    if (!had || had.methods < t.methods) out.set(t.testType, { testType: t.testType, methods: t.methods });
+  }
+  return [...out.values()];
+}
+
+/** How many test classes reach a node where `testedByTypes` is capped (`testedByTypesTotal`); null where it is complete. */
+export function testedByTypesTotal(node: { testedByTypes?: unknown; testedByTypesTotal?: unknown }): number | null {
+  const listed = readTestedByTypes(node.testedByTypes)?.length ?? 0;
+  return isCount(node.testedByTypesTotal) && node.testedByTypesTotal > listed ? node.testedByTypesTotal : null;
 }
 
 /** How many tests reach a node in all: `testedByTotal`, and never fewer than are listed. */

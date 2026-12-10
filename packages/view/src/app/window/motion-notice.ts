@@ -43,9 +43,9 @@ export function setupMotionNotice(ctx: WindowContext): void {
   // as the system asks.
   const motionBox = $("motion-notice");
   const motionNotice = new MotionNotice(motion, prefs);
-  // The landscape: offered once per solution where the note about motion stands, after it and never together with it.
+  // The landscape: offered once per browser where the note about motion stands, after it and never together with it.
   const sceneryBox = $("scenery-notice");
-  const sceneryNotice = new SceneryNotice(app.sceneries);
+  const sceneryNotice = new SceneryNotice(app.sceneries, prefs);
   let sceneryKey = "";
   function renderSceneryNotice(blocked: boolean) {
     const was = sceneryNotice.shown;

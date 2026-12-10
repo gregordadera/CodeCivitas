@@ -112,6 +112,11 @@ export interface WindowOptions {
   bridge?(capabilities: ViewCapabilities): Bridge;
   /** The window is the practice tab of the interface guide (`guide-practice.ts`): the guide starts by itself. */
   guide?: PracticeStart;
+  /**
+   * The token of the server that served the page (`bridge/access.ts`), for its socket, `/health` and the question to
+   * the agent. Absent with another bridge: nothing then asks the server.
+   */
+  token?: string;
 }
 
 export function startWindow(doc: Document = document, options: WindowOptions = {}): ViewApp | null {
@@ -191,7 +196,8 @@ export function startWindow(doc: Document = document, options: WindowOptions = {
   // Resurvey: the window offers "Survey anew" and its undo, so `look` may suggest it.
   const capabilities: ViewCapabilities = { host: "window", webgl: renderer.mode.mode === "3d", toolCalls: false, tours: true, resurvey: true, speech: typeof (doc.defaultView as { speechSynthesis?: unknown } | null)?.speechSynthesis === "object", lenses: [...DRAWN_LENSES] };
   // A server that is gone for good is told from a short drop by asking who answers at the address of the page.
-  const bridge: Bridge = options.bridge?.(capabilities) ?? new WebSocketBridge({ url: WebSocketBridge.urlFromLocation(location), capabilities, whoAnswers: () => WebSocketBridge.whoAnswers(location, (url) => fetch(url, { cache: "no-store" })) });
+  const token = options.token ?? "";
+  const bridge: Bridge = options.bridge?.(capabilities) ?? new WebSocketBridge({ url: WebSocketBridge.urlFromLocation(location, token), capabilities, whoAnswers: () => WebSocketBridge.whoAnswers(token, (url) => fetch(url, { cache: "no-store" })) });
   // A host that cannot do everything says so (`Bridge.limits`): what would run into nothing is not offered, and a key
   // or command that leads there says why.
   const lacks = (topic: HostTopic) => bridge.limits?.lacks.has(topic) ?? false;

@@ -6,7 +6,7 @@ import { withUncertainReasons } from "../../server/src/details-facts.js";
 import { searchMembers } from "../../server/src/member-search.js";
 import { startWindow } from "../src/app/window.js";
 import { CityBridge } from "../src/bridge/city.js";
-import { CITY_DATA_ID, CityFileError, cityFiles, cityJson, readCityFile, type CityFile } from "../src/bridge/city-file.js";
+import { CITY_DATA_CLASS, CityFileError, cityFiles, readCityParts, type CityFile } from "../src/bridge/city-file.js";
 import { locale, messages } from "../src/i18n/i18n.js";
 import { h } from "../src/ui/dom.js";
 import { addPageChip, showFailure } from "./chip.js";
@@ -56,9 +56,18 @@ const m = messages("city.page", {
 /** The text of a JSON block of the page, or null. */
 const block = (id: string) => document.getElementById(id)?.textContent ?? null;
 
+/** The texts of the city's parts in the page's order, each taken out of the page as it is read. */
+function* cityParts(): Generator<string> {
+  for (const part of [...document.querySelectorAll(`script.${CITY_DATA_CLASS}`)]) {
+    const text = part.textContent ?? "";
+    part.remove();
+    yield text;
+  }
+}
+
 let city: CityFile | null = null;
 try {
-  city = readCityFile(await cityJson(block(CITY_DATA_ID) ?? ""));
+  city = await readCityParts(cityParts());
 } catch (error) {
   console.error(`[codecivitas city] ${(error as Error).message}`);
   showFailure(document, error instanceof CityFileError && error.empty ? m("noCity") : (error as Error).message);

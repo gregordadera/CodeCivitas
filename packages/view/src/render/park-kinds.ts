@@ -20,7 +20,7 @@
  *   cannot be avoided stays where it is.
  */
 
-import { BuildingForm, Flag, NodeKind, type CityPackage } from "@codecivitas/core";
+import { BuildingForm, Flag, NodeKind, type CityPackage, type Scenery } from "@codecivitas/core";
 import { formOf } from "./building-shape.js";
 import { townColor } from "./town-colors.js";
 
@@ -173,10 +173,13 @@ export const FAMILY_MAP_COLORS: Readonly<Record<ParkFamily, { day: string; night
   [F.Neutral]: null,
 };
 
-/** "#rrggbb" of a family on a map from above, by day or at night (`FAMILY_MAP_COLORS`). */
-export function parkMapColor(family: ParkFamily, night = false): string {
+/**
+ * "#rrggbb" of a family on a map from above, by day or at night (`FAMILY_MAP_COLORS`). The tone of a family is the
+ * same in every scenery; the plain green follows the scenery (frosted in winter).
+ */
+export function parkMapColor(family: ParkFamily, night = false, scenery?: Scenery): string {
   const tone = FAMILY_MAP_COLORS[family];
-  return tone ? tone[night ? "night" : "day"] : townColor("park", night);
+  return tone ? tone[night ? "night" : "day"] : townColor("park", night, scenery);
 }
 
 export function familyOf(style: number): ParkFamily {

@@ -187,7 +187,8 @@ src/render/
   A far-view block in which some buildings rise and others stand is left out for the time of the build-up, and its
   buildings are drawn one by one by a mesh that shares the data of the near level. What sits on a rising building is
   moved on the CPU with every frame of the build-up (`setGrowth` of the layers), from pure rules in
-  `render/growth.ts`. With `sinkSeconds` the buildings sink first: the clock of the shader runs back.
+  `render/growth.ts`. With `sinkSeconds` the buildings sink first: the clock of the shader runs back. The 2D map
+  shrinks them into the middle of their lots over the same time.
 - **Building land.** A `site` package shows the project names on the lots; long names wrap at their dots.
 
 ### Townscape
@@ -349,6 +350,9 @@ it; filter bar; selection card; legend; the sign under the pointer. The city is 
 the panel and the code leave.
 
 ```
+src/bridge/access.ts      the token of the window: from a one-time code or the address, which it cleans at once, else
+                          from the sessionStorage of the tab; checked against the server; no DOM
+src/app/window-access.ts  the start of the page: the window with its token, or the notice of a tab without one
 src/bridge/websocket.ts   WebSocketBridge: hello on every (re)connect, reconnects after a drop; tells a server that
                           is gone (ended, or started again with a new token) from a short drop
 src/app/server-lost.ts    what the window says then, and what to do; no DOM

@@ -18,7 +18,8 @@ CodeCivitas is a preview. Only the latest released version gets security fixes.
 
 This helps to judge what counts as a vulnerability:
 
-- CodeCivitas runs on your own machine. Its window is served on `localhost` only and opened with a one-time code.
+- CodeCivitas runs on your own machine. Its window is served on `localhost` only and opened with a one-time code; the
+  window keeps its access token in its tab, out of the address bar and the browser history.
 - It reads the solution you open and the model the analyzer writes. It can write source files only when you edit and
   save them in the window. It keeps its own data (city plans, notes, tours) in `.codecivitas` folders in your home
   directory and next to your solution. Two more files are written only when you ask for them: the analyzer's settings

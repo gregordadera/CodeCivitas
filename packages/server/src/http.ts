@@ -3,10 +3,16 @@
  *
  * - Binds to the loopback interface only (127.0.0.1 and, if available, ::1 on the same port).
  * - Port: a configured `port` or nothing else; otherwise `preferredPort` (the command line uses `DEFAULT_PORT`)
- *   and a random one if that is taken. Random token on every start. The page and the WebSocket need `?token=`.
+ *   and a random one if that is taken. Random token on every start. The WebSocket, `/agent/question` and the details
+ *   of `/health` need `?token=`.
+ * - The page at `/` is served without the token: it is the open-source viewer (the same file as `/view/index.html`)
+ *   and holds no data. It finds the token itself (`view/src/bridge/access.ts`): from the address, which it cleans at
+ *   once, else from the `sessionStorage` of its tab, so a reload works and the token never stays in the address bar
+ *   or the browser history. A tab without a valid token says so, in the language of the window.
  * - The browser is started with a one-time code instead of the token (`launchUrl`): the command line of a process is
  *   readable by other processes (on Linux and macOS by every user of the machine), and a browser started by it keeps
- *   that line for its whole life. The code works once, for `LAUNCH_CODE_MS`; the page it opens redirects to `?token=`.
+ *   that line for its whole life. The code works once, for `LAUNCH_CODE_MS`; the page exchanges it for the token with
+ *   a request of its own (`POST /launch`), never by a redirect: an address the browser is sent to is history.
  * - Inline scripts of the page are allowed by their hash, not by 'unsafe-inline' (`pagePolicy`).
  * - Host header must name the loopback interface (protection against DNS rebinding).
  * - WebSocket Origin must be the server's own origin (or absent for non-browser clients with a valid token).
@@ -58,13 +64,8 @@ export const LAUNCH_CODE_MS = 2 * 60_000;
 /** At most this many codes wait at once; a new one drops the oldest. */
 const LAUNCH_CODES_MAX = 8;
 
-const EARLIER_SESSION_TEXT =
-  "This CodeCivitas window belongs to an earlier session, or its address is incomplete. " +
-  "Close this tab and use the window CodeCivitas opened for the current session, " +
-  "or ask your agent for the current address (codecivitas_open returns it).";
-const LAUNCH_USED_TEXT =
-  "This link to the CodeCivitas window works only once and only for a few minutes; it was used already or has expired. " +
-  "Use the CodeCivitas tab that is already open, or ask your agent for the current address (codecivitas_open returns it).";
+/** The longest one-time code `POST /launch` reads: a code is 24 characters. */
+const MAX_LAUNCH_CODE_BYTES = 128;
 
 /** Equal strings, in time independent of where they differ. */
 function sameSecret(given: string, expected: string): boolean {
@@ -168,10 +169,11 @@ export class LocalEndpoint {
   }
 
   /**
-   * The address to start a browser with: a fresh one-time code instead of the token. The page asked for with it
-   * redirects to `url` (so reloading, bookmarks and a second tab from the address bar work as before) and the code is
-   * gone; a code nobody used stops working after `LAUNCH_CODE_MS`. `url` stays the address for the agent and the
-   * terminal, which no other process can read.
+   * The address to start a browser with: a fresh one-time code instead of the token. The page opened with it exchanges
+   * the code for the token (`POST /launch`), keeps the token in the `sessionStorage` of its tab and takes the code out
+   * of the address; the code is gone then, and one nobody used stops working after `LAUNCH_CODE_MS`. `url` stays the
+   * address for the agent and the terminal, which no other process can read; a page opened with it cleans its address
+   * the same way.
    */
   launchUrl(now = Date.now()): string {
     for (const [code, until] of this.launchCodes) if (until <= now) this.launchCodes.delete(code);
@@ -311,23 +313,30 @@ export class LocalEndpoint {
 
   // --- HTTP --------------------------------------------------------------------------------------
 
+  /** What guards every answer: the type as sent (no sniffing) and no referrer. */
+  private static readonly PLAIN_GUARD = { "x-content-type-options": "nosniff", "referrer-policy": "no-referrer" } as const;
+
+  /**
+   * What guards a page of this server (the window at `/`, the practice tab under `/view/`) and every answer of `send`:
+   * `PLAIN_GUARD` and the content security policy with the hashes of the page's inline scripts (`inlineScriptHashes`).
+   */
+  private pageGuard(scripts: string[]): Record<string, string> {
+    return {
+      ...LocalEndpoint.PLAIN_GUARD,
+      // The view loads nothing from outside and talks only to this server's own port. Inline scripts run by
+      // their hash only, so markup that slipped into the page (a name from a model, say) cannot run script; styles
+      // stay 'unsafe-inline': the page sets style attributes, and CSS cannot reach the token or the socket. The socket
+      // is the page's own host and port: 'self' covers ws: there (CSP 3), also for http://[::1]:port, which no source
+      // expression can name (browsers refuse IPv6 literals in sources and report them in the console). The two
+      // names stay for browsers that read 'self' as http: only.
+      "content-security-policy":
+        `default-src 'self'; script-src 'self'${scripts.map((s) => ` ${s}`).join("")}; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' ws://localhost:${this.port} ws://127.0.0.1:${this.port}; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`,
+    };
+  }
+
   private async onRequest(req: IncomingMessage, res: ServerResponse): Promise<void> {
-    const send = (status: number, body: string, type = "text/plain; charset=utf-8", scripts: string[] = [], extra: Record<string, string> = {}) => {
-      res.writeHead(status, {
-        "content-type": type,
-        "cache-control": "no-store",
-        "x-content-type-options": "nosniff",
-        "referrer-policy": "no-referrer",
-        // The view loads nothing from outside and talks only to this server's own port. Inline scripts run by
-        // their hash only, so markup that slipped into the page (a name from a model, say) cannot run script; styles
-        // stay 'unsafe-inline': the page sets style attributes, and CSS cannot reach the token or the socket. The socket
-        // is the page's own host and port: 'self' covers ws: there (CSP 3), also for http://[::1]:port, which no source
-        // expression can name (browsers refuse IPv6 literals in sources and report them in the console). The two
-        // names stay for browsers that read 'self' as http: only.
-        "content-security-policy":
-          `default-src 'self'; script-src 'self'${scripts.map((s) => ` ${s}`).join("")}; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' ws://localhost:${this.port} ws://127.0.0.1:${this.port}; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`,
-        ...extra,
-      });
+    const send = (status: number, body: string, type = "text/plain; charset=utf-8", scripts: string[] = []) => {
+      res.writeHead(status, { "content-type": type, "cache-control": "no-store", ...this.pageGuard(scripts) });
       res.end(body);
     };
     const hostProblem = this.checkHost(req);
@@ -351,17 +360,24 @@ export class LocalEndpoint {
       const status = { queued: 202, unavailable: 409, busy: 409, "missing-cli": 503, rejected: 502, unknown: 504 }[outcome];
       return send(status, outcome);
     }
+    if (url.pathname === "/launch") {
+      // The page opened with a one-time code (`launchUrl`) asks for the token, once, from its own origin. The answer is
+      // a body, never an address: nothing of it reaches the address bar or the history.
+      if (req.method !== "POST") return send(405, "Method not allowed");
+      if (req.headers.origin !== `http://${req.headers.host}`) return send(403, "Forbidden origin");
+      if (req.headers["content-type"] !== "text/plain;charset=UTF-8") return send(415, "Unsupported media type");
+      const length = Number(req.headers["content-length"]);
+      if (!Number.isInteger(length) || length < 1 || length > MAX_LAUNCH_CODE_BYTES) return send(413, "invalid");
+      const chunks: Buffer[] = [];
+      for await (const chunk of req as AsyncIterable<Buffer>) chunks.push(chunk);
+      if (!this.redeem(Buffer.concat(chunks).toString("utf8"))) return send(401, "used or expired");
+      return send(200, JSON.stringify({ token: this.token }), MIME[".json"]);
+    }
     if (req.method !== "GET" && req.method !== "HEAD") return send(405, "Method not allowed");
 
     if (url.pathname === "/" || url.pathname === "/index.html") {
-      if (this.checkToken(req)) {
-        const launch = url.searchParams.get("launch");
-        // The browser the server started: the code becomes the address with the token, once. HEAD uses up nothing.
-        if (launch !== null && req.method === "GET" && this.redeem(launch)) return send(303, "", undefined, [], { location: `/?token=${this.token}` });
-        if (launch !== null) return send(401, LAUNCH_USED_TEXT);
-        // Usually a tab left from an earlier session: each server start has a new token, on the same port.
-        return send(401, EARLIER_SESSION_TEXT);
-      }
+      // The page itself, with or without a token: it holds no data and finds its token itself (see the top of the file).
+      // A tab of an earlier session (each start has a new token, on the same port) says so itself, in its language.
       const built = this.options.viewDir ? join(this.options.viewDir, "index.html") : null;
       const html = built && existsSync(built) ? readFileSync(built, "utf8") : STUB_VIEW_HTML;
       return send(200, html, MIME[".html"], inlineScriptHashes(html));
@@ -377,8 +393,13 @@ export class LocalEndpoint {
       }
       const file = resolve(root, normalize(name));
       if (!file.startsWith(root + sep) || !existsSync(file) || !statSync(file).isFile()) return send(404, "Not found");
-      res.writeHead(200, { "content-type": MIME[extname(file)] ?? "application/octet-stream", "cache-control": "no-cache" });
-      res.end(readFileSync(file));
+      const body = readFileSync(file);
+      const type = MIME[extname(file)] ?? "application/octet-stream";
+      // A page here (the practice tab of the guide) is guarded as the window at / is; its inline scripts run by their
+      // hash. Other files only as `PLAIN_GUARD`: a policy sent with a script would bind the worker it starts.
+      const guard = type === MIME[".html"] ? this.pageGuard(inlineScriptHashes(body.toString("utf8"))) : LocalEndpoint.PLAIN_GUARD;
+      res.writeHead(200, { "content-type": type, "cache-control": "no-cache", ...guard });
+      res.end(body);
       return;
     }
 

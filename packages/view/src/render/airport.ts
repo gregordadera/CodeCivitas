@@ -31,6 +31,10 @@
  *   runway, used in both directions, so one aircraft is on it or in its air at a time (`runway` below), and one
  *   aircraft of an agent moves at a time, as they share the taxiway. A shuttle has its own way from the runway to
  *   its pad: it rolls to it or from it while another aircraft uses the runway, and waits at the edge until it is free.
+ * - **A queue hurries the small ones.** While another aircraft waits for the runway, a shuttle that holds it plays its
+ *   movement faster (`HURRY`, eased in over `HURRY_RAMP_MS`), and so does a shuttle that had to wait itself: two
+ *   agents that call at nearly the same time do not keep the second waiting for long. A shuttle alone keeps its calm
+ *   pace. The aircraft of the agents always keep theirs.
  */
 
 import type { GroundBox, Ray, Vec3 } from "./math.js";
@@ -664,6 +668,8 @@ interface Shuttle {
   stoodAt: number;
   /** Counts up with every shuttle sent: the newest of an agent is the one its next call joins. */
   born: number;
+  /** While it moves: from when on it hurries (`routeMs`); Infinity while it keeps its calm pace. */
+  hurry: number;
 }
 
 /** A light on its way: from the value it had when it was switched, at the time it was switched. */
@@ -689,6 +695,34 @@ export const PAD_PAUSE_MS = 2500;
 export const PAD_LINGER_MS = 8000;
 /** Seconds an aircraft takes to be clear of the runway after it turned off it, and to reach it before it lines up. */
 const RUNWAY_CLEAR_SECONDS = 2.5;
+/** How much faster a shuttle moves while another aircraft waits for the runway, and how long it takes to get there. */
+export const HURRY = 1.75;
+export const HURRY_RAMP_MS = 1000;
+/** Route time covered while the pace rises from 1 to `HURRY`. */
+const HURRY_RAMP_ROUTE_MS = HURRY_RAMP_MS * (1 + HURRY) / 2;
+
+/**
+ * Milliseconds of its route a movement that began at `start` has covered at `now`, when it hurries from `hurry` on
+ * (Infinity: never). The pace rises evenly from 1 to `HURRY` over `HURRY_RAMP_MS`, so the aircraft speeds up without a jump.
+ */
+export function routeMs(start: number, hurry: number, now: number): number {
+  if (now <= hurry) return now - start;
+  const calm = hurry - start;
+  const u = now - hurry;
+  if (u <= HURRY_RAMP_MS) return calm + u + ((HURRY - 1) * u * u) / (2 * HURRY_RAMP_MS);
+  return calm + HURRY_RAMP_ROUTE_MS + HURRY * (u - HURRY_RAMP_MS);
+}
+
+/** The time at which a movement as in `routeMs` has covered `route` milliseconds of its route. */
+export function wallMs(start: number, hurry: number, route: number): number {
+  const calm = hurry - start;
+  if (route <= calm) return start + route;
+  const r = route - calm;
+  if (r >= HURRY_RAMP_ROUTE_MS) return hurry + HURRY_RAMP_MS + (r - HURRY_RAMP_ROUTE_MS) / HURRY;
+  // u + k u² = r, the time into the ramp.
+  const k = (HURRY - 1) / (2 * HURRY_RAMP_MS);
+  return hurry + (Math.sqrt(1 + 4 * k * r) - 1) / (2 * k);
+}
 
 export class AirportTraffic {
   /** One entry per stand; `phase` is `away` while nothing is to be drawn there. */
@@ -739,7 +773,7 @@ export class AirportTraffic {
     const m = site.pads.length;
     const light = (): Light => ({ on: false, from: 0, at: 0, value: 0 });
     this.slots = Array.from({ length: n }, () => ({ name: "", present: false, working: false, state: "free" as SlotState, at: 0 }));
-    this.pads = Array.from({ length: m }, () => ({ agent: "", name: "", state: "free" as SlotState, at: 0, calls: new Map<string, boolean>(), stoodAt: 0, born: 0 }));
+    this.pads = Array.from({ length: m }, () => ({ agent: "", name: "", state: "free" as SlotState, at: 0, calls: new Map<string, boolean>(), stoodAt: 0, born: 0, hurry: Infinity }));
     this.aircraft = Array.from({ length: n }, () => ({ ...emptyPose(), name: "" }));
     this.shuttles = Array.from({ length: m }, () => ({ ...emptyPose(), name: "", calls: 0, running: 0 }));
     this.glow = new Float32Array(n);
@@ -888,8 +922,8 @@ export class AirportTraffic {
       out.calls = pad.state === "free" ? 0 : pad.calls.size;
       out.running = runs;
       const stands = pad.state === "gate" || pad.state === "wait-departure";
-      if (pad.state === "arriving") this.padArrival(k).poseAt((now - pad.at) / 1000, out);
-      else if (pad.state === "departing") this.padDeparture(k).poseAt((now - pad.at) / 1000, out);
+      if (pad.state === "arriving") this.padArrival(k).poseAt(routeMs(pad.at, pad.hurry, now) / 1000, out);
+      else if (pad.state === "departing") this.padDeparture(k).poseAt(routeMs(pad.at, pad.hurry, now) / 1000, out);
       else if (stands) padPose(this.site, k, out);
       else gone(out);
       if (pad.state === "arriving" || pad.state === "departing") busy = moving = true;
@@ -1084,7 +1118,7 @@ export class AirportTraffic {
       }
       this.pads.forEach((pad, k) => {
         if (pad.state !== "arriving" && pad.state !== "departing") return;
-        const end = pad.at + (pad.state === "arriving" ? this.padArrival(k) : this.padDeparture(k)).duration * 1000;
+        const end = wallMs(pad.at, pad.hurry, (pad.state === "arriving" ? this.padArrival(k) : this.padDeparture(k)).duration * 1000);
         if (end < endAt) {
           endAt = end;
           ending = k;
@@ -1109,6 +1143,7 @@ export class AirportTraffic {
         }
       });
       let startAt = Infinity;
+      let hurries = false;
       if (head >= 0) {
         if (this.still) startAt = asked;
         // The aircraft of agents share one taxiway: the next waits until the one that moves has ended.
@@ -1116,16 +1151,56 @@ export class AirportTraffic {
         else {
           const arriving = (headPad ? this.pads[head]! : this.slots[head]!).state === "wait-arrival";
           const route = headPad ? (arriving ? this.padArrival(head) : this.padDeparture(head)) : arriving ? this.arrival(head) : this.departure(head);
-          startAt = Math.max(asked, headPad ? -Infinity : this.freeAt, this.runwayFreeAt - this.runwayUse(route, arriving)[0]);
+          const before = this.runwayUse(route, arriving)[0];
+          startAt = Math.max(asked, headPad ? -Infinity : this.freeAt, this.runwayFreeAt - before);
+          // A shuttle that had to wait, or that others wait behind, hurries from the start; it reaches the runway
+          // sooner then, so it may set out later and still find it free.
+          if (headPad && (startAt > asked || this.queued(head, true, startAt))) {
+            hurries = true;
+            startAt = Math.max(asked, this.runwayFreeAt - wallMs(0, 0, before));
+          }
         }
       }
-      if (Math.min(endAt, startAt) > now) return;
-      if (endAt <= startAt) {
+      // A shuttle on its calm way that holds the runway when another aircraft begins to wait for it.
+      const [hurryAt, hurrying] = this.nextHurry();
+      if (Math.min(endAt, startAt, hurryAt) > now) return;
+      if (hurryAt <= endAt && hurryAt <= startAt) this.padHurries(hurrying, hurryAt);
+      else if (endAt <= startAt) {
         if (endingPad) this.padMoved(ending, endAt);
         else this.slotMoved(ending, endAt);
-      } else if (headPad) this.padStarts(head, startAt);
+      } else if (headPad) this.padStarts(head, startAt, hurries);
       else this.slotStarts(head, startAt);
     }
+  }
+
+  /** True if an aircraft other than this one (a pad with `pad`, else a stand) waits to move at `at`. */
+  private queued(self: number, pad: boolean, at: number): boolean {
+    const waits = (state: SlotState, since: number) => (state === "wait-arrival" || state === "wait-departure") && since <= at;
+    return this.slots.some((slot, k) => (pad || k !== self) && waits(slot.state, slot.at)) || this.pads.some((p, k) => (!pad || k !== self) && waits(p.state, p.at));
+  }
+
+  /**
+   * The first moment at which a shuttle that moves at its calm pace, and still holds the runway, has another aircraft
+   * waiting behind it; and which pad that is. Infinity and -1 if none.
+   */
+  private nextHurry(): [number, number] {
+    let best = Infinity;
+    let which = -1;
+    this.pads.forEach((pad, k) => {
+      if ((pad.state !== "arriving" && pad.state !== "departing") || pad.hurry !== Infinity) return;
+      let since = Infinity;
+      for (const slot of this.slots) if (slot.state === "wait-arrival" || slot.state === "wait-departure") since = Math.min(since, slot.at);
+      this.pads.forEach((other, j) => {
+        if (j !== k && (other.state === "wait-arrival" || other.state === "wait-departure")) since = Math.min(since, other.at);
+      });
+      const at = Math.max(pad.at, since);
+      const route = pad.state === "arriving" ? this.padArrival(k) : this.padDeparture(k);
+      if (at < pad.at + this.runwayUse(route, pad.state === "arriving")[1] && at < best) {
+        best = at;
+        which = k;
+      }
+    });
+    return [best, which];
   }
 
   private slotStarts(k: number, at: number): void {
@@ -1169,7 +1244,7 @@ export class AirportTraffic {
     this.version++;
   }
 
-  private padStarts(k: number, at: number): void {
+  private padStarts(k: number, at: number, hurries = false): void {
     const pad = this.pads[k]!;
     const leaving = pad.state === "wait-departure";
     if (this.still) {
@@ -1186,8 +1261,21 @@ export class AirportTraffic {
     const route = leaving ? this.padDeparture(k) : this.padArrival(k);
     pad.state = leaving ? "departing" : "arriving";
     pad.at = at;
-    this.runwayFreeAt = at + this.runwayUse(route, !leaving)[1] + RUNWAY_GAP_MS;
+    pad.hurry = hurries ? at : Infinity;
+    this.runwayFreeAt = wallMs(at, pad.hurry, this.runwayUse(route, !leaving)[1]) + RUNWAY_GAP_MS;
     if (leaving) this.standing++;
+    this.version++;
+  }
+
+  /** A shuttle that holds the runway hurries from `at` on, because another aircraft waits; the runway is free sooner. */
+  private padHurries(k: number, at: number): void {
+    const pad = this.pads[k]!;
+    const route = pad.state === "arriving" ? this.padArrival(k) : this.padDeparture(k);
+    const use = this.runwayUse(route, pad.state === "arriving")[1];
+    const calmFree = wallMs(pad.at, Infinity, use) + RUNWAY_GAP_MS;
+    pad.hurry = at;
+    // Only if the runway is still kept for it: an aircraft that set out meanwhile counted on that time.
+    if (this.runwayFreeAt === calmFree) this.runwayFreeAt = wallMs(pad.at, at, use) + RUNWAY_GAP_MS;
     this.version++;
   }
 

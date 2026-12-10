@@ -27,6 +27,7 @@ import {
   impactNearerRows,
   impactOf,
   impactTestTypes,
+  impactMappedTests,
   impactRows,
   IMPACT_SELECTED,
   ImpactBit,
@@ -453,10 +454,9 @@ export function impactHover(city: CityPackage | null, r: ImpactResult | null, no
 export function impactTestsOfDetails(city: CityPackage, r: ImpactResult | null, d: TypeDetails | null | undefined, id: string): ImpactTestTypes | null | undefined {
   if (!r || !d || d.id !== id) return undefined;
   if (!d.testsKnown) return null;
-  const lists = [d.tests, ...d.members.map((x) => x.tests)];
-  const tests = lists.flatMap((x) => x?.tests ?? []).map((t) => ({ testType: t.testType, testMethod: t.testMethod }));
-  // A capped list counts the rest in `total`: what the card says of the mapped tests holds for the listed ones only.
-  const unlisted = lists.reduce((sum, x) => sum + (x && Number.isFinite(x.total) ? Math.max(0, x.total - x.tests.length) : 0), 0);
+  // The classes come from `types` where the model gives them; otherwise a capped list leaves classes unnamed, and what
+  // the card says of the mapped tests holds for the named ones only.
+  const { tests, unlisted } = impactMappedTests([d.tests, ...d.members.map((x) => x.tests)]);
   return impactTestTypes(city, r, tests, undefined, unlisted);
 }
 

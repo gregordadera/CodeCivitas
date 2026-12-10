@@ -12,10 +12,10 @@
  *   alone is still an entry.
  * - **An agent start's time is approximate** (its hook runs apart from the end's): a pair begins at
  *   `min(start, end - ms)`, without `ms` at `min(start, end)`, so it never ends before it began.
- * - **States.** An end says done or failed. A start without an end runs while its AICB process runs (by its process ID),
- *   an agent's for at most `timelineRunningMs` of its tool (a quick tool 1 min, a command 10, a subagent 60); after
- *   that it is "without end": nobody wrote one, and nothing says why. An agent tool that was refused, blocked by a hook or
- *   cancelled gets no end at all, and that is common: so an agent's start without an end also stops running once the
+ * - **States.** An end says done or failed. A start without an end runs while its AICB process runs (by its process ID;
+ *   once seen gone, never again: Windows gives the ID to other processes), an agent's for at most `timelineRunningMs`
+ *   of its tool (a quick tool 1 min, a command 10, a subagent 60); after that it is "without end": nobody wrote one,
+ *   and nothing says why. An agent tool that was refused, blocked by a hook or cancelled gets no end at all, and that is common: so an agent's start without an end also stops running once the
  *   same agent (session and subagent) starts another call more than `TIMELINE_NEXT_CALL_MS` later. Tools of one
  *   message that run side by side start together; one that waits for another starts after it ended. Not so for a
  *   subagent (`Agent`, `Task`): it may work in the background while its agent goes on.
@@ -60,12 +60,16 @@ export const TIMELINE_SUBAGENT_RUNNING_MS = 60 * 60_000;
 export const TIMELINE_HORIZON_MS = 8 * 60 * 60_000;
 /** Calls kept, the newest. */
 export const TIMELINE_CALLS_KEPT = 20_000;
+/** Calls left once over `TIMELINE_CALLS_KEPT`: the newest. */
+export const TIMELINE_CALLS_TRIMMED = 18_000;
 /** Entries a view gets, the newest (and every running one besides). */
 export const TIMELINE_ENTRIES_SENT = 250;
 /** A later call of the same agent this much after an open start: that start no longer runs. */
 export const TIMELINE_NEXT_CALL_MS = 2_000;
 /** Two writers' times overlap when they come this close. */
 export const TIMELINE_LANE_SLACK_MS = 60_000;
+/** AICB processes remembered as gone. */
+const ENDED_KEPT = 1024;
 /** Symbols and paths per entry. */
 const IDS_SENT = 6;
 const PATHS_SENT = 4;
@@ -315,9 +319,24 @@ export class AgentTimeline {
   private agentEvents = false;
   /** The latest turn end of each agent (session and subagent, as `agentOf`). */
   private readonly turnEnds = new Map<string, number>();
+  /**
+   * AICB tracks (stems) whose process was seen gone: gone for good, though Windows may give its process ID to another
+   * process later. The oldest go above `ENDED_KEPT`.
+   */
+  private readonly ended: Set<string>;
   private seq = 0;
   /** Grows with every change. */
   version = 0;
+
+  /** `ended`: the tracks an earlier timeline of the same folder saw gone (`endedTracks`), when it is built anew. */
+  constructor(ended: Iterable<string> = []) {
+    this.ended = new Set(ended);
+  }
+
+  /** The AICB tracks whose process was seen gone. */
+  endedTracks(): ReadonlySet<string> {
+    return this.ended;
+  }
 
   get size(): number {
     return this.calls.size + [...this.footprints.values()].reduce((n, l) => n + l.length, 0);
@@ -422,10 +441,13 @@ export class AgentTimeline {
     if (changed) this.version++;
   }
 
-  /** Keeps the newest calls. */
+  /**
+   * Keeps the newest calls. Once over the bound it trims to `TIMELINE_CALLS_TRIMMED`: the sort runs once per that many
+   * calls, not with every line (rebuilding from 60,000 lines took tens of seconds).
+   */
   private bound(): void {
-    const over = this.size - TIMELINE_CALLS_KEPT;
-    if (over <= 0) return;
+    if (this.size <= TIMELINE_CALLS_KEPT) return;
+    const over = this.size - TIMELINE_CALLS_TRIMMED;
     const all = [...this.calls.values(), ...[...this.footprints.values()].flat()].sort((a, b) => lastOf(a) - lastOf(b) || a.seq - b.seq);
     const cut = lastOf(all[Math.min(over, all.length - 1)]!);
     this.forget(cut);
@@ -463,6 +485,11 @@ export class AgentTimeline {
     for (const c of calls) {
       const open = c.start !== undefined && c.end === undefined;
       if (sent.length >= max && !open) {
+        // Not made into an entry, but another solution's call is left out of the counts and lanes all the same.
+        if (this.otherSolution(c, options.placer)) {
+          counts.otherSolution++;
+          continue;
+        }
         more++;
         counts.calls++;
         this.span(spans, c.writer, timeOf(c), lastOf(c));
@@ -505,6 +532,18 @@ export class AgentTimeline {
       s.first = Math.min(s.first, first);
       s.last = Math.max(s.last, last);
     }
+  }
+
+  /**
+   * Whether an AICB call is about another solution than the one shown, as `entryOf` decides it, without placing its
+   * symbols: only a call that names its solution can be another's.
+   */
+  private otherSolution(c: Call, placer: TrailPlacer | null | undefined): boolean {
+    if (!placer || c.source !== "aicb") return false;
+    const line = c.footprint ?? ((c.end ?? c.start) as AicbTimelineLine);
+    const solution = c.footprint?.solution ?? (c.end as AicbTimelineLine | undefined)?.solution ?? (c.start as AicbTimelineLine | undefined)?.solution;
+    if (solution === undefined) return false;
+    return placer.place({ v: 1, t: line.t, time: line.time, session: line.session, tool: line.tool, symbols: [], asked: [], ok: true, solution }).state === "otherSolution";
   }
 
   /** The entry of a call at `now`; null for an AICB call of another solution. */
@@ -566,7 +605,14 @@ export class AgentTimeline {
    */
   private runs(c: Call, now: number, alive: (pid: number) => boolean, latest: ReadonlyMap<string, number>): boolean {
     const start = c.start!;
-    if (c.source === "aicb" && c.pid !== undefined) return alive(c.pid);
+    if (c.source === "aicb" && c.pid !== undefined) {
+      // A process seen gone stays gone: its ID may be another process's later.
+      if (this.ended.has(c.track)) return false;
+      if (alive(c.pid)) return true;
+      this.ended.add(c.track);
+      if (this.ended.size > ENDED_KEPT) this.ended.delete(this.ended.values().next().value!);
+      return false;
+    }
     // A subagent may work in the background while its agent goes on: only its own end, or the time, stops it.
     const subagent = SUBAGENT_TOOLS.has(c.tool.toLowerCase());
     if (!subagent && (latest.get(agentOf(c)) ?? -Infinity) > start.time + TIMELINE_NEXT_CALL_MS) return false;

@@ -93,6 +93,43 @@ describe("zoning file of a repository: the reader", () => {
     }
   });
 
+  it("recognises folder variables, UNC paths with slashes and build servers, but not web addresses", () => {
+    for (const text of [
+      "%USERPROFILE%\\shop",
+      "in %USERPROFILE%",
+      "%userprofile%/x",
+      "%APPDATA%\\x",
+      "%LOCALAPPDATA%\\x",
+      "%HOMEPATH%\\x",
+      "%ProgramFiles(x86)%\\x",
+      "$HOME/shop",
+      "${HOME}/shop",
+      "$HOME\\shop",
+      "//server/share",
+      "see //build-01.corp/drop/x",
+      "(//server/share)",
+      "/builds/group/shop/src/x.cs",
+      "at /builds/x",
+    ]) {
+      expect(namesAbsolutePath(text), text).toBe(true);
+    }
+    for (const text of [
+      "https://example.com/shop",
+      "see http://x/y",
+      "https://gitlab.com/builds/x",
+      "a//b/c",
+      "// comment",
+      "costs 50% of 100%",
+      "%PATH%",
+      "$HOME",
+      "$HOMEDIR/x",
+      "src/builds/x",
+      "t:Shop.Core|Shop.Builds.Runner",
+    ]) {
+      expect(namesAbsolutePath(text), text).toBe(false);
+    }
+  });
+
   it("checks every entry strictly and counts what it leaves out", () => {
     const good = shopEntries();
     const raw = [

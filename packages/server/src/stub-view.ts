@@ -43,7 +43,24 @@ export const STUB_VIEW_HTML = /* html */ `<!doctype html>
   var KIND = { Land: 0, Region: 1, City: 2, District: 3, Building: 4 };
   var canvas = document.getElementById("map"), ctx = canvas.getContext("2d");
   var $ = function (id) { return document.getElementById(id); };
-  var token = new URLSearchParams(location.search).get("token") || "";
+  // The token of the server, as the built window finds it (view/src/bridge/access.ts): a one-time code or the token in
+  // the address, which leaves the address at once, else the one this tab stored. Never kept in the address or history.
+  var TOKEN_KEY = "codecivitas_token", token = "";
+  function stored() { try { return sessionStorage.getItem(TOKEN_KEY) || ""; } catch (e) { return ""; } }
+  function store(t) { try { sessionStorage.setItem(TOKEN_KEY, t); } catch (e) {} }
+  function findToken(then) {
+    var params = new URLSearchParams(location.search), launch = params.get("launch"), given = params.get("token");
+    if (launch !== null || given !== null) {
+      params.delete("launch"); params.delete("token");
+      var rest = params.toString();
+      try { history.replaceState(history.state, "", location.pathname + (rest ? "?" + rest : "") + location.hash); } catch (e) {}
+    }
+    if (given) { store(given); return then(given); }
+    if (!launch) return then(stored());
+    fetch("/launch", { method: "POST", body: launch, cache: "no-store" })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (b) { var t = b && typeof b.token === "string" ? b.token : ""; if (t) store(t); then(t || stored()); }, function () { then(stored()); });
+  }
   var ws, viewId = null, generation = 0, lead = true, status = { state: "none" };
   var city = null, byId = new Map();
   var scene = { select: [], lens: "overview", focus: null, camera: null, open: null, marks: [] };
@@ -333,7 +350,11 @@ export const STUB_VIEW_HTML = /* html */ `<!doctype html>
 
   window.__codecivitas = { get scene() { return scene; }, get city() { return city; }, get arcs() { return arcs; }, get camera() { return cam; }, pick: pick, rect: rect };
   resize();
-  connect();
+  findToken(function (t) {
+    if (!t) { $("title").textContent = "This CodeCivitas window belongs to an earlier session, or its address is incomplete."; return; }
+    token = t;
+    connect();
+  });
 })();
 </script>
 </body>

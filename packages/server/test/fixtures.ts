@@ -42,15 +42,27 @@ export function shopWorkspace() {
 }
 
 /**
- * The address of the page as the browser ends up on it: the address the server starts a browser with carries a
- * one-time code (`?launch=`), which the page answers with a redirect to the address with the token.
+ * The address with the token that a page opened with `url` ends up connecting with: the address the server starts a
+ * browser with carries a one-time code (`?launch=`), which the page exchanges for the token (`redeemLaunch`).
  */
 export async function pageAddress(url: string): Promise<string> {
-  if (!new URL(url).searchParams.has("launch")) return url;
-  const r = await fetch(url, { redirect: "manual" });
-  const location = r.headers.get("location");
-  if (r.status !== 303 || !location) throw new Error(`HTTP ${r.status} for the launch address`);
-  return new URL(location, url).href;
+  const u = new URL(url);
+  const code = u.searchParams.get("launch");
+  if (code === null) return url;
+  const token = await redeemLaunch(url);
+  if (token === null) throw new Error("the launch code was refused");
+  return `${u.origin}/?token=${token}`;
+}
+
+/**
+ * What the page opened with a one-time code does (`view/src/bridge/access.ts`): `POST /launch` from its own origin,
+ * with the code as text; the token, or null when the server refuses the code.
+ */
+export async function redeemLaunch(url: string, headers: Record<string, string> = {}): Promise<string | null> {
+  const u = new URL(url);
+  const r = await fetch(`${u.origin}/launch`, { method: "POST", body: u.searchParams.get("launch") ?? "", headers: { origin: u.origin, "content-type": "text/plain;charset=UTF-8", ...headers } });
+  if (r.status !== 200) return null;
+  return ((await r.json()) as { token: string }).token;
 }
 
 type Auto = (m: ServerMessage & { type: "scene" }) => ViewReport | null;

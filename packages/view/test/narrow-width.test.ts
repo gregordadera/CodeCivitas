@@ -37,6 +37,16 @@ function sides(value: string | undefined): [number, number, number, number] {
   return [t!, r!, b!, l!];
 }
 
+describe("a line of the tab Chronicle", () => {
+  it("wraps what is under the name to two lines at most instead of cutting it off", () => {
+    const sub = rule(".item.chronicle-row .t span");
+    expect(sub.get("white-space")).toBe("normal");
+    expect(sub.get("-webkit-line-clamp")).toBe("2");
+    expect(sub.get("line-clamp")).toBe("2");
+    expect(sub.get("display")).toBe("-webkit-box");
+  });
+});
+
 describe("the bottom bar of a narrow window", () => {
   // The narrow rule over the bar's own: the gap between the buttons, for one, comes from there unless set again.
   const bar = new Map([...rule("#rail"), ...rule('body[data-layout="narrow"] #rail')]);

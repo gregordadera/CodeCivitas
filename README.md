@@ -7,7 +7,7 @@
 
 **Explore your codebase as a city, together with your AI agent.**
 
-> **Version 0.2.1 is out:** see [what is new](#new-in-021) and [Get started](#get-started).
+> **Version 0.2.2 is out:** see [what is new](#new-in-022) and [Get started](#get-started).
 
 English · [Deutsch](README.de.md)
 
@@ -90,6 +90,19 @@ card tells you what the class is, who uses it and what it uses.
   no longer used since your last visit.
 - **Keep notes.** Mark what you keep on purpose, and the city and your agent will remember it.
 - **In English and German.**
+
+## New in 0.2.2
+
+- **Impact names every test class.** With AICB 0.5.610.1 or later the lens Impact names each test class that reaches
+  the selected type, with how many of its test methods do, for example "5 test methods of MixerTests", not only the
+  first few tests. The card of the lens Tests names them too.
+- **The city stays where it is.** A district that grows no longer squeezes a building too close to its neighbour, so
+  nothing moves at the next start.
+- **Your view survives a short drop of the connection**, the list and the to-do pins follow every new analysis, and a
+  new analysis you ask for while one runs is no longer lost. "Who uses it?" says when AICB does not know a renamed
+  name, instead of "nobody".
+- **Share with the team from the window.** Your bookmarks and your zoning go into the repository file a clone opens
+  with, and after a `git pull` the window reads shared bookmarks again and asks before it follows a changed zoning.
 
 ## New in 0.2.1
 

@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { ModelStatus, Scenery, ViewMessage } from "@codecivitas/core";
 import {
   SCENERY_COOKIE,
+  SCENERY_NOTICE_KEY,
   SCENERY_TIMEOUT_MS,
   SceneryChoice,
   SceneryNotice,
@@ -282,7 +283,7 @@ describe("the words of the choice", () => {
       ["south", "South", false],
     ]);
     expect(view.options[1]!.title).toBe("Winter: snow, pine forest, dark rivers with ice along the banks, white mountains");
-    expect(view.options[0]!.title).toContain("for this solution");
+    expect(view.options[0]!.title).toBe("The landscape of this solution stays as it is; this note does not come back in this browser.");
     expect(sceneryNoticeView("woodland", true).options[0]!.title).toContain("in this browser");
     setLocale("de");
     expect(sceneryNoticeView("south").options.map((o) => o.label)).toEqual(["Süden behalten", "Wald und Wiese", "Winter"]);
@@ -322,6 +323,46 @@ describe("the note that offers the choice", () => {
     // Put aside is no choice: the next window offers it again.
     expect(b.choice.chosen).toBe(false);
     expect(new SceneryNotice(b.choice).update(false)).toBe(true);
+  });
+
+  it("shows once per browser: remembered when it opens, not offered again for another solution", () => {
+    const prefs = memory();
+    const a = make();
+    a.choice.statusChanged(ready());
+    const first = new SceneryNotice(a.choice, prefs);
+    // Waiting for the stage remembers nothing yet.
+    expect(first.update(true)).toBe(false);
+    expect(prefs.values[SCENERY_NOTICE_KEY]).toBeUndefined();
+    expect(first.update(false)).toBe(true);
+    expect(prefs.values[SCENERY_NOTICE_KEY]).toBe("1");
+    // In this window it stays until it is answered, also across a tour.
+    expect(first.update(true)).toBe(false);
+    expect(first.update(false)).toBe(true);
+    // A later window, the same or another solution without a choice: not again.
+    const b = make();
+    b.choice.statusChanged(ready());
+    expect(new SceneryNotice(b.choice, prefs).update(false)).toBe(false);
+    expect(new SceneryNotice(a.choice, prefs).update(false)).toBe(false);
+    // Storage that refuses: once for this window, as before.
+    const broken: SceneryStorage = { getItem: () => { throw new Error("blocked"); }, setItem: () => { throw new Error("blocked"); } };
+    expect(new SceneryNotice(b.choice, broken).update(false)).toBe(true);
+  });
+
+  it("counts a solution that has a choice as seen: whoever answered it for one does not get it for the next", () => {
+    const prefs = memory();
+    const answered = make();
+    answered.choice.statusChanged(ready("winter"));
+    expect(new SceneryNotice(answered.choice, prefs).update(false)).toBe(false);
+    expect(prefs.values[SCENERY_NOTICE_KEY]).toBe("1");
+    const next = make();
+    next.choice.statusChanged(ready());
+    expect(new SceneryNotice(next.choice, prefs).update(false)).toBe(false);
+    // A status before the model is ready says nothing about a choice.
+    const fresh = memory();
+    const loading = make();
+    loading.choice.statusChanged({ state: "loading", solution: "Shop.sln" } as ModelStatus);
+    new SceneryNotice(loading.choice, fresh).update(false);
+    expect(fresh.values[SCENERY_NOTICE_KEY]).toBeUndefined();
   });
 
   it("is offered in a browser that keeps the choice itself, until it has one", () => {

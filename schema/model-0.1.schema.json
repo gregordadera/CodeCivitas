@@ -17,6 +17,17 @@
         "solution": { "type": "string", "minLength": 1 },
         "filter": { "type": "string", "minLength": 1, "description": "Full path of the solution filter (.slnf) the analysis was made through, forward slashes; solution then names the filtered solution. Absent for a solution file." },
         "revision": { "type": "string" },
+        "counts": {
+          "type": "object",
+          "description": "How many of each the export holds, as its answer reports them.",
+          "properties": {
+            "projects": { "$ref": "#/$defs/count" },
+            "types": { "$ref": "#/$defs/count" },
+            "members": { "$ref": "#/$defs/count" },
+            "edges": { "$ref": "#/$defs/count" },
+            "memberEdges": { "$ref": "#/$defs/count" }
+          }
+        },
         "analyzedAt": { "type": "string", "format": "date-time" },
         "files": {
           "type": "array",
@@ -221,6 +232,7 @@
             "audited": { "$ref": "#/$defs/count" },
             "notAudited": { "type": "array", "items": { "type": "string" } },
             "unknown": { "type": "array", "items": { "type": "string" } },
+            "unknownWithoutRestore": { "$ref": "#/$defs/count", "description": "Of the projects in unknown, how many have no restore output (the ones analyses.references.notRead names)." },
             "noAuditData": { "type": "array", "items": { "type": "string" } },
             "narrowed": { "type": "array", "items": { "type": "string" } },
             "vulnerablePackages": { "$ref": "#/$defs/count" },
@@ -289,6 +301,8 @@
         "attributes": { "type": "array", "items": { "$ref": "#/$defs/attribute" }, "description": "Attributes written on the declarations, sorted by name (include attributes)." },
         "testedBy": { "type": "array", "items": { "$ref": "#/$defs/testedBy" }, "description": "The tests that reach it, strongest reason first, at most analyses.testedBy.cap (include testedBy)." },
         "testedByTotal": { "$ref": "#/$defs/count", "description": "How many tests reach it in all." },
+        "testedByTypes": { "type": "array", "items": { "$ref": "#/$defs/testedByType" }, "description": "The test classes among all tests that reach it, strongest reason first, then more methods, at most analyses.testedBy.typesCap (testedBy version 2). Their methods add up to testedByTotal unless testedByTypesTotal says the list is capped." },
+        "testedByTypesTotal": { "$ref": "#/$defs/count", "description": "How many test classes reach it in all; only where testedByTypes is capped." },
         "diagnostics": { "$ref": "#/$defs/diagnosticCounts", "description": "Compiler diagnostics on the lines of its declarations, on the innermost type (include diagnostics)." },
         "effects": { "$ref": "#/$defs/effectTokens", "description": "Side effects (include effects): the union over its members that carry effects, and the tokens no member causes itself. Empty: its members were analysed and touch nothing outside (verified pure). Absent: none of its members was analysed." },
         "effectsPropagated": { "$ref": "#/$defs/effectTokens", "description": "The tokens of effects that reach it only through calls; absent when every token is its own." },
@@ -365,6 +379,8 @@
         },
         "testedBy": { "type": "array", "items": { "$ref": "#/$defs/testedBy" } },
         "testedByTotal": { "$ref": "#/$defs/count" },
+        "testedByTypes": { "type": "array", "items": { "$ref": "#/$defs/testedByType" } },
+        "testedByTypesTotal": { "$ref": "#/$defs/count" },
         "effects": { "$ref": "#/$defs/effectTokens", "description": "Side effects of its code, its own and what reaches it through calls (include effects). Empty: analysed and touches nothing outside (verified pure). Absent: not analysed (a field, an auto-property, a member without a body)." },
         "effectsPropagated": { "$ref": "#/$defs/effectTokens", "description": "The tokens of effects its own body does not cause, which reach it only through a call; absent when none." },
         "effectsVia": {
@@ -600,6 +616,15 @@
         "testType": { "type": "string", "minLength": 1 },
         "testMethod": { "type": "string", "minLength": 1 },
         "reason": { "type": "string", "pattern": "^[a-z][a-zA-Z0-9]*(-[a-z][a-zA-Z0-9]*)*$", "description": "invokes, invokes-via, accesses, accesses-via, constructs, constructs-via; readers keep unknown reasons as written." }
+      }
+    },
+    "testedByType": {
+      "type": "object",
+      "description": "A test class among the tests that reach a node. From testedBy version 2 an inherited test method counts in each non-abstract class that runs it.",
+      "required": ["testType", "methods"],
+      "properties": {
+        "testType": { "type": "string", "minLength": 1 },
+        "methods": { "type": "integer", "minimum": 1, "description": "How many test methods of this class reach the node." }
       }
     },
     "memberEdgesCompact": {
@@ -961,6 +986,7 @@
         "uncovered": { "$ref": "#/$defs/count" },
         "candidates": { "$ref": "#/$defs/count" },
         "notMembers": { "$ref": "#/$defs/count" },
+        "limit": { "$ref": "#/$defs/count", "description": "How many items the export writes at most (refactorLimit); 0: every candidate." },
         "reachedOnlyThroughDispatch": { "$ref": "#/$defs/count" },
         "items": {
           "type": "array",
@@ -1059,6 +1085,8 @@
         "cap": { "$ref": "#/$defs/count" },
         "cappedTypes": { "$ref": "#/$defs/count" },
         "cappedMembers": { "$ref": "#/$defs/count" },
+        "typesCap": { "$ref": "#/$defs/count", "description": "Most test classes listed in testedByTypes per node (version 2)." },
+        "typesCapped": { "$ref": "#/$defs/count", "description": "Types and members whose testedByTypes is capped." },
         "meaning": { "type": "string" },
         "reasons": {
           "type": "array",

@@ -54,7 +54,8 @@ function randomJson(seed: number, depth = 0): string {
   return `${space()}${value(depth)}${space()}`;
 }
 
-describe("reading JSON in steps", () => {
+// Every random text read three times, down to one character a step: 2 s alone, more than 5 s under the whole suite.
+describe("reading JSON in steps", { timeout: 30_000 }, () => {
   it("gives what JSON.parse gives for models, piece by piece", () => {
     const models = [shopModel(), generateModel({ ...PRESETS.S, types: 600, seed: 2, members: true }), generateModel({ ...PRESETS.S, types: 300, shape: "tangled", seed: 5 })];
     for (const model of models) {

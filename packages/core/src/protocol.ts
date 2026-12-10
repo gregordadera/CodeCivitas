@@ -177,6 +177,22 @@ export interface ModelStatus {
    * own (they keep their own way in) and from older servers.
    */
   start?: StartInfo;
+  /**
+   * The files "Share with the team" writes (`share`), as the user finds them: relative to the root of the Git
+   * repository the solution lies in, else to the folder above the solution's, "/"-separated. Set while a solution is
+   * open whose folder the server may write into; absent for a model file opened on its own, a solution on a network
+   * share, the demo and older servers: the window then offers no button.
+   */
+  shareFiles?: ShareFiles;
+}
+
+/** What "Share with the team" writes: the user's own bookmarks or zoning. */
+export type ShareWhat = "bookmarks" | "zoning";
+
+/** The repository's files of a solution, as the user finds them (`ModelStatus.shareFiles`). */
+export interface ShareFiles {
+  bookmarks: string;
+  zoning: string;
 }
 
 /**
@@ -295,6 +311,26 @@ export interface ResurveyState {
    * measured.
    */
   fresh?: true;
+  /**
+   * The city plan was made by another CodeCivitas under other layout rules (another `metric` or schema), so the city was
+   * laid out anew in this run, and the old plan was copied beside the new one first. Absent otherwise; views must work
+   * without it (older servers).
+   */
+  newRules?: NewRulesInfo;
+}
+
+/** The city laid out anew because its plan was made under other layout rules (`ResurveyState.newRules`). */
+export interface NewRulesInfo {
+  /** When the old plan was replaced (ISO). */
+  at: string;
+  /** File name of the copy of the old plan, in the folder `plans` of the CodeCivitas home. */
+  backup: string;
+  /**
+   * The buildings stand in their districts in the order the old plan had them (trades by hand included), as far as the
+   * new lots allow. Absent when this CodeCivitas could not read the old plan (another schema): then only what is kept
+   * outside the plan stays (zoning, bookmarks, tours, to-dos, notes).
+   */
+  arranged?: true;
 }
 
 export const STATUS_WARNINGS_MAX = 5;
@@ -613,6 +649,13 @@ export interface NodeTestsInfo {
   tests: { testType: string; testMethod: string; reason: string }[];
   /** All tests that reach it; more than listed when the list is capped. */
   total: number;
+  /**
+   * The test classes among all its tests, with how many of their methods reach it (AICB testedBy version 2); absent
+   * from an older model. Complete unless `typesTotal` is there.
+   */
+  types?: { testType: string; methods: number }[];
+  /** How many test classes reach it in all, where `types` is capped. */
+  typesTotal?: number;
 }
 
 /** An entrance from outside on a member (`lens-security.ts`): whether a caller must sign in. */
@@ -1232,6 +1275,9 @@ export interface TodoItem {
  * beside the solution; the CodeCivitas home keeps the user's own, which wins once it is there. `zoning.origin` adopts
  * the repository's plan (the own one is set aside in the home) or brings the set-aside plan back.
  */
+/** Own plans the home keeps set aside per solution (`ZoningOrigin.setAside` and `earlier`); the oldest goes. */
+export const ZONING_SET_ASIDE_MAX = 5;
+
 export interface ZoningOrigin {
   /**
    * "repository": the city is laid out with the plan the repository brings, and the home has none of its own (a clone,
@@ -1242,13 +1288,26 @@ export interface ZoningOrigin {
   /** The repository brings a plan the server uses: its number of entries. Absent when it brings none or one left aside. */
   repositoryEntries?: number;
   /**
-   * With "own" only: the repository's plan differs from the own one. Compared by what decides the city: per target its
+   * The repository's plan differs from the one the city follows: with "own", from the own one; with "repository", the
+   * repository's file changed since the city took its plan (then `repositoryEntries` counts the file's entries). Compared by what decides the city: per target its
    * kind and, for the user and for agents, the form, place, ring and "keep the rule"; reasons, times and agent names do not
    * count, nor entries of types the comparison of two analyses saw go. The window offers to adopt it.
    */
   differs?: true;
   /** The own plan the last adoption set aside, while the home keeps it: when (ISO) and how many entries it holds. */
   setAside?: { at: string; entries: number };
+  /**
+   * The own plans set aside before `setAside`, newest first: the home keeps the last `ZONING_SET_ASIDE_MAX` (5) in all,
+   * and the oldest goes. `zoning.origin` with `back` and `at` brings one of them back. Absent while there is one or none.
+   */
+  earlier?: { at: string; entries: number }[];
+  /**
+   * The repository's plan changed on disk while the solution was open (a pull, another branch) and decides the city
+   * otherwise than the plan it follows now: when (ISO) the server noticed it. The window asks whether to apply it; the
+   * change is never applied on its own. `zoning.origin` with `adopt` applies it, with `later` the question goes until
+   * the file changes again. Absent from older servers.
+   */
+  repositoryChanged?: string;
   /**
    * When a window of this server last adopted the repository's plan or brought the set-aside one back (ISO): the steps
    * of the build mode taken before cannot be undone any more. Absent while nobody did.
@@ -1466,9 +1525,29 @@ export type ServerMessage =
   | { type: "lots"; requestId: string; free: FreeLotsInfo }
   /**
    * Answer to `zoning.origin`: the plan was switched. `entries`: the entries of the plan the city follows now. The city
-   * comes a moment later as a `city` message; every view gets the new `ModelStatus.zoningOrigin`.
+   * comes a moment later as a `city` message; every view gets the new `ModelStatus.zoningOrigin`. With `later` nothing
+   * was switched: the question about a changed plan of the repository is gone.
    */
-  | { type: "zoning.switched"; requestId: string; action: "adopt" | "back"; entries: number; origin: ZoningOrigin }
+  | { type: "zoning.switched"; requestId: string; action: "adopt" | "back" | "later"; entries: number; origin: ZoningOrigin }
+  /**
+   * Answer to `share`: the file of the repository was written (`changed`), or it held these bytes already. `file`: as the
+   * user finds it (`ShareFiles`). `count`: the bookmarks, or the entries of the zoning, the file holds now.
+   * `pathsLeftOut`: own bookmarks, entries or texts (reasons, agent names) left out because they named an absolute path
+   * of this machine; `unreadable`: those a clone would not read; `lost` (zoning): entries of types gone from the code.
+   * Never added to Git or committed: the user does that. Refused with `error`, code `share-refused` and a reason
+   * `share-*`, or code `no-solution`.
+   */
+  | {
+      type: "shared";
+      requestId: string;
+      what: ShareWhat;
+      file: string;
+      changed: boolean;
+      count: number;
+      pathsLeftOut: number;
+      unreadable: number;
+      lost?: number;
+    }
   | { type: "model.status"; status: ModelStatus }
   /**
    * `follow`: IDs of the previous city and the IDs they have in this one, for a new analysis in which types,
@@ -1578,6 +1657,12 @@ export type ServerMessage =
    */
   | { type: "resurveyed"; requestId?: string; resurvey: ResurveyInfo }
   /**
+   * The answer to `reanalyze`, to the window that asked, when the analysis cannot start at once: kept, it starts when
+   * the running analysis ends (`after: "analysis"`) or once the city being built is shown (`"city"`). `message` says
+   * so in English. Absent from older servers, which refuse with `error` code `busy` instead.
+   */
+  | { type: "reanalyze.queued"; requestId?: string; after: "analysis" | "city"; message: string }
+  /**
    * The lens data of the model shown, the answer to `codeFacts.request`. `facts` is null without a
    * model. Older servers drop the request; a view must work without it (the lenses Domain, Security and Health then
    * say that the server does not send their data).
@@ -1629,7 +1714,9 @@ export type ErrorValues = Record<string, string | number>;
  * by reason: `bookmark-invalid` nameMax, symbolsMax; `bookmark-limit`, `note-reason-long`, `note-limit`,
  * `todo-full` max; `bookmark-shared`, `tour-name-taken` name; `todo-unknown` id; `tour-no-station` station (from 1), total;
  * `tour-unknown` name, and saved (the saved tours, as a list) when there are any; `tour-disk-changed`,
- * `tour-disk-removed` file; `zoning-no-repository-plan`, `zoning-nothing-set-aside` none.
+ * `tour-disk-removed` file; `zoning-no-repository-plan`, `zoning-nothing-set-aside` none; `share-no-folder` none;
+ * `share-nothing`, `share-none-fits`, `share-too-large` what ("bookmarks" or "zoning"); `share-unusable` file (as the
+ * user finds it); `share-unreadable` file and count; `share-not-written` file.
  */
 export const ERROR_REASONS = [
   "bookmark-invalid",
@@ -1663,6 +1750,13 @@ export const ERROR_REASONS = [
   "tour-disk-removed",
   "zoning-no-repository-plan",
   "zoning-nothing-set-aside",
+  "share-no-folder",
+  "share-nothing",
+  "share-unusable",
+  "share-unreadable",
+  "share-none-fits",
+  "share-too-large",
+  "share-not-written",
 ] as const;
 export type ErrorReason = (typeof ERROR_REASONS)[number];
 
@@ -1793,9 +1887,17 @@ export type ViewMessage =
    * again. `back`: the set-aside plan is the user's own again; an own plan made since is set aside in its place.
    * Answered with `zoning.switched`; refused with `error`, code `bad-zoning` and reason `zoning-no-repository-plan`
    * (the repository brings no usable plan, or the city follows it already) or `zoning-nothing-set-aside`, or code
-   * `no-model`.
+   * `no-model`. `back` with `at` (`ZoningOrigin.setAside.at` or one of `earlier`) brings that plan back; without it,
+   * the newest. `adopt` also applies a changed plan of the repository while the city follows the repository's
+   * (`ZoningOrigin.repositoryChanged`); `later` drops that question until the file changes again.
    */
-  | { type: "zoning.origin"; requestId: string; action: "adopt" | "back" }
+  | { type: "zoning.origin"; requestId: string; action: "adopt" | "back" | "later"; at?: string }
+  /**
+   * "Share with the team": writes the user's own bookmarks (`bookmarks`) or zoning (`zoning`) into the repository's file
+   * beside the solution (`ModelStatus.shareFiles`), with the checks of `codecivitas bookmarks export` and
+   * `codecivitas zoning export`. Only the file: nothing is added to Git or committed. Answered with `shared`.
+   */
+  | { type: "share"; requestId: string; what: ShareWhat }
   /**
    * Proposals from the window. `create` makes a draft of the user (checked and previewed by the server);
    * `order` is the user's click that turns a draft into an order for the agent (or sends an open order again); only the
@@ -1839,9 +1941,11 @@ export type ViewMessage =
   | { type: "tour.save"; name?: string; reviewed: boolean; author?: string; overwrite?: boolean; requestId?: string }
   /**
    * The user asks for a new analysis now (the window's "Analyse again"). On way 2 the server starts
-   * one; the answer is the next `model.status` with `freshness.running`. Refused with `error`: code `no-provider` on
-   * way 1 (only the agent can analyse; the message says so), code `busy` while an analysis runs already (it is never
-   * stacked and not restarted; it has every change saved before it started) or a model is still being loaded or built.
+   * one; the answer is the next `model.status` with `freshness.running`. While an analysis runs already (it is never
+   * stacked and not restarted) or a model is still being loaded or built, the ask is kept and the answer is
+   * `reanalyze.queued`: one more analysis starts when that ends. Refused with `error`: code `no-provider` on way 1
+   * (only the agent can analyse; the message says so), code `busy` while the server closes. Older servers refuse
+   * with `busy` where newer ones answer `reanalyze.queued`.
    */
   | { type: "reanalyze"; requestId?: string }
   /**

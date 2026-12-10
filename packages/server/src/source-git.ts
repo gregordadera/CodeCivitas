@@ -109,6 +109,8 @@ export function gitEnv(env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv 
 export interface GitRun {
   stdout: string;
   code: number | null;
+  /** `onChunk` wanted no more output: Git was stopped there, so `code` says nothing about the call. */
+  stopped?: true;
 }
 
 /** Settings that keep the output stable whatever the user configured, and stop `status` from writing the index. */
@@ -120,10 +122,11 @@ export const GIT_TIMEOUT = "took longer than";
 
 /**
  * Runs Git and gives its output; `onChunk` reads it as it comes instead (a large diff is never held whole). Rejects
- * when Git is missing (ENOENT) or the time runs out (the process is killed). `low`: the process runs below normal
- * priority (a long read of the history must not slow the machine the user works on).
+ * when Git is missing (ENOENT) or the time runs out (the process is killed). `onChunk` returning `"stop"` wants no
+ * more: Git is killed and the call resolves with `stopped`. `low`: the process runs below normal priority (a long read
+ * of the history must not slow the machine the user works on).
  */
-export function runGit(git: string, cwd: string, args: string[], timeoutMs: number, onChunk?: (s: string) => void, low = false): Promise<GitRun> {
+export function runGit(git: string, cwd: string, args: string[], timeoutMs: number, onChunk?: (s: string) => void | "stop", low = false): Promise<GitRun> {
   return new Promise((resolve, reject) => {
     let child;
     try {
@@ -145,8 +148,19 @@ export function runGit(git: string, cwd: string, args: string[], timeoutMs: numb
       }
     }
     let out = "";
+    let stopped = false;
     child.stdout.setEncoding("utf8");
-    child.stdout.on("data", (s: string) => (onChunk ? onChunk(s) : (out += s)));
+    child.stdout.on("data", (s: string) => {
+      if (stopped) return;
+      if (!onChunk) {
+        out += s;
+        return;
+      }
+      if (onChunk(s) === "stop") {
+        stopped = true;
+        child.kill();
+      }
+    });
     const timer = setTimeout(() => {
       child.kill();
       reject(new Error(`git ${args[0]} ${GIT_TIMEOUT} ${timeoutMs} ms`));
@@ -157,7 +171,7 @@ export function runGit(git: string, cwd: string, args: string[], timeoutMs: numb
     });
     child.on("close", (code) => {
       clearTimeout(timer);
-      resolve({ stdout: out, code });
+      resolve(stopped ? { stdout: out, code, stopped: true } : { stdout: out, code });
     });
   });
 }

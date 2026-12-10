@@ -24,7 +24,7 @@
  * path of each of its instances.
  */
 
-import { Flag, NodeKind, type CityPackage } from "@codecivitas/core";
+import { DEFAULT_SCENERY, Flag, NodeKind, type CityPackage, type Scenery } from "@codecivitas/core";
 import { doorsAt, formOf, frontAnnexes } from "./building-shape.js";
 import { carParkBays, type CarParkSite } from "./car-parks.js";
 import { DecorKind, type Greens } from "./greens.js";
@@ -40,6 +40,7 @@ import {
 } from "./life-motion.js";
 import { ParkStyle } from "./park-kinds.js";
 import { furnitureSeed, parkFrame, parkFurniture, parkTrees, toWorld } from "./park-layout.js";
+import { SCENERY_LOOKS } from "./scenery.js";
 import { CAR_COLORS, PEOPLE_COLORS, TREE_COLORS, type Rgb } from "./town-colors.js";
 
 export interface Scatter {
@@ -227,13 +228,17 @@ const MEADOW_AREA_PER_TREE = 340;
 export const AVENUE_INSET = 1.3;
 const AVENUE_STEP = 11;
 
-/** Trees on free building land and along the ring roads. `cellSize` is the edge of a grid cell in metres. */
-export function scatterTrees(city: CityPackage, greens: Greens, cellSize = 120): Scatter {
+/**
+ * Trees on free building land and along the ring roads. `cellSize` is the edge of a grid cell in metres. The scenery
+ * colours their crowns (`SceneryLook.cityTrees`); every tree stands where it stands in the default scenery.
+ */
+export function scatterTrees(city: CityPackage, greens: Greens, cellSize = 120, scenery: Scenery = DEFAULT_SCENERY): Scatter {
   const out = new Collector();
   if (city.stage !== "full") return out.finish(city, cellSize);
+  const crowns = SCENERY_LOOKS[scenery].cityTrees ?? TREE_COLORS;
   const tree = (x: number, z: number, owner: number, rnd: () => number) => {
     const variant = rnd() < 0.28 ? TreeVariant.Pointed : TreeVariant.Round;
-    out.add(x, z, rnd() * Math.PI * 2, 0.62 + rnd() * 0.4, TREE_COLORS[Math.floor(rnd() * TREE_COLORS.length)]!, variant, owner, rnd());
+    out.add(x, z, rnd() * Math.PI * 2, 0.62 + rnd() * 0.4, crowns[Math.floor(rnd() * crowns.length)]!, variant, owner, rnd());
   };
 
   const perOwner = new Map<number, number>();
@@ -258,7 +263,7 @@ export function scatterTrees(city: CityPackage, greens: Greens, cellSize = 120):
       for (const t of parkTrees(style, hl, hs, rnd, furniture)) {
         const [tx, tz] = toWorld(frame, t.u, t.v);
         if (t.size > 0) {
-          out.add(tx, tz, rnd() * Math.PI * 2, t.size, TREE_COLORS[Math.floor(rnd() * TREE_COLORS.length)]!, TreeVariant.Round, owner, rnd());
+          out.add(tx, tz, rnd() * Math.PI * 2, t.size, crowns[Math.floor(rnd() * crowns.length)]!, TreeVariant.Round, owner, rnd());
         } else tree(tx, tz, owner, rnd);
       }
       continue;

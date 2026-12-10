@@ -21,6 +21,7 @@ import {
   type ConstructionKind,
 } from "../construction.js";
 import { formatNumber } from "../../ui/number.js";
+import { shareWords } from "../share-requests.js";
 import { w } from "../window-text.js";
 import { share, type WindowContext } from "./context.js";
 
@@ -33,8 +34,11 @@ export function setupPlacesPanel(ctx: WindowContext): void {
     get renderPlaces() { return renderPlaces; },
   });
 
+  /** The question before "Share with the team" writes the bookmarks into the repository is on screen. */
+  let shareAsked = false;
   const renderPlaces = () => {
-    const key = `${app.constructionVersion}:${ctx.constructionTick}:${ctx.siteFilter}|${JSON.stringify(app.todos)}|${ctx.todoFilter}|${ctx.todoShowDone}|${app.agent}|${app.bookmarks.map((b) => `${b.name}:${b.select.join(",")}:${b.lens}:${b.fromRepository ? "r" : ""}`).join("|")}|${history.size}|${history.position}|${app.mapView}|${ctx.minimapWanted}|${city()?.stage}|${city()?.nodeCount}`;
+    const shareKey = `${shareAsked}|${JSON.stringify(app.teamShare.files)}|${app.teamShare.asking ?? ""}|${app.teamShare.note("bookmarks")?.text ?? ""}`;
+    const key = `${shareKey}|${app.constructionVersion}:${ctx.constructionTick}:${ctx.siteFilter}|${JSON.stringify(app.todos)}|${ctx.todoFilter}|${ctx.todoShowDone}|${app.agent}|${app.bookmarks.map((b) => `${b.name}:${b.select.join(",")}:${b.lens}:${b.fromRepository ? "r" : ""}`).join("|")}|${history.size}|${history.position}|${app.mapView}|${ctx.minimapWanted}|${city()?.stage}|${city()?.nodeCount}`;
     rebuild("places", key, (body) => {
       // Buildings under construction since the last commit: the list of sites, most recent first.
       const head = city()?.stage === "full" ? constructionSummary(app.construction) : null;
@@ -117,8 +121,41 @@ export function setupPlacesPanel(ctx: WindowContext): void {
         }, { cls: "remove", title: w("cmdUnbookmark", { name: b.name }), attrs: { "aria-label": w("cmdUnbookmark", { name: b.name }) } });
         body.append(h(doc, "div", { cls: "row-item" }, item(`★ ${b.name}`, describeBookmark(b, labelOfId), () => goBookmark(b.name)), remove));
       }
-      if (!lacks("save")) body.append(h(doc, "div", { cls: "acts" }, button(doc, w("saveView"), openBookmarkForm, { title: w("saveViewHint") })));
-      if (!lacks("save") && own.length > 0) body.append(para(w("bookmarksShareHint"), "note"));
+      // "Share with the team" where the server names the repository's file (a solution in a folder of this machine);
+      // elsewhere the way by the command line, as before.
+      const file = lacks("save") || own.length === 0 ? null : (app.teamShare.files?.bookmarks ?? null);
+      if (file === null) shareAsked = false;
+      const words = file !== null ? shareWords("bookmarks", file) : null;
+      if (!lacks("save")) {
+        const acts = h(doc, "div", { cls: "acts" }, button(doc, w("saveView"), openBookmarkForm, { title: w("saveViewHint") }));
+        if (words && !shareAsked) {
+          const shareButton = button(doc, words.button, () => {
+            shareAsked = true;
+            renderPlaces();
+          }, { title: words.title });
+          shareButton.disabled = app.teamShare.asking !== null;
+          acts.append(shareButton);
+        }
+        body.append(acts);
+      }
+      if (words && shareAsked) {
+        // The question names the file before anything is written.
+        body.append(para(words.question, ""), h(doc, "div", { cls: "acts" },
+          button(doc, words.confirm, () => {
+            shareAsked = false;
+            app.teamShare.share("bookmarks");
+            renderPlaces();
+          }, { cls: "primary" }),
+          button(doc, words.cancel, () => {
+            shareAsked = false;
+            renderPlaces();
+          }),
+        ));
+      }
+      if (words) {
+        const said = app.teamShare.asking === "bookmarks" ? app.teamShare.busyText : (app.teamShare.note("bookmarks")?.text ?? null);
+        if (said) body.append(para(said, "note"));
+      } else if (!lacks("save") && own.length > 0) body.append(para(w("bookmarksShareHint"), "note"));
       if (shared.length > 0) {
         section(body, w("sharedBookmarks"));
         body.append(para(w("sharedBookmarksText"), "note"));

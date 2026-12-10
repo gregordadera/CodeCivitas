@@ -6,10 +6,13 @@ import {
   airportSite,
   arrivalRoute,
   GLOW_MS,
+  HURRY,
+  HURRY_RAMP_MS,
   PAD_LINGER_MS,
   PAD_PAUSE_MS,
   padPose,
   pickAircraft,
+  routeMs,
   RUNWAY_GAP_MS,
   shuttleArrivalRoute,
   shuttleDepartureRoute,
@@ -18,6 +21,7 @@ import {
   type AircraftPhase,
   type AirportSide,
   type AirportSite,
+  wallMs,
 } from "../src/render/airport.js";
 
 const LAND: [number, number, number, number] = [0, 0, 1056, 1341];
@@ -291,6 +295,126 @@ describe("tool calls at the airport", () => {
     // From there on it flies as always.
     traffic.setCalls([call("x", "Codex")], 9000);
     expect(traffic.shuttles[0]!.phase).toBe("taxi-out");
+  });
+});
+
+describe("a queue at the runway", () => {
+  /** Plays the traffic in steps of 50 ms; per pad when it first touched down and first stood; the most on the runway. */
+  const play = (traffic: AirportTraffic, from: number, to: number, script: (t: number) => void = () => {}) => {
+    const touchdown: number[] = [];
+    const stood: number[] = [];
+    const gone: number[] = [];
+    let most = 0;
+    let jump = 0;
+    let before = traffic.shuttles.map((s) => ({ ...s }));
+    for (let t = from; t <= to; t += 50) {
+      script(t);
+      traffic.update(t);
+      most = Math.max(most, onRunway(traffic));
+      traffic.shuttles.forEach((s, k) => {
+        if (s.phase === "landing" && touchdown[k] === undefined) touchdown[k] = t;
+        if (s.phase === "gate" && stood[k] === undefined) stood[k] = t;
+        if (s.phase === "away" && before[k]!.phase !== "away" && gone[k] === undefined) gone[k] = t;
+        // The fastest a hurried shuttle goes, with room: never a jump.
+        const was = before[k]!;
+        if (s.phase !== "away" && was.phase !== "away" && was.phase !== "gate" && s.phase !== "gate") jump = Math.max(jump, Math.hypot(s.x - was.x, s.y - was.y, s.z - was.z));
+      });
+      before = traffic.shuttles.map((s) => ({ ...s }));
+    }
+    return { touchdown, stood, gone, most, jump };
+  };
+
+  it("leaves a shuttle alone at its calm pace", () => {
+    const traffic = new AirportTraffic(site);
+    traffic.setCalls([call("a")], 0);
+    const { touchdown, stood, jump } = play(traffic, 0, 40_000);
+    const route = shuttleArrivalRoute(site, 0);
+    expect(touchdown[0]).toBe(Math.ceil((route.phaseStart("landing") * 1000) / 50) * 50);
+    expect(stood[0]).toBe(Math.ceil(inMs(0) / 50) * 50);
+    expect(jump).toBeLessThan(35 * 0.05 + 0.01);
+    // A second call of the same agent after the first stands: nobody waits, so it is calm too.
+    traffic.setCalls([call("a"), call("b")], 40_000);
+    expect(play(traffic, 40_000, 80_000).stood[1]).toBe(40_000 + Math.ceil(inMs(1) / 50) * 50);
+  });
+
+  it("hurries the small aircraft while another waits: two agents calling together, the second lands soon after its call", () => {
+    const traffic = new AirportTraffic(site);
+    traffic.setCalls([call("a")], 0);
+    traffic.setCalls([call("a"), call("x", "Codex")], 500);
+    const { touchdown, stood, most, jump } = play(traffic, 500, 60_000);
+    expect(most).toBe(1);
+    // At the calm pace the second waited for the first to be clear of the runway (2.5 s after it turned off) and the
+    // rest between two movements: it touched down about 21 s after its call and stood after about 35 s.
+    const route = shuttleArrivalRoute(site, 0);
+    const calmTouchdown = (route.phaseStart("taxi-in") + 2.5) * 1000 + RUNWAY_GAP_MS + route.phaseStart("landing") * 1000;
+    expect(calmTouchdown - 500).toBeGreaterThan(20_000);
+    expect(touchdown[1]! - 500).toBeLessThan(14_000);
+    expect(stood[1]! - 500).toBeLessThan(22_000);
+    // The first set out alone, calm, and hurried once the second waited: it stands sooner than alone.
+    expect(touchdown[0]).toBeLessThan(shuttleArrivalRoute(site, 0).phaseStart("landing") * 1000);
+    expect(touchdown[0]).toBeGreaterThan((shuttleArrivalRoute(site, 0).phaseStart("landing") * 1000) / HURRY);
+    expect(stood[0]).toBeLessThan(inMs(0) - 5000);
+    // Faster, but without a jump: at most the fastest calm speed times the hurry.
+    expect(jump).toBeLessThan(35 * HURRY * 0.05 + 0.01);
+  });
+
+  it("lets departures in a row go sooner, one at a time on the runway", () => {
+    const traffic = new AirportTraffic(site);
+    traffic.setCalls(["A", "B", "C", "D"].map((agent) => call(`c-${agent}`, agent)), 0, false);
+    traffic.setCalls([], 10_000);
+    const { gone, most } = play(traffic, 10_000, 200_000);
+    expect(most).toBe(1);
+    const last = Math.max(...gone);
+    // The calm pace needed four departures with the rest of the runway between them.
+    expect(last - 10_000).toBeLessThan(4 * (outMs(0) + RUNWAY_GAP_MS) - 15_000);
+    // Every one of them left.
+    expect(gone.filter((t) => t !== undefined).length).toBe(4);
+  });
+
+  it("shows the same at a time however often it was asked, also while it hurries", () => {
+    const script = (traffic: AirportTraffic, t: number) => {
+      if (t === 0) traffic.set([{ name: "Claude", working: true }], t);
+      if (t === 1000) traffic.setCalls([call("a")], t);
+      if (t === 4000) traffic.setCalls([call("a"), call("x", "Codex")], t);
+      if (t === 9000) traffic.setCalls([call("a"), call("x", "Codex"), call("y", "Codex #2")], t);
+      if (t === 40_000) traffic.setCalls([call("x", "Codex")], t);
+      if (t === 41_000) traffic.setCalls([], t);
+      if (t === 42_000) traffic.set([], t);
+    };
+    const often = new AirportTraffic(site);
+    const rarely = new AirportTraffic(site);
+    for (let t = 0; t <= 150_000; t += 50) {
+      script(often, t);
+      often.update(t);
+      if (t % 1000 === 0) script(rarely, t);
+      if (t % 13_000 === 0) rarely.update(t);
+      if (t % 5000 === 0) {
+        rarely.update(t);
+        expect(rarely.shuttles).toEqual(often.shuttles);
+        expect(rarely.aircraft).toEqual(often.aircraft);
+      }
+    }
+    expect(phases(often)).toEqual(["away", "away", "away", "away"]);
+  });
+
+  it("speeds up evenly: the route time and the clock time are each other's inverse", () => {
+    expect(routeMs(1000, Infinity, 5000)).toBe(4000);
+    expect(wallMs(1000, Infinity, 4000)).toBe(5000);
+    for (const [start, hurry] of [[0, 0], [1000, 3000], [0, 250]] as const) {
+      let before = routeMs(start, hurry, start);
+      let pace = 1;
+      for (let t = start + 10; t < start + 20_000; t += 10) {
+        const r = routeMs(start, hurry, t);
+        expect(wallMs(start, hurry, r)).toBeCloseTo(t, 6);
+        const now = (r - before) / 10;
+        // The pace never falls, never jumps by more than the ramp allows, and ends at HURRY.
+        expect(now).toBeGreaterThanOrEqual(pace - 1e-9);
+        expect(now - pace).toBeLessThanOrEqual(((HURRY - 1) * 10) / HURRY_RAMP_MS + 1e-9);
+        pace = now;
+        before = r;
+      }
+      expect(pace).toBeCloseTo(HURRY, 9);
+    }
   });
 });
 

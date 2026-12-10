@@ -36,15 +36,27 @@ import { MODEL_SCHEMA, type Model, type Project } from "../model.js";
 import { normalizeModel } from "../normalize.js";
 import { rimsWanted } from "./landscape.js";
 import { indexPlan, plannedWays, planNode } from "./plan.js";
+import { carryArrangement, outdatedPlan } from "./plan-carry.js";
 import type { LayoutOptions, LayoutResult } from "./layout-common.js";
 import { layoutPass } from "./layout-pass.js";
 
 export { plazaSide, type LayoutOptions, type LayoutReport, type LayoutResult } from "./layout-common.js";
 export { CITY_LINKS_MAX, MINOR_CROSSINGS_MAX } from "./layout-ways.js";
 
-/** Lays out the city for a derived model. */
+/**
+ * Lays out the city for a derived model. A plan made under other rules (another `metric` or schema, `outdatedPlan`)
+ * cannot be followed: the city is laid out anew, and then once more with the buildings arranged in their districts as
+ * the old plan had them (`carryArrangement`), so what was moved by hand stays among its neighbours. `report.outdated`
+ * says so.
+ */
 export function layoutCity(derived: Derived, options: LayoutOptions = {}): LayoutResult {
-  return layout(derived, options, "full");
+  const old = outdatedPlan(options.plan);
+  if (!old) return layout(derived, options, "full");
+  const fresh = layout(derived, { ...options, plan: null }, "full");
+  const carried = carryArrangement(fresh.plan, old, options.zoning);
+  const result = carried.moved > 0 ? layout(derived, { ...options, plan: carried.plan }, "full") : fresh;
+  result.report.outdated = { schema: old.schema, metric: old.metric, buildings: carried.buildings, moved: carried.moved };
+  return result;
 }
 
 export interface SiteInput {

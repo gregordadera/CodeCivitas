@@ -8,7 +8,7 @@ import { DEFAULT_SCENERY, Flag, NodeKind, type CityPackage, type Scenery } from 
 import { airportSite, AirportTraffic, sameSite } from "../../airport.js";
 import { spireOf } from "../../building-shape.js";
 import { buildCityIndex, tileOfInstance } from "../../city-index.js";
-import { growthSeconds } from "../../growth.js";
+import { growthSeconds, sinkPlan } from "../../growth.js";
 import { labelCandidates, LabelKind, tallSpires } from "../../labels-layout.js";
 import { buildLandScene } from "../../land-scene.js";
 import { pictureOfDrag } from "../../preview.js";
@@ -175,13 +175,19 @@ export class FlatCity {
     this.repaintAll();
   }
 
-  grow(starts: Float32Array | null, riseSeconds = 0.8): Promise<void> {
+  /**
+   * With `sinkSeconds` what will rise goes away first, as the city lets it sink (`sinkPlan`): over that time a rising
+   * building shrinks to the middle of its lot along the curve it rises by, a growing tile fades out. Where the map may
+   * not move by itself (reduced motion) it is gone at once, as without it.
+   */
+  grow(starts: Float32Array | null, riseSeconds = 0.8, sinkSeconds = 0): Promise<void> {
     const index = this.map.index;
     this.endGrowth();
     if (!index || !starts) return Promise.resolve();
     if (starts.length !== index.city.nodeCount) throw new Error(`grow: expected ${index.city.nodeCount} entries, got ${starts.length}`);
     const total = growthSeconds(starts, riseSeconds);
     if (total <= 0) return Promise.resolve();
+    this.map.growSink = sinkSeconds > 0 && this.host.canAnimate() ? (sinkPlan(starts, sinkSeconds)?.seconds ?? 0) : 0;
     // Some stand from the first frame (`STANDS`), some rise: only those rise, one by one, over the map that stands.
     const rising = risingOf(index.order, index.buildingCount, starts, riseSeconds);
     if (rising) {
@@ -281,6 +287,7 @@ export class FlatCity {
     const rose = this.map.growNodes !== null;
     this.map.growTiles = null;
     this.map.growNodes = null;
+    this.map.growSink = 0;
     // The risen buildings go back into their tiles.
     if (rose && this.map.state !== "disposed") this.applyStates(this.map.drawnStates);
     const done = this.growDone;

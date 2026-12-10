@@ -96,8 +96,13 @@ export class AicbProvider implements ModelProvider {
   private readonly exports = new Map<string, LastExport>();
   /** The solutions as the calls named them, per key: what `close` closes. */
   private readonly solutions = new Map<string, string>();
-  /** Solutions (path keys) whose domain map was written since their last export. */
-  private readonly configured = new Set<string>();
+  /**
+   * Solutions (path keys) whose domain map or layer rules were written since their last export, each with the number
+   * of its last write (`configuredNo`): an export clears only a mark that was there when it started, so a write while
+   * it runs (which it may not have read) still makes the next export refresh and write the file.
+   */
+  private readonly configured = new Map<string, number>();
+  private configuredNo = 0;
   /** Solutions (path keys) whose session a runtime call refreshed since their last export. */
   private readonly refreshed = new Set<string>();
   /** Solutions (path keys) AICB holds an analysis of: an export that loaded, a refresh or a runtime call answered. */
@@ -284,7 +289,7 @@ export class AicbProvider implements ModelProvider {
     const lastWords = forwardLines(transport, options.log);
     const childOf = keepChild(transport);
 
-    const client = new Client({ name: "codecivitas", version: "0.2.1" });
+    const client = new Client({ name: "codecivitas", version: "0.2.2" });
     try {
       await client.connect(transport);
     } catch (e) {
@@ -359,7 +364,8 @@ export class AicbProvider implements ModelProvider {
     this.solutions.set(key, input.solution);
     const last = this.exports.get(key);
     // The domain map was written since (`applyDomainRules`): the analysis AICB holds is older than its files.
-    const configured = this.configured.has(key);
+    const configuredAt = this.configured.get(key);
+    const configured = configuredAt !== undefined;
     let call = withKnownParts(this.refusals, this.version, input);
     const same = !configured && !!last && last.outputPath === input.outputPath && last.parts === partsKey(call.include) && sameFile(last);
     if ((last || configured) && this.canRefresh) {
@@ -411,7 +417,8 @@ export class AicbProvider implements ModelProvider {
     const written = fileStamp(input.outputPath);
     if (written) this.exports.set(key, { outputPath: input.outputPath, ...written, parts: partsKey(call.include), result: summary });
     else this.exports.delete(key);
-    this.configured.delete(key);
+    // Only the mark this export started with: rules written while it ran are for the next one.
+    if (this.configured.get(key) === configuredAt) this.configured.delete(key);
     this.refreshed.delete(key);
     return summary;
   }
@@ -422,7 +429,7 @@ export class AicbProvider implements ModelProvider {
    */
   async applyDomainRules(solution: string, rulesJson: string, options: ExportOptions = {}): Promise<DomainRulesResult> {
     const result = await solutionConfig.applyDomainRules(this.caller, solution, rulesJson, options);
-    this.configured.add(solutionKey(solution));
+    this.configured.set(solutionKey(solution), ++this.configuredNo);
     return result;
   }
 
@@ -432,7 +439,7 @@ export class AicbProvider implements ModelProvider {
    */
   async applyLayerRules(solution: string, rulesJson: string, options: LayerRulesOptions = {}): Promise<LayerRulesResult> {
     const result = await solutionConfig.applyLayerRules(this.caller, solution, rulesJson, options);
-    this.configured.add(solutionKey(solution));
+    this.configured.set(solutionKey(solution), ++this.configuredNo);
     return result;
   }
 

@@ -1,12 +1,12 @@
 // The agent's timeline in the server: the trail folder as an AICB with events and its trace hook leave it (the shape of
 // the example AICB sent, with neutral paths), the footprint fallback, the server's own AICB, the cleaning of old event
 // files, and the trail message unchanged by the event files. Real files in a temp home.
-import { appendFileSync, existsSync, mkdtempSync, utimesSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdtempSync, unlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import type { Model, ServerMessage, TypeNode } from "@codecivitas/core";
-import { TRAIL_KEEP_MS, TrailFolder } from "../src/trail-folder.js";
+import { sortTimelineFiles, TimelineReader, type Model, type ServerMessage, type TypeNode } from "@codecivitas/core";
+import { TRAIL_FILES_MAX, TRAIL_KEEP_MS, TrailFolder } from "../src/trail-folder.js";
 import { ServerTrail, trailFolderFor } from "../src/trail.js";
 import { cleanTimelineLine } from "../src/timeline.js";
 
@@ -194,6 +194,40 @@ describe("the timeline of a trail folder", () => {
     expect(line.source === "agent" && line.detail!.length).toBe(200);
     const end = cleanTimelineLine({ ev: 1, t: "x", time: now + 60_000, kind: "turn-end", source: "agent", harness: "claude-code", agentSession: "s ", subagent: "b".repeat(500) }, now);
     expect(end).toEqual({ ev: 1, t: "x", time: now, kind: "turn-end", source: "agent", harness: "claude-code", agentSession: "s ", subagent: "b".repeat(120) });
+  });
+});
+
+describe("a trail folder with more files than are read", () => {
+  it("reads those changed last, so an AICB still writing is not left out, and never reads a file again from its start", () => {
+    const dir = temp();
+    const now = Date.now();
+    const line = (call: string, kind: string) => JSON.stringify({ ev: 1, t: new Date(now - 1000).toISOString(), kind, source: "aicb", session: "s", call, tool: "find_symbol", asked: ["X"] }) + "\n";
+    // The AICB's file comes first by name; the agents' files after it, changed an hour ago.
+    const aicb = join(dir, "4321-20261209T080000Z.events.ndjson");
+    writeFileSync(aicb, line("c1", "start") + line("c1", "end"));
+    const hourAgo = new Date(now - 3600_000);
+    const agentFile = (i: number) => join(dir, `agent-claude-code-s${String(i).padStart(3, "0")}.events.ndjson`);
+    for (let i = 0; i < TRAIL_FILES_MAX - 1; i++) {
+      writeFileSync(agentFile(i), "");
+      utimesSync(agentFile(i), hourAgo, hourAgo);
+    }
+    const folder = new TrailFolder(dir, { list: sortTimelineFiles, reader: new TimelineReader(), firstWithinMs: 8 * 3600_000 });
+    const read = () => folder.read(now).lines.map((l) => `${l.line.call}:${l.line.kind}`);
+    expect(read()).toEqual(["c1:start", "c1:end"]);
+    // One file more than are read: the AICB's is still read, it changed last.
+    const halfHourAgo = new Date(now - 1800_000);
+    writeFileSync(agentFile(999), "");
+    utimesSync(agentFile(999), halfHourAgo, halfHourAgo);
+    appendFileSync(aicb, line("c2", "start"));
+    expect(read()).toEqual(["c2:start"]);
+    appendFileSync(aicb, line("c2", "end"));
+    expect(read()).toEqual(["c2:end"]);
+    // Left out for a while, unchanged: it keeps its place and is not read again when it is back among those read.
+    const past = new Date(now - 7200_000);
+    utimesSync(aicb, past, past);
+    expect(read()).toEqual([]);
+    unlinkSync(agentFile(0));
+    expect(read()).toEqual([]);
   });
 });
 

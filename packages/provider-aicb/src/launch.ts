@@ -22,17 +22,38 @@ export const VERSION_PROBE_MS = 5_000;
  */
 export function probeVersion(executable: string, args: readonly string[], timeoutMs: number = VERSION_PROBE_MS, env: Record<string, string> = {}): Promise<string | null> {
   const probeArgs = [...args.filter((a) => a !== "mcp"), "--version"];
-  // A .cmd or .bat shim runs only through the shell on Windows.
-  const shell = process.platform === "win32" && /\.(cmd|bat)$/i.test(executable);
+  // A .cmd or .bat shim runs only through cmd.exe on Windows; its command line is quoted here (`batchCommandLine`), so a
+  // path with spaces works.
+  const batch = process.platform === "win32" && /\.(cmd|bat)$/i.test(executable);
+  const file = batch ? (process.env.ComSpec ?? "cmd.exe") : executable;
+  const fileArgs = batch ? ["/d", "/s", "/c", `"${batchCommandLine(executable, probeArgs)}"`] : probeArgs;
   return new Promise((resolve) => {
     try {
-      execFile(executable, probeArgs, { timeout: timeoutMs, windowsHide: true, shell, env: { ...inheritedEnvironment(), ...env } }, (error, stdout) => {
+      execFile(file, fileArgs, { timeout: timeoutMs, windowsHide: true, windowsVerbatimArguments: batch, env: { ...inheritedEnvironment(), ...env } }, (error, stdout) => {
         resolve(error && !stdout ? null : versionOfOutput(String(stdout)));
       });
     } catch {
       resolve(null);
     }
   });
+}
+
+/** The characters cmd.exe gives a meaning of its own, escaped with `^` outside of quotes. */
+const CMD_META = /([()\][%!^"`<>&|;, *?])/g;
+
+/**
+ * The command line that runs a .cmd or .bat file through `cmd.exe /d /s /c "<line>"`, each part kept whole whatever it
+ * holds (spaces, quotes, `&`, `%`). The path is escaped for cmd.exe; each argument is quoted as a program reads its
+ * arguments (backslashes before a quote doubled), then escaped for cmd.exe twice, because the batch file passes its
+ * arguments (`%*`) through cmd.exe once more. As cross-spawn does it.
+ */
+export function batchCommandLine(file: string, args: readonly string[]): string {
+  return [file.replace(CMD_META, "^$1"), ...args.map(batchArgument)].join(" ");
+}
+
+function batchArgument(arg: string): string {
+  const quoted = `"${arg.replace(/(\\*)"/g, '$1$1\\"').replace(/(\\*)$/, "$1$1")}"`;
+  return quoted.replace(CMD_META, "^$1").replace(CMD_META, "^$1");
 }
 
 /**

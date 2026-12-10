@@ -573,6 +573,8 @@
         bottom: 0;
         width: 8px;
         cursor: ew-resize;
+        /* A finger or a pen drags the grip; the page does not scroll or zoom under it. */
+        touch-action: none;
       }
       :where(:root:not(.reduced-motion)) #panel.opening {
         animation: panel-in 120ms ease-out;
@@ -884,6 +886,15 @@
       }
       .layer-styles .item .t span {
         white-space: normal;
+      }
+      /* A line of the tab Chronicle: what is under the name wraps to two lines at most; the whole of it is its tip. */
+      .item.chronicle-row .t span {
+        white-space: normal;
+        overflow-wrap: anywhere;
+        display: -webkit-box;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 2;
+        line-clamp: 2;
       }
       .row-item {
         display: flex;
@@ -3154,6 +3165,8 @@
         bottom: 0;
         width: 8px;
         cursor: ew-resize;
+        /* A finger or a pen drags the grip; the page does not scroll or zoom under it. */
+        touch-action: none;
       }
       #anchor {
         position: absolute;
@@ -3437,6 +3450,45 @@
       #build-bar[hidden] {
         display: none;
       }
+      /*
+       * The repository's zoning changed on disk (a pull): the question "apply it?" at the top of the city, where the
+       * bar of the build mode stands (which asks the same while it is on). Never while presenting.
+       */
+      #zoning-notice {
+        position: absolute;
+        z-index: 4;
+        left: calc(var(--city-l) + var(--city-w) / 2);
+        top: calc(var(--city-t) + 10px);
+        transform: translateX(-50%);
+        width: max-content;
+        max-width: min(560px, calc(var(--city-w) - 32px));
+        box-sizing: border-box;
+        padding: 8px 12px 8px 14px;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 6px 12px;
+        border-left: 3px solid var(--accent);
+        box-shadow: 0 2px 10px rgb(0 0 0 / 0.12);
+        font-size: 13px;
+      }
+      #zoning-notice[hidden] {
+        display: none;
+      }
+      #zoning-notice .words {
+        flex: 1 1 auto;
+        min-width: 0;
+        overflow-wrap: anywhere;
+      }
+      #zoning-notice .actions {
+        display: flex;
+        gap: 6px;
+        margin-left: auto;
+      }
+      #zoning-notice .actions button {
+        padding: 3px 10px;
+        white-space: nowrap;
+      }
       /* Beside a window wide enough for the card: the bar stays in the part of the city the card leaves free, so a
          longer language wraps the bar instead of running under the card. */
       body:not([data-layout="narrow"]) #build-bar {
@@ -3605,6 +3657,24 @@
       #lost-notice b {
         display: block;
         margin-bottom: 4px;
+      }
+      /* A tab without the token of its server (`src/app/window-access.ts`): the notice is all the page shows. */
+      #access-notice {
+        max-width: min(560px, calc(100vw - 32px));
+        margin: 15vh auto 0;
+        box-sizing: border-box;
+        padding: 14px 18px;
+        border-left: 3px solid #d0a21c;
+        box-shadow: 0 2px 10px rgb(0 0 0 / 0.15);
+        font-size: 14px;
+      }
+      #access-notice h1 {
+        margin: 0 0 8px;
+        font-size: 15px;
+        font-weight: 650;
+      }
+      #access-notice p {
+        margin: 0;
       }
       #toast {
         position: absolute;
@@ -4095,7 +4165,7 @@
         bottom: calc(var(--city-b) + 14px + var(--tour-h, 0px));
       }
       /* Presenting a tour (02 §7 "Vollbild"): only the city and the tour bar; the rest fades out after a moment. */
-      body.presenting :is(#top, #rail, #panel, #legend, #card, #filters, #mapbox, #code, #anchor, #caption, #welcome, #build-bar, #chronicle-notice, #start-notice, #motion-notice, #scenery-notice) {
+      body.presenting :is(#top, #rail, #panel, #legend, #card, #filters, #mapbox, #code, #anchor, #caption, #welcome, #build-bar, #zoning-notice, #chronicle-notice, #start-notice, #motion-notice, #scenery-notice) {
         visibility: hidden;
         opacity: 0;
         pointer-events: none;
@@ -4707,6 +4777,7 @@
       <button id="suggest-dismiss" data-i18n="dismiss"></button>
     </div>
     <div id="build-bar" class="panel" role="toolbar" data-i18n-aria-label="buildMode" hidden></div>
+    <div id="zoning-notice" class="panel" role="status" aria-live="polite" hidden></div>
     <aside id="card" class="panel" data-i18n-aria-label="selection" hidden></aside>
     <div id="caption" class="panel" role="status" aria-live="polite" hidden>
       <div id="caption-text"></div>

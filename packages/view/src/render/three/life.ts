@@ -313,7 +313,7 @@ export class LifeLayer {
       this.kinds.push(kind);
     };
     // No tree on a meadow that carries a special place (`special-places.ts`).
-    add(scatterTrees(city, treeGreens(city, greensOf(city)), cell), treeModel(), THEME.trunk, THEME.trunk, TOWN_DUSK.tree, 3.5, 6, 30, 0, false, 0, 0);
+    add(scatterTrees(city, treeGreens(city, greensOf(city)), cell, colors.scenery), treeModel(), THEME.trunk, THEME.trunk, TOWN_DUSK.tree, 3.5, 6, 30, 0, false, 0, 0);
     add(scatterPeople(city, cell), personModel(), THEME.skin, THEME.skin, TOWN_DUSK.tree, 1.75, PEOPLE_DRAWN_PX, 10, PEOPLE_MOTION_PX, true, 0.05, 1);
     add(scatterCars(city, cell, greensOf(city).carParks), carModel(), THEME.carGlass, THEME.shadow, TOWN_DUSK.tree, 1.5, CARS_DRAWN_PX, 6, CARS_MOTION_PX, true, 0, 2);
     if (land) {

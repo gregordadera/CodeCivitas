@@ -171,7 +171,9 @@ export class ProposalDesk {
     if (typeof input.reason === "string" && input.reason.trim() !== "") value.reason = input.reason;
     let stored: StoredProposal;
     try {
-      stored = proposals.create(value, store.model, { by: "agent", agent: this.hub.agent });
+      const made = proposals.create(value, store.model, { by: "agent", agent: this.hub.agent });
+      if (made.replaced !== undefined) this.host.live.proposalChanged(made.replaced, true);
+      stored = made;
     } catch (e) {
       if (e instanceof ProposalError) return { text: e.message, ok: false };
       throw e;
@@ -204,6 +206,7 @@ export class ProposalDesk {
           if (!store) return fail("No model is loaded yet", "no-model");
           const input = (typeof message.proposal === "object" && message.proposal !== null ? message.proposal : {}) as unknown as Record<string, unknown>;
           const stored = proposals.create({ ...input, schema: PROPOSAL_SCHEMA }, store.model, { by: "user" });
+          if (stored.replaced !== undefined) this.host.live.proposalChanged(stored.replaced, true);
           return this.hub.answerProposals(viewId, requestId, stored.id);
         }
         case "proposal.order": {

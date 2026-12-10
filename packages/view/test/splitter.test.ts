@@ -103,6 +103,20 @@ describe("the grips of the window", () => {
     expect(codePanel).toMatch(/style\.setProperty\("--code-width", `\$\{width\}px`\);\s+this\.options\.resized\?\.\(\);\s+this\.updateAnchor\(\);\s+globalThis\.localStorage\?\.setItem\(key, String\(width\)\);/);
   });
 
+  it("end a drag also when the browser takes the pointer, and leave touch to the drag", () => {
+    // The panel's grip is tested in the window shell; the code's grip ends the same way.
+    const codePanel = read("../src/ui/code-panel.ts");
+    for (const type of ["pointermove", "pointerup", "pointercancel", "lostpointercapture"]) {
+      expect(codePanel).toContain(`grip.addEventListener("${type}", ${type === "pointermove" ? "move" : "up"});`);
+      expect(codePanel).toContain(`grip.removeEventListener("${type}", ${type === "pointermove" ? "move" : "up"});`);
+    }
+    const html = read("../window/index.html");
+    for (const grip of ["#panel .grip", "#code .grip"]) {
+      const rule = html.slice(html.indexOf(`      ${grip} {`), html.indexOf("}", html.indexOf(`      ${grip} {`)));
+      expect(rule).toContain("touch-action: none;");
+    }
+  });
+
   it("show the focus as the whole grip in the accent", () => {
     expect(read("../window/index.html")).toMatch(/#panel \.grip:focus-visible,\s+#code \.grip:focus-visible \{\s+outline: none;\s+background: var\(--accent\);\s+\}/);
   });

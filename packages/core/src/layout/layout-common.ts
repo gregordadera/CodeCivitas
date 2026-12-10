@@ -58,6 +58,13 @@ export interface LayoutReport {
   waysRepaired: number;
   /** Ways laid anew: new ones, and those of the plan that no longer held. Without ways in the plan, all of them. */
   waysLaid: number;
+  /**
+   * The plan given was made under other rules (another `metric` or schema, `outdatedPlan`), so the city was laid out
+   * anew, its buildings arranged in their districts as in that plan (`carryArrangement`): its schema and metric, the
+   * buildings found in the same district again and how many of them stand elsewhere than a fresh layout puts them.
+   * With `moved` above 0 the city is the layout with the carried plan (`planUsed`). Absent for any other plan.
+   */
+  outdated?: { schema: string; metric: string; buildings: number; moved: number };
 }
 
 export interface LayoutResult {

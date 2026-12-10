@@ -19,6 +19,7 @@ import type { FirstStartEnv } from "../first-start.js";
 import type { BuildNote } from "../build-mode.js";
 import type { ProposalNote } from "../proposals.js";
 import type { LiveNote } from "../live.js";
+import type { ShareNote } from "../share-requests.js";
 import type { CityActionNote } from "../city-actions.js";
 import type { LayerStyleNote } from "../layer-style.js";
 import type { SceneryNote, SceneryStorage } from "../scenery-choice.js";
@@ -61,6 +62,8 @@ export type ViewAppEvent =
   | { type: "facts"; note: CodeFactsNote }
   /** The provider's runtime calls: their state changed, or an answer to say. */
   | { type: "live"; note?: LiveNote }
+  /** "Share with the team": the file was written, was up to date, or was refused. */
+  | { type: "share"; note: ShareNote }
   /**
    * A new analysis renamed types, districts or projects (`city.follow`): the view moved its selection and open
    * code along; the shell moves what it holds by ID too (history).

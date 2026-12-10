@@ -216,6 +216,9 @@ All optional; absent means not known; foreign values are dropped (`core/src/mode
 - `attributes[] {name, full?, args?}` on types and members; `members[].authorization {effective required|anonymous,
   from member|type}`; `analyses.attributes`. Absent authorization is unknown, never open.
 - `testedBy[] {testType, testMethod, reason}` and `testedByTotal` on types and members; `analyses.testedBy {cap, …}`.
+  From `analyses.testedBy.version` 2 (AICB 0.5.600.41): `testedByTypes[] {testType, methods}` (every test class of the
+  node, ≤ `typesCap`, 1000 from AICB 0.5.610.1; the methods add up to `testedByTotal`) and `testedByTypesTotal` where that list is capped;
+  an inherited test method counts in each non-abstract class that runs it (`testType` the deriving class).
 - `analyses.refactorPriority {items[] {member, complexity, parameters?, testState none|indirect|unknown, depth?,
   why?} (≤ 50, by complexity), candidates, …}`.
 - `types[].diagnostics {errors, warnings, infos}` and `analyses.diagnostics {verdict
@@ -1431,7 +1434,8 @@ until the city is surveyed again. `LAYOUT_METRIC` `ccl-5` is `ccl-4` (the rims) 
 the height-aware skyline of a fresh layout: taller buildings take the more central compatible lots. How the ways are
 found may change without a new metric: a plan keeps its lots, and a city laid out anew may need fewer rims. A plan with another
 metric is ignored and the city is laid out anew; lots of cities, districts and buildings relative to their parent come
-out by the rules of that metric.
+out by the rules of that metric. What such a plan says beyond its lots is carried over (`layout/plan-carry.ts`): the
+buildings of each district keep their order (see "Plans of other layout rules").
 The ways are kept in the plan (optional fields; they did not require a metric change). `CityPlan.ways`: per
 way the kind and bits (`PlanWay`: 0 crossing, 1 footbridge, 2 road abroad in the low two bits; 4 first stretch along
 z, 8 every point in full, 16 laid narrower than asked), the plan index of the dependent city, the plan index of the
@@ -1641,7 +1645,11 @@ helpers, unmapped tests), which follow the kinds as counts, highlights and lists
 (`known`), with the mapped classes the kinds do not reach (`outside`: "The provider maps MixerTests.Mixes() to the
 selection; the test class lies outside the current filter (use)"). A test method is named only where its member ID is
 the key of its class and one more name (`testMethodOf`, overloads apart by their parameters), its class otherwise.
-Without `analyses.testedBy` the texts say the model does not tell, never that the provider maps nothing.
+The classes come from `testedByTypes` where the model carries it (`impactMappedTests`): every mapped class is then
+named, with its count ("5 test methods of MixerTests", "at least 3" where the type and a member both name the class and
+one of them lists fewer), and "the model lists only some of the mapped tests" stays only for tests whose class a capped
+class list leaves out; without it, for every test beyond the capped `testedBy`. `known` counts by class, as the provider
+does. Without `analyses.testedBy` the texts say the model does not tell, never that the provider maps nothing.
 
 `architectureOf(city)` (`core/src/lens-architecture.ts`), once per package: cycles (strongly connected components of
 two or more) of types (nested types count as their outermost type; types outside tests and generated code), of
@@ -1811,7 +1819,8 @@ without history or generated types stay out (`hotspotUnknownOf`). `hotspotRankin
 
 ### Streets by footprint and plazas
 
-- **Layout result (no contract break):** `LAYOUT_METRIC` is `ccl-6`; plans of an older metric are laid anew once. The
+- **Layout result (no contract break):** `LAYOUT_METRIC` is `ccl-6`; plans of an older metric are laid anew once, with
+  the order of the buildings in their districts carried over and the old plan copied first ("Plans of other layout rules"). The
   street between two buildings is `streetBetween(a, b)` = east yard of a + west yard of b (`STREETS` 7, 7, 8, 9, 10,
   12 m by footprint class, `yardBefore`/`yardAfter` in `layout/pack.ts`). `moveLot` checks this rule instead of
   `buildingGap`. `LAYOUT.buildingGap` is now the narrowest street (7); `districtGap` is 6.
@@ -2018,9 +2027,27 @@ the encoded city package: every open reads the model file, so a stale city canno
   of the absolute model path otherwise). A plan named the old way (hash of the absolute path, or of
   another home for the same solution) is taken over once: its resurvey backups and then the plan are copied byte for
   byte; the old files stay.
-  and continues it after a restart; a file that is not a plan is ignored and replaced.
+  and continues it after a restart; a file that is not a plan is ignored and replaced (after a copy, see below).
   The optional list `vacant` remembers the brownfields (district, x, z, side), so the next layout can tell them from
   land that was never built on and hand them to the view as `brownfields`. A plan without it has none.
+- **Plans of other layout rules** (`layout/plan-carry.ts`, server `plans.ts`): a plan of another `metric` or another
+  plan schema (`outdatedPlan`; an older or newer CodeCivitas) cannot be followed. `layoutCity` lays the city out fresh,
+  then, where the old plan has buildings in the same district, lets the buildings of one footprint and one zoning place
+  of each district trade their fresh lots so that each takes the lot nearest to where it stood, measured relative to
+  the building field (`carryArrangement`: nearest pairs first, ties by plan order; groups above 512 in reading order),
+  and lays out once more with that plan. Trades and moves among neighbours made by hand stay; a building moved by hand
+  onto free land stands among its neighbours again (its spot was one of the old rules). The district is the namespace,
+  never a choice; zoning, bookmarks, tours, to-dos and notes live outside the plan and stay. Same model and same plan
+  give the same city. `LayoutReport.outdated?: { schema; metric; buildings; moved }` says so; with `moved` 0 the city is
+  the fresh layout (`planUsed` false). A plan of now changes nothing (byte for byte as before).
+  The server never replaces a plan file that holds no plan of now without a copy: `writePlan` and `writePlanText`
+  read the head of the file (`planFileRules`: schema and metric are its first fields; a file whose head names neither
+  is read whole) and copy it byte for byte to `<home>/plans/<name>-<hash>.before-new-rules.<time>.plan.json` (`time`
+  as `2026-12-10T08-00-00Z`, `keepOldRulesPlan`); the last `OLD_RULES_PLANS_MAX` (3) copies per plan stay, the oldest
+  go. When the copy fails, the plan is not written (it lasts for the run). The copy is announced once:
+  `ModelStatus.resurvey.newRules?: NewRulesInfo { at; backup (file name); arranged?: true }` (absent `arranged`: the old
+  plan could not be read, nothing of it was carried) for the model shown, for the rest of the run; each window says it
+  once (`CityActions`, English and German), and the next `look` says it once with the full path of the copy.
 - **Zoning** (`zoning.ts`, `layout/zoning-pack.ts`): `LayoutOptions.zoning?: LayoutZoning | null` (optional). The
   zoning of the solution: `types` (by type ID: `user` and `agent` building forms, `place`: "square" | "normal" |
   "edge") and `districts` (by district ID: "core" | "middle" | "edge"). Missing or empty: the layout is byte for byte
@@ -2124,6 +2151,7 @@ Server → view:
 | `churn` | How often the files of each building changed in Git, for the lens Hotspots. |
 | `chronicle` | The city chronicle: what changed since the user's last visit. |
 | `resurveyed` | Answer to `resurvey` and `resurveyUndo`: how many buildings moved. |
+| `reanalyze.queued` | Answer to `reanalyze` while an analysis runs or a city is built: the new analysis follows when that ends. |
 | `codeFacts` | Answer to `codeFacts.request`: the data of the lenses Domain, Security and Health. |
 | `domainRules` | Answer to `domainRules.preview` and `domainRules.write`. |
 | `layerRules` | Answer to `layerRules.preview` and `layerRules.write`. |
@@ -2370,11 +2398,27 @@ View → server:
   already confirmed set, and only while the view it was sent to has led without a break. Each `show` still gets its
   own report (`server/src/scene-ledger.ts`).
 - The window connects to `/ws?token=<token>` on the loopback interface; the server checks token, `Origin` and `Host`.
-- The browser the server starts gets a one-time code, not the token: `http://localhost:<port>/?launch=<code>`. A GET
-  with a waiting code answers `303` to `/?token=<token>` and uses the code up; HEAD uses up nothing. A code works once
-  and for `LAUNCH_CODE_MS` (2 minutes); at most 8 wait. A used or unknown code answers 401 with a plain sentence. The
-  address with the token stays the one in the result of `codecivitas_open`, in `look` and in the terminal
-  (`LocalEndpoint.url`; `launchUrl()` makes a code).
+- The page at `/` (and `/index.html`) is served to GET and HEAD with or without a token, `no-store`: it is the
+  open-source viewer (the same file as `/view/index.html`) and holds no data and no token. Everything with data needs
+  the token: the socket, `/agent/question`, the details of `/health`.
+- The page finds its token itself (`view/src/bridge/access.ts`, `windowAccess`): it takes `launch` and `token` out of
+  the address at once (`history.replaceState`; other parameters and the fragment stay), then uses, in this order, a
+  token in the address, the token a one-time code gives, or the token in the `sessionStorage` of its tab (key
+  `codecivitas_token`). A token from the address or the storage is checked with `/health?token=`: one the server does
+  not know (a new start has a new token, also on the same port) is dropped from the storage. A token the server took is
+  kept in the storage, so a reload works; the token is never an address the browser was sent to, so the address bar and
+  the history hold at most a spent one-time code. No cookie, no `localStorage`. A tab without a valid token shows only
+  a notice in the window's language: "This CodeCivitas window belongs to an earlier session, or its address is
+  incomplete." or, for a used code, "This link to the CodeCivitas window works only once …" (`app/window-access.ts`).
+  A server that does not answer `/health` cannot say no: the window starts, and its bridge says what it finds.
+- The browser the server starts gets a one-time code, not the token: `http://localhost:<port>/?launch=<code>`. The
+  page exchanges it with `POST /launch`, the code as the body (`text/plain;charset=UTF-8`, at most 128 bytes), from
+  its own origin (`Origin` equal to `http://` and the `Host`); the answer is `200 { "token" }` (`no-store`) and uses the
+  code up, or `401` for a used, unknown or expired code. Another method answers 405, another origin 403, another type
+  415, a longer or empty body 413, none of which uses a code up. Loading the page with `?launch=` uses up nothing. A
+  code works once and for `LAUNCH_CODE_MS` (2 minutes); at most 8 wait. The address with the token stays the one in
+  the result of `codecivitas_open`, in `look` and in the terminal (`LocalEndpoint.url`; `launchUrl()` makes a code); a
+  page opened with it cleans its address the same way.
 - `script-src` allows `'self'` and the `sha256` hash of each inline script of the page served (taken from the HTML at
   serve time, line ends as LF); there is no `'unsafe-inline'` for scripts. `style-src` keeps `'unsafe-inline'`.
 - `/health` answers `{ "ok": true, "app": "codecivitas", "instance" }` to anyone; with the token also `protocol` and
@@ -2554,7 +2598,8 @@ delay per node, animated in the shader), `orbit(secondsPerTurn)` (slow turn unti
 call comes ("grown anew"). Those that will rise go into the ground first, all at once, within `sinkSeconds` and at
 the latest until the first of them starts to rise; the starts count from the call as before, so the build-up takes
 as long as without it. Without the parameter a building is not drawn before its start, as before. A renderer may
-ignore it: the 3D city sinks, the 2D map does not. During a build-up of some buildings among buildings that stand,
+ignore it: the 3D city sinks, the 2D map shrinks them into the middle of their lots over the same time (a city
+that grows tile by tile fades its tiles out); where nothing should move by itself they are gone at once. During a build-up of some buildings among buildings that stand,
 the 3D city draws a far-view block that holds both building by building; no tile changes its level for it, and what
 sits on or at a rising building (scaffold, workers, signs and names, marks, the pointer, the trail, the floors of
 the opened building) follows its height.
@@ -2712,8 +2757,10 @@ signs are off. At the lowest graphics level it is surfaces and a plain aircraft 
 flight.
 
 There is one runway for all: one aircraft is on it or in its air at a time, in the order in which they asked, and
-the aircraft of an agent goes first at the same moment. Positions of the small aircraft follow the times at which
-the view learned of their calls. Where nothing moves by itself (reduced motion, the lowest graphics level, the
+the aircraft of an agent goes first at the same moment. While another aircraft waits for the runway, a small
+aircraft that holds it (or that had to wait itself) lands or takes off faster (`HURRY`), so two agents that call at
+nearly the same time do not keep the second waiting long; a small aircraft alone keeps its calm pace. Positions of
+the small aircraft follow the times at which the view learned of their calls. Where nothing moves by itself (reduced motion, the lowest graphics level, the
 map) a small aircraft stands on its pad at once while its agent calls tools and is gone 8 seconds after the last
 call (`PAD_LINGER_MS`); the ring on its pad and the light of the tower say that a call runs. Small aircraft carry a
 name only while those of several agents stand there.
@@ -2796,7 +2843,7 @@ success after `writeText` resolves. Dismissing the dialog takes no action.
 
 For a Codex MCP connection, a successful city open binds the local window address to the UUID in the host's
 `tools/call` metadata (`threadId`). The connection closing or opening the city with a different Codex chat disables
-the binding for that address. The browser never supplies a recipient. The existing loopback token authorizes
+the binding for that address. The browser never supplies a recipient. The existing loopback token (the window's own, `WindowOptions.token`, never read from the page address) authorizes
 `GET /agent/question` (204 when bound, 404 otherwise). `POST` to the same URL also requires an exact same-origin
 header and a fixed-length UTF-8 text body up to 12 KiB. Only an explicit **Send to Codex** click submits the editor's
 text. The server calls `codex queue --thread <uuid> --message=<text>` with separate arguments and returns 202 only
@@ -2814,8 +2861,10 @@ carry `warnings: string[]` (notes of the analyser, at most 5 × 200 characters);
 holds ("Ready: 24 types in 5 projects."). Views must work without both.
 
 View → server `{ type: "reanalyze", requestId? }`: way 2 starts a new analysis (answer: the next status with
-`freshness.running`); refused with `error` code `no-provider` (way 1) or `busy` (one runs already, or a model is still
-being loaded or built). On way 2 the server analyses again by itself about 2 s after a commit, else after a quiet time
+`freshness.running`). While one runs already, or a model is still being loaded or built, the ask is kept and answered
+with `{ type: "reanalyze.queued", requestId?, after: "analysis" | "city", message }`: one more analysis starts when the
+running one ends or once the city is shown. Refused with `error` code `no-provider` (way 1) or `busy` (the server
+closes; older servers also where newer ones answer `reanalyze.queued`). On way 2 the server analyses again by itself about 2 s after a commit, else after a quiet time
 of three times the last export (10 s to 2 min), at the latest after six quiet times; one analysis at a time, never
 stacked or stopped; a failed one is repeated only after new changes. Before every repeated export the AICB provider
 calls `refresh_session` and keeps the city shown when it answers `changed: false`.
@@ -2916,7 +2965,8 @@ Impact names them in its direct stage (`ImpactResult.ownNested`). `TourInfo.agen
 - It sends `reanalyze` only when `status.freshness.auto` is true and nothing runs.
 - An `error` with the `requestId` of such a request is shown as a note in the window's words (`busy`, `fresh`,
   `stale`, `nothing-to-undo`, `no-model`, `failed`, `no-provider`). A `busy` refusal of a `reanalyze` that arrives
-  after a status with `freshness.running` is taken as answered and not shown.
+  after a status with `freshness.running` is taken as answered and not shown. `reanalyze.queued` is shown as a note
+  that the solution is analysed again when the running analysis ends, or once the city is shown.
 - The window reads `freshness` (`analyzedAt`, `changedFiles`, `examples`, `auto`, `running`, `runningSince`, `dueAt`,
   `failed`) and `warnings` for its data state. Way 1 (waiting for the agent's export) is recognised from the status
   text "waiting for the model file" without progress, as the status has no field for it yet.
@@ -2962,7 +3012,8 @@ once its port is bound and never hands off; a window start hands off to it. A re
   stay as they were).
 - `ModelStatus.resurvey?: { running?: "resurvey" | "undo"; undo?: ResurveyInfo; compact?: { land: LandSize; share:
   number } }`: one running, the last one while it can be undone, and the land of a fresh layout when it would be
-  markedly more compact (area ≤ 85 % or ≥ 1.25 times as large in a 16:10 overview). `compact` is measured in
+  markedly more compact (area ≤ 85 % or ≥ 1.25 times as large in a 16:10 overview); `newRules?: NewRulesInfo` when the
+  city was laid out anew in this run because its plan was of other layout rules (see "Plans of other layout rules"). `compact` is measured in
   the model worker once per analysis: when `look` asks, or by itself 2 s after a city is shown, for a lead window that
   offers resurvey (a window that comes within 10 min is waited for).
 - While a resurvey runs, `lots.swap`, `lots.move` and `lots.free` answer `busy`; zoning stays allowed. A new analysis
@@ -3163,11 +3214,14 @@ gets a new reason.
 
 - Values by reason: `bookmark-invalid` nameMax, symbolsMax; `bookmark-shared` name; `bookmark-limit`,
   `note-reason-long`, `note-limit`, `todo-full` max; `todo-unknown` id; `tour-name-taken` name; `tour-no-station` station (from 1), total; `tour-unknown`
-  name, and saved (the saved tours, as a list) when there are any; `tour-disk-changed`, `tour-disk-removed` file.
+  name, and saved (the saved tours, as a list) when there are any; `tour-disk-changed`, `tour-disk-removed` file;
+  `share-nothing`, `share-none-fits`, `share-too-large` what; `share-unusable`, `share-not-written` file;
+  `share-unreadable` file, count.
 - Reasons without values: `bookmark-no-solution`, `note-no-target`, `note-no-spelling`, `note-reason-empty`,
   `note-no-solution`, `todo-not-type`, `todo-no-model`, `todo-no-solution`, `tour-not-running`,
   `tour-question-empty`, `tour-edit-none`, `tour-save-none`, `tour-save-no-folder`, `tour-list-no-folder`,
-  `tour-name-empty`, `tour-no-file`, `tour-no-stations`, `zoning-no-repository-plan`, `zoning-nothing-set-aside`.
+  `tour-name-empty`, `tour-no-file`, `tour-no-stations`, `zoning-no-repository-plan`, `zoning-nothing-set-aside`,
+  `share-no-folder`.
 - The view's texts live in `view/src/ui/server-error-text.ts` (en, de). Refusals without a reason so far: the checks of
   a tour edit in `core/src/tour-edit.ts`, proposals and zoning, `understood-refused`, `coverage-refused`, a setting that
   cannot be saved.
@@ -3260,9 +3314,13 @@ renderer that does not know it narrows the arc.
 
 Additive, no protocol change.
 - `codecivitas city export` writes `packages/view/dist/city/city.html` (built by `vite.city.config.ts`, shipped as
-  `dist/city.html` in the package) with the city in `<script type="application/gzip" id="codecivitas-city"
-  data-encoding="base64">`: gzip of the JSON `CityFile` (`view/src/bridge/city-file.ts`, format 1): `{ format,
-  version, serverVersion, exportedAt, solution, example, messages, facts, files, model, details, tours }`. `model`
+  `dist/city.html` in the package) with the city in `<script type="application/gzip" class="codecivitas-city"
+  data-encoding="base64">` elements at the template's slot `<!--@@CODECIVITAS_CITY_DATA@@-->`, one per part, in
+  order: each the gzip of a part of the JSON `CityFile` (`view/src/bridge/city-file.ts`, format 2) as core
+  `writeJsonParts` writes it (at most 16 Mi characters of JSON per part, since no browser holds a string beyond about
+  2^29 characters; steps `["v",[],value]`, `["o"|"a",path]`, `["+",path,entries]`, read with `JsonPartsReader` part by
+  part): `{ format, version, serverVersion, exportedAt, solution, example, messages, facts, files, model, details,
+  tours }`, `format` its first entry (format 1 was one element with the whole JSON). `model`
   has its members, no warnings, `source.solution` = the file name (made through a solution filter: `source.filter` =
   the filter's file name, `solution` and the page's name go by the filter; plan, zoning and settings are the filter's). `tours[]` are `{ name, tour, labels }` with refs as
   IDs. Written and read by the same version; no public interface.
@@ -3333,7 +3391,8 @@ Additive; no change to `codecivitas.ws/0.1`, core types or `CityRenderer`.
 - **Writing.** `codecivitas zoning export [solution|folder]` writes it from the user's zoning in the home: districts
   first, then types, each sorted by target, fields in a fixed order (same zoning, same bytes); no `solution` path, no
   `lost` entries, no reason or agent name that names an absolute path, only what the reader below takes; refused when
-  larger than 16 MB. The server never writes it.
+  larger than 16 MB. The server writes it only when the user shares from the window ("Share with the team and
+  pulls"), the same way.
 - **Reading.** Foreign data, read like a tour file: only from a plain `.codecivitas` folder inside the solution folder
   (no symbolic link or junction), only a plain file of at most 16 MB (`ZONING_FILE_BYTES`), never from a network share,
   never for a model file opened on its own. The whole file is left aside when it is not JSON, has another schema,
@@ -3348,8 +3407,9 @@ Additive; no change to `codecivitas.ws/0.1`, core types or `CityRenderer`.
   planning). It is held in memory; following renamed types writes nothing. The first change of the user or an agent
   writes the whole zoning, with that change, into the home; from then on the home is read, also when the file changes.
   An empty zoning in the home also wins.
-  Adopting the repository's zoning later and going back: see "Origin of the zoning". While the home follows the
-  repository, a change of the file is followed.
+  Adopting the repository's zoning later and going back: see "Origin of the zoning". A change of the file while the
+  solution is open (a pull) is never taken on its own, also while the home follows the repository: see "Share with the
+  team and pulls".
 - Server: `ZoningStore.open(home, solution, { seed? })`, `ZoningStore.fromRepository`; `zoning-file.ts`:
   `readZoningFile(dir, solutionName?)`, `readZoningText`, `zoningFileText(entries, solutionName)`,
   `writeZoningFile`, `repositoryZoningSeed(solutionKey, log?)`, `zoningFolderOf`, `zoningSolutionName`,
@@ -3362,29 +3422,40 @@ Additive: `ModelStatus.zoningOrigin?: ZoningOrigin`, the view message `zoning.or
 no values). The protocol stays `codecivitas.ws/0.1`.
 
 - **Status.** `zoningOrigin` is set with `ready` while a solution is open and there is something to say:
-  `{ plan: "repository" | "own", repositoryEntries?, differs?: true, setAside?: { at, entries }, switchedAt? }`. `plan`
-  is "repository" while the home has no zoning of its own and the repository's is shown. `differs` (own only) means the
-  repository's decides the city otherwise: per target, kind plus form, place, ring and keep of both layers; reasons,
-  times, names, agent names and `lost` entries do not count. `switchedAt` is the last switch by a window of this
-  server; views drop their undo steps when it changes.
-- **Adopt** (`{ type: "zoning.origin", requestId, action: "adopt" }`). The own zoning is written to
-  `<home>/zoning/<name>-<hash>.set-aside.json` (`{ schema, solution, setAsideAt, entries }`), replacing an earlier one
-  unless the own zoning is empty or the same as the repository's. Then the home's zoning file becomes `{ schema,
-  solution, from: "repository", entries: <copy> }`. A server reads that mark as "no zoning of the user's" and shows the
-  repository's (the copy is for older versions; a store without the repository, as `codecivitas zoning export` opens
-  it, finds nothing to export). The first change of the user or an agent writes the zoning as the user's own again.
+  `{ plan: "repository" | "own", repositoryEntries?, differs?: true, setAside?: { at, entries }, earlier?: { at,
+  entries }[], repositoryChanged?, switchedAt? }`. `plan` is "repository" while the home has no zoning of its own and
+  the repository's is shown. `differs` means the repository's decides the city otherwise than the plan it follows: per
+  target, kind plus form, place, ring and keep of both layers; reasons, times, names, agent names and `lost` entries do
+  not count. With "repository" it means the file changed since the city took its plan (`repositoryEntries` then counts
+  the file's entries). `earlier` (0.2.3): the plans set aside before `setAside`, newest first. `repositoryChanged`
+  (0.2.3): when the server heard the file change into a plan that differs (see "Share with the team and pulls").
+  `switchedAt` is the last switch by a window of this server; views drop their undo steps when it changes.
+- **Adopt** (`{ type: "zoning.origin", requestId, action: "adopt" }`). The own zoning is set aside in
+  `<home>/zoning/<name>-<hash>.set-aside.json` as the newest of the last `ZONING_SET_ASIDE_MAX` (5): `{ schema,
+  solution, setAsideAt, entries, earlier?: { setAsideAt, entries }[] }`, the newest at the top (as 0.2.2 and older read
+  and write it; they drop `earlier` when they set a plan aside), the others newest first in `earlier`; the oldest beyond
+  five goes, and a plan that decides the city as the one set aside now is not kept twice. Nothing is set aside when the
+  own zoning is empty or the same as the repository's. Then the home's zoning file becomes `{ schema, solution, from:
+  "repository", entries: <copy> }`. A server reads that mark as "no zoning of the user's" and shows the repository's (the
+  copy is for older versions; a store without the repository, as `codecivitas zoning export` opens it, finds nothing to
+  export). The first change of the user or an agent writes the zoning as the user's own again. While the city follows
+  the repository already and the file changed since (`differs`), adopting takes the changed plan and sets nothing aside.
   Refused when the repository brings no usable zoning or the city follows it already.
-- **Back** (`action: "back"`). The set-aside zoning is written as the user's own. An own zoning made since the adoption
-  is set aside in its place; otherwise the set-aside file is removed. Refused when nothing is set aside.
+- **Back** (`action: "back"`, optional `at`). The zoning set aside at `at` (`setAside.at` or one of `earlier`), else
+  the newest, is written as the user's own and leaves the list. An own zoning made since the adoption (not empty) is
+  set aside as the newest in its place; the set-aside file goes with its last plan. Refused when nothing (or nothing at
+  `at`) is set aside.
+- **Later** (`action: "later"`, 0.2.3). Drops the question about a changed plan of the repository (`repositoryChanged`)
+  for every window until the file changes again; nothing is switched. Answered with `zoning.switched`, `action: "later"`.
 - Writes run under the zoning file's lock. The set-aside file is written under a temporary name and renamed: adopt
-  renames it before marking the zoning file; back writes the zoning file first and, if the rename fails, writes the
-  previous own zoning back. A home that follows the repository also follows a change of `.codecivitas/zoning.json`
-  (looked at at most once a second).
-- `look` names the origin in one line; adopting and going back are the user's only (no tool).
-- Server: `ZoningStore.origin()`, `adoptRepository()`, `bringBack()`, `setAsidePath`, `ZoningOpenOptions.repository`,
-  `readSetAside`, `REPOSITORY_LOOK_MS`; `zoning-origin.ts`: `planKey`, `samePlan`, `setAsidePathOf`, `stageFile`,
-  `FOLLOWS_REPOSITORY`; `zoning-file.ts`: `repositoryZoningReader`; `zoning-look.ts`: `zoningOriginLook`. View:
-  `app/zoning-origin.ts` (`ZoningOriginRequests`, `zoningOriginLine`, `adoptQuestion`).
+  renames it before marking the zoning file; back writes the zoning file first and, if the rename fails while an own
+  zoning made since was to go aside, writes that zoning back.
+- `look` names the origin in one line; adopting, going back and "later" are the user's only (no tool).
+- Server: `ZoningStore.origin()`, `adoptRepository()`, `bringBack(at?)`, `repositoryNews()`, `laterRepository()`,
+  `setAsidePath`, `ZoningOpenOptions.repository`, `readSetAside`, `readSetAsides`; `zoning-origin.ts`: `planKey`,
+  `samePlan`, `setAsidePathOf`, `stageFile`, `FOLLOWS_REPOSITORY`; `zoning-file.ts`: `repositoryZoningReader`;
+  `zoning-look.ts`: `zoningOriginLook`. Core: `ZONING_SET_ASIDE_MAX`. View: `app/zoning-origin.ts`
+  (`ZoningOriginRequests`, `zoningOriginLine`, `adoptQuestion`, `repositoryChangedNote`, `setAsideText`).
 
 ## Bookmarks from the repository
 
@@ -3410,7 +3481,8 @@ Additive: `Bookmark.fromRepository?: true` and the error reason `bookmark-shared
   the shared one; deleting the own one shows it again. `bookmark.delete` of a shared name is refused with `bad-bookmark`,
   reason `bookmark-shared`; `bookmark.save` under its name keeps an own copy. Shared bookmarks do not count against
   `BOOKMARKS_MAX` of the user's own. They are read when the solution opens and with every model shown, when the file
-  changed (size, time, file ID); renamed types are followed in memory only. The server never writes the file.
+  changed (size, time, file ID), and after a pull while the solution is open (see "Share with the team and pulls");
+  renamed types are followed in memory only. The server writes the file only when the user shares from the window.
 - **Writing.** `codecivitas bookmarks export [solution|folder] [--name <bookmark>]...` puts the user's own bookmarks (all,
   or those named) into the file: one of the same name is replaced where it stood, a new one comes last, the others are
   written back as the file holds them. No `solution` path, no `savedAt`, no bookmark whose name or ID names an absolute
@@ -3425,6 +3497,47 @@ Additive: `Bookmark.fromRepository?: true` and the error reason `bookmark-shared
   `BOOKMARK_FILE_BYTES`, `BookmarkFileError`; `bookmarks.ts`: `BookmarkStore.open(home, solution, { shared? })`,
   `refreshShared()`, `own()`, `cleanBookmark`, `SharedBookmarks`; `bookmark-look.ts`: `bookmarkLookLines`,
   `bookmarkNamesText`.
+
+## Share with the team and pulls
+
+Additive (0.2.3): `ModelStatus.shareFiles?: ShareFiles`, the view message `share` with its answer `shared`, the error
+code `share-refused` with the reasons `share-no-folder`, `share-nothing`, `share-unusable`, `share-unreadable`,
+`share-none-fits`, `share-too-large`, `share-not-written`; `ZoningOrigin.repositoryChanged` and the action `later`
+(see "Origin of the zoning"). The protocol stays `codecivitas.ws/0.1`.
+
+- **Files.** `shareFiles` (`{ bookmarks, zoning }`) names `.codecivitas/bookmarks.json` and `.codecivitas/zoning.json` of
+  the solution open as the user finds them: relative to the root of the Git repository the solution lies in (the
+  nearest folder above holding `.git`), else to the folder above the solution's, "/"-separated. Set while a solution
+  (.sln, .slnx, .slnf) is open whose folder exists on this machine; absent for a model file opened on its own, a
+  solution on a network share, the demo, the practice tab and older servers. The window offers "Share with the team"
+  only while it is there.
+- **Share** (`{ type: "share", requestId, what: "bookmarks" | "zoning" }`, only from a view with host "window"). Writes
+  the user's own bookmarks or zoning, as the home keeps them, into the file, as `codecivitas bookmarks export` and
+  `codecivitas zoning export` do (same text, same checks, same writer: `shareBookmarks`, `shareZoning`): bookmarks
+  that name an absolute path, entries and texts (reasons, agent names) that do, and what a clone would not read are
+  left out and counted; the bookmarks the file holds stay, one of the same name is replaced. Nothing runs Git: no add,
+  no commit. Answer: `{ type: "shared", requestId, what, file, changed, count, pathsLeftOut, unreadable, lost? }`
+  (`changed` false: the file held these bytes already). Refused with `error`, code `share-refused`: `share-no-folder`
+  (no values), `share-nothing` (`what`: no own bookmark, or no zoning of the user's; a home that follows the
+  repository has none), `share-unusable` (`file`: there but left aside by the reader, not overwritten),
+  `share-unreadable` (`file`, `count`: bookmarks this version cannot read would be lost), `share-none-fits` (`what`:
+  every own bookmark names a path or would not be read), `share-too-large` (`what`), `share-not-written` (`file`: the
+  folder or file is a link or not plain, or the system refused). A widget view gets `no-solution`. The window asks
+  first, naming the file.
+- **Pulls.** While a solution is open the server looks at both files about once a second (`RepositoryFilesWatch`, by
+  size, time of change and file ID) and takes a change once the file stood still for half a second; what the server
+  wrote itself is no change. Shared bookmarks are then read again as when the solution opens and every view gets
+  `bookmarks` when the list changed; no analysis runs. A changed zoning is never taken on its own, also while the home
+  follows the repository: when the repository's plan now decides the city otherwise than the plan it follows, and
+  otherwise than the repository's did before, `zoningOrigin.repositoryChanged` names when (one line in the log), and
+  the window asks "The zoning plan in the repository has changed – apply it?". `adopt` applies it (as a fresh clone
+  opens; an own plan is set aside), `later` drops the question until the file changes again. A change of reasons,
+  times or names only, or one that brings what the city follows, asks nothing. A change while no solution is open is
+  not asked about: the next open takes the file as before.
+- Server: `share-files.ts`: `shareBookmarks`, `shareZoning`, `shareFilesOf`, `gitRootOf`, `RepositoryFilesWatch`,
+  `repositoryFileStamp`; `app/share-desk.ts`; `ServerOptions.repositoryWatch` (times, or false). The CLI exports use
+  `shareBookmarks` and `shareZoning`. View: `app/share-requests.ts` (`ShareRequests`, `shareFilesOf`, `shareWords`,
+  `sharedText`), the button in Places (bookmarks) and in the bar of the build mode (zoning), the note `#zoning-notice`.
 
 ## Interface guide practice tab
 

@@ -19,7 +19,7 @@
  * second window start on it brings up that window and ends.
  */
 
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { closeSync, existsSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync, writeSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -30,12 +30,11 @@ import { AicbProvider, DEFAULT_AICB_LAUNCH, findExecutable, SHARED_VARIABLE } fr
 import {
   BOOKMARK_FILE_BYTES,
   bookmarkFileOf,
-  bookmarkFileText,
   BookmarkStore,
   checkTourFolder,
   CodeCivitasServer,
-  readBookmarkFile,
-  writeBookmarkFile,
+  shareBookmarks,
+  shareZoning,
   createMcpServer,
   DEFAULT_PORT,
   findRecipe,
@@ -51,9 +50,7 @@ import {
   solutionDirOf,
   TOUR_FILE_BYTES,
   toursDirOf,
-  writeZoningFile,
   zoningFileOf,
-  zoningFileText,
   zoningSolutionName,
   ZONING_FILE_BYTES,
   ZoningStore,
@@ -63,7 +60,7 @@ import { tourFileLines, toursCheckAnnotations, toursCheckJson, toursCheckText, t
 import { linkBoundary, markdownLinkBase, noToursText, pickTour, tourLeftOutText, tourNotFoundText, toursMarkdownDocument, toursMarkdownWrittenText, type NamedTour } from "./tours-markdown.js";
 import { zoningExportNothingText, zoningExportText } from "./zoning-export.js";
 import { bookmarkFileShown, bookmarksExportNothingText, bookmarksExportText, bookmarksMissingText, bookmarksUnreadableText } from "./bookmarks-export.js";
-import { cityExportText, cityPage, defaultCityFile, findTraces, isCityPage, isPageName, machineNames, noAnalysisText, notACityPageText, tracesText } from "./city-export.js";
+import { cityExportText, cityPage, defaultCityFile, findTraces, isCityPage, isPageName, machineNames, noAnalysisText, notACityPageText, pageBytes, tracesText } from "./city-export.js";
 import { collectCity, exportHome } from "./city-data.js";
 import { BrowserError, findBrowser, isFile, launchBrowser, type Browser } from "./browser.js";
 import { defaultPdfFile, isPdf, isPdfName, noBrowserText, PDF_PICTURE_QUALITY, pdfWrittenText, PICTURE_HEIGHT, PICTURE_WIDTH, pictureNames, picturesFolderName, picturesNeedModelText, picturesWrittenText, stalePictures } from "./tour-pictures.js";
@@ -331,18 +328,16 @@ function runZoningExport(typed: string | null): void {
   const where = locateSolution(typed);
   if (!where.solution) fail(`No .sln, .slnx or .slnf was found ${typed === null ? "here" : `in ${quote(typed)}`} (or one level down): the zoning belongs to a solution.\n  Name it: codecivitas zoning export path/to/App.sln`, 2);
   const solution = where.solution;
-  // Only the home: the file of the repository is what is written here, never a source of it.
-  const zoning = zoningFileText(ZoningStore.open(homeDir(), solution).list(), zoningSolutionName(solution));
-  if (zoning.districts + zoning.types === 0) fail(zoningExportNothingText(basename(solution), where.shown, existsSync(zoningFileOf(where.dir))), 1);
-  if (zoning.tooLarge) fail(`The zoning is larger than ${ZONING_FILE_BYTES / 1024 / 1024} MB, more than a clone would read; it is not written.`, 1);
-  let changed: boolean;
-  try {
-    changed = writeZoningFile(where.dir, zoning.text).changed;
-  } catch (e) {
-    const code = (e as NodeJS.ErrnoException).code;
-    fail(code ? `The zoning cannot be written (${code}).` : (e as Error).message, 1);
+  // Only the home: the file of the repository is what is written here, never a source of it. The window's "Share with
+  // the team" writes it the same way (`shareZoning`).
+  const shared = shareZoning(ZoningStore.open(homeDir(), solution).list(), where.dir, zoningSolutionName(solution));
+  if (!shared.done) {
+    if (shared.why === "nothing") fail(zoningExportNothingText(basename(solution), where.shown, existsSync(zoningFileOf(where.dir))), 1);
+    if (shared.why === "too-large") fail(`The zoning is larger than ${ZONING_FILE_BYTES / 1024 / 1024} MB, more than a clone would read; it is not written.`, 1);
+    fail(shared.code ? `The zoning cannot be written (${shared.code}).` : shared.message, 1);
   }
-  for (const line of zoningExportText({ shown: where.shown, districts: zoning.districts, types: zoning.types, lost: zoning.lost, pathsLeftOut: zoning.pathsLeftOut, unreadable: zoning.unreadable, changed })) say(line);
+  const zoning = shared.file;
+  for (const line of zoningExportText({ shown: where.shown, districts: zoning.districts, types: zoning.types, lost: zoning.lost, pathsLeftOut: zoning.pathsLeftOut, unreadable: zoning.unreadable, changed: shared.changed })) say(line);
 }
 
 // --- bookmarks export ------------------------------------------------------------------------------
@@ -368,25 +363,27 @@ function runBookmarksExport(typed: string | null, names: readonly string[] | und
     if (missing.length > 0) fail(bookmarksMissingText(missing, basename(solution), own.map((b) => b.name)), 1);
   }
   const chosen = names ? own.filter((b) => names.some((n) => same(b.name, n))) : own;
-  const solutionName = zoningSolutionName(solution);
-  const existing = readBookmarkFile(where.dir, solutionName);
-  // A file the reader leaves aside is the team's: it is not overwritten in passing.
-  if (existing.problem) fail(`${bookmarkFileShown(where.shown)} is there but cannot be used: ${existing.problem}\n  Fix or remove it first; it is not overwritten.`, 1);
-  // Nor is one with bookmarks this version cannot read (written by hand, or by a newer CodeCivitas): they would be lost.
-  if (existing.skipped > 0) fail(bookmarksUnreadableText(bookmarkFileShown(where.shown), existing.skipped), 1);
-  const file = bookmarkFileText(chosen, existing.bookmarks ?? [], solutionName, existing.raw);
-  if (file.added.length + file.replaced.length + file.same.length === 0) {
-    fail(`None of your bookmarks can go into the repository: ${file.pathsLeftOut > 0 ? "they name an absolute path of this machine" : "a clone would not read them (a control character in the name or an ID)"}. Nothing was written.`, 1);
+  // The checks and the writer of the window's "Share with the team" (`shareBookmarks`): a file the reader leaves aside,
+  // or one with bookmarks this version cannot read, is the team's and is not overwritten in passing.
+  const shared = shareBookmarks(chosen, where.dir, zoningSolutionName(solution));
+  if (!shared.done) {
+    switch (shared.why) {
+      case "nothing":
+        fail(bookmarksExportNothingText(basename(solution), where.shown, existsSync(bookmarkFileOf(where.dir))), 1);
+      case "unusable":
+        fail(`${bookmarkFileShown(where.shown)} is there but cannot be used: ${shared.problem}\n  Fix or remove it first; it is not overwritten.`, 1);
+      case "unreadable":
+        fail(bookmarksUnreadableText(bookmarkFileShown(where.shown), shared.skipped), 1);
+      case "none-fits":
+        fail(`None of your bookmarks can go into the repository: ${shared.pathsLeftOut > 0 ? "they name an absolute path of this machine" : "a clone would not read them (a control character in the name or an ID)"}. Nothing was written.`, 1);
+      case "too-large":
+        fail(`The file would hold more than ${BOOKMARKS_MAX} bookmarks or ${BOOKMARK_FILE_BYTES / 1024 / 1024} MB, more than a clone would read; it is not written.`, 1);
+      case "not-written":
+        fail(shared.code ? `The bookmarks cannot be written (${shared.code}).` : shared.message, 1);
+    }
   }
-  if (file.tooLarge) fail(`The file would hold more than ${BOOKMARKS_MAX} bookmarks or ${BOOKMARK_FILE_BYTES / 1024 / 1024} MB, more than a clone would read; it is not written.`, 1);
-  let changed: boolean;
-  try {
-    changed = writeBookmarkFile(where.dir, file.text).changed;
-  } catch (e) {
-    const code = (e as NodeJS.ErrnoException).code;
-    fail(code ? `The bookmarks cannot be written (${code}).` : (e as Error).message, 1);
-  }
-  for (const line of bookmarksExportText({ shown: where.shown, count: file.count, added: file.added, replaced: file.replaced, same: file.same, kept: file.kept, pathsLeftOut: file.pathsLeftOut, unreadable: file.unreadable, changed })) say(line);
+  const file = shared.file;
+  for (const line of bookmarksExportText({ shown: where.shown, count: file.count, added: file.added, replaced: file.replaced, same: file.same, kept: file.kept, pathsLeftOut: file.pathsLeftOut, unreadable: file.unreadable, changed: shared.changed })) say(line);
 }
 
 // --- city export -----------------------------------------------------------------------------------
@@ -465,20 +462,20 @@ async function runCityExport(command: Extract<ReturnType<typeof parseArgs>, { ki
   const traces = findTraces(city, names);
   const page = cityPage(template!, city);
   if (traces.length === 0) {
-    const lower = page.toLowerCase();
-    for (const n of names) if (lower.includes(n)) traces.push(`the page: ${n}`);
+    const lower = page.map((piece) => piece.toLowerCase());
+    for (const n of names) if (lower.some((piece) => piece.includes(n))) traces.push(`the page: ${n}`);
   }
   if (traces.length > 0) fail(tracesText(traces), 1);
 
   try {
-    writeFileSync(file, page);
+    writePage(file, page);
   } catch (e) {
     const code = (e as NodeJS.ErrnoException).code;
     fail(code ? `${quote(output)} cannot be written (${code}).` : (e as Error).message, 1);
   }
   for (const line of cityExportText({
     file: output,
-    bytes: Buffer.byteLength(page),
+    bytes: pageBytes(page),
     solution,
     types: city.model.types.length,
     projects: city.model.projects.length,
@@ -496,6 +493,19 @@ function cityTemplate(): string | null {
     if (existsSync(path)) return readFileSync(path, "utf8");
   }
   return null;
+}
+
+/** Writes a page piece by piece (`cityPage`): as one string, the page of a large solution would be too long. */
+function writePage(file: string, pieces: readonly string[]): void {
+  const fd = openSync(file, "w");
+  try {
+    for (const piece of pieces) {
+      const bytes = Buffer.from(piece, "utf8");
+      for (let at = 0; at < bytes.length; ) at += writeSync(fd, bytes, at);
+    }
+  } finally {
+    closeSync(fd);
+  }
 }
 
 /** The first bytes of a file, where a page names what made it. */
@@ -835,7 +845,7 @@ async function stationPictures(doc: ToursDocument, how: { browser: string | unde
   try {
     // A tour file may be named as the tour the page makes itself ("demo"): in the page the tours are numbered.
     const { city } = await collectCity({ home: prepared.home, model: prepared.model, solution, example: false, version: VERSION, tours: doc.tours.map((t, i) => ({ name: `tour-${i + 1}`, tour: t.tour })) });
-    writeFileSync(page, cityPage(template!, city));
+    writePage(page, cityPage(template!, city));
   } catch (e) {
     fail(`The pictures could not be taken: ${(e as Error).message}`, 1);
   }

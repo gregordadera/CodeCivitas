@@ -51,6 +51,7 @@ export type MessageDeskHost = Pick<
   | "followProbably"
   | "generationNo"
   | "helloCount"
+  | "keepLocalScene"
   | "lastDetails"
   | "layerStyles"
   | "linked"
@@ -79,6 +80,7 @@ export type MessageDeskHost = Pick<
   | "repaint"
   | "reportRelationsIfChanged"
   | "sceneries"
+  | "sendUnsent"
   | "setLeading"
   | "setOpenDetails"
   | "sourceArrived"
@@ -100,6 +102,7 @@ export type MessageDeskHost = Pick<
   | "updateStates"
   | "viewId"
   | "zoningOrigin"
+  | "teamShare"
 >;
 
 export class MessageDesk {
@@ -109,6 +112,7 @@ export class MessageDesk {
     // Answers to the build mode, and its refusals, are its own.
     if (this.host.build.receive(m)) return this.host.emit({ type: "changed" });
     if (this.host.zoningOrigin.receive(m)) return this.host.emit({ type: "changed" });
+    if (this.host.teamShare.receive(m)) return;
     if (this.host.proposals.receive(m, this.host.agentName)) return this.host.emit({ type: "changed" });
     if (this.host.cityActions.receive(m)) return this.host.emit({ type: "changed" });
     if (this.host.layerStyles.receive(m)) return;
@@ -125,6 +129,9 @@ export class MessageDesk {
         this.host.activity.useSignals(m.activity === true);
         // An agent that is there when the window opens stands at its gate; one that comes later lands.
         this.host.syncAgents(this.host.helloCount++ === 0 ? "cut" : "fly");
+        // Back after a drop: what the user did meanwhile went nowhere. The server hears it now, and its scene for
+        // synchronisation, sent before it heard this, does not take the view back.
+        if (this.host.sendUnsent()) this.host.keepLocalScene();
         break;
       case "agent":
         // The agent came or went while this view was open: its aircraft lands or takes off.
@@ -194,6 +201,7 @@ export class MessageDesk {
         this.host.layerStyles.statusChanged(m.status);
         this.host.sceneries.statusChanged(m.status);
         this.host.zoningOrigin.statusChanged(m.status);
+        this.host.teamShare.statusChanged(m.status);
         this.host.codeFacts.statusChanged(m.status);
         this.host.firstStart.statusChanged(m.status);
         break;
@@ -289,6 +297,8 @@ export class MessageDesk {
         this.host.emit({ type: "members", query: m.query, hits: m.hits, more: m.more });
         return;
       case "member.relations":
+        // An answer not asked for any more (a new city cleared the requests) belongs to the model it was asked of.
+        if (!this.host.memberRequests.has(m.requestId)) return;
         this.host.memberRequests.delete(m.requestId);
         this.host.memberRelations.set(m.relations.id, m.relations);
         this.host.emit({ type: "memberRelations", relations: m.relations });

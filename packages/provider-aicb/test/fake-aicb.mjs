@@ -26,6 +26,8 @@
 // AICB. With `domainRulesJson` alone it writes `<Solution>.aicb.json` beside the solution (`{"domainRules": [...]}`)
 // and answers `domainRuleCount` and `sidecarPath`; a value that is no JSON array is refused. An export writes the map
 // it finds there into the model file (`domainRules`), so a test sees that the export after it read it.
+// FAKE_AICB_EXPORT_DELAY_MS: an export waits that long after its progress (after it read the map), so a test can write
+// the map while it runs.
 //
 // "model-export-live" (0.5.530.217 on) adds the runtime calls (see `liveAnswer`); from 0.5.530.218 their answers name
 // model IDs and find_usages is listed. FAKE_AICB_COMPILE "1" acts as AICB 0.5.530.225: evaluate_change_set lists
@@ -439,12 +441,14 @@ server.setRequestHandler(CallToolRequestSchema, async (request, extra) => {
   calls++;
   await progress(1, 4, "Opening solution 'Shop.sln' (MSBuild)...");
   await progress(4, 4, "Analyzing documents: 4 / 4");
+  const domainRulesRead = domainRulesOf(solution);
+  if (process.env.FAKE_AICB_EXPORT_DELAY_MS) await new Promise((r) => setTimeout(r, Number(process.env.FAKE_AICB_EXPORT_DELAY_MS)));
   mkdirSync(dirname(String(args.outputPath)), { recursive: true });
   const filtered = atLeast("0.5.530.219") && /\.slnf$/i.test(solution) ? { solution: solution.replace(/\\/g, "/").replace(/\.slnf$/i, ".sln"), filter: solution.replace(/\\/g, "/") } : { solution: solution.replace(/\\/g, "/") };
   const sourceBlock = head ? { source: { provider: "aicb", providerVersion: version.split("+")[0], ...filtered, revision, parts: args.include ?? [], ...((args.include ?? []).includes("refactorPriority") ? { refactorLimit: 50 } : {}), buildInputs, files: [{ path: "a.cs", hash: "0123456789abcdef" }] } } : {};
   // FAKE_AICB_MODEL_FILE: a real model to write instead, for a server that loads it.
   if (process.env.FAKE_AICB_MODEL_FILE) writeFileSync(String(args.outputPath), readFileSync(process.env.FAKE_AICB_MODEL_FILE));
-  else writeFileSync(String(args.outputPath), JSON.stringify({ schema: "codecivitas.model/0.1", ...sourceBlock, solution, argument, named, include: args.include ?? [], domainRules: domainRulesOf(solution), layerRules: layerRulesOf(solution), export: calls, refreshes, tools: process.env.AICB_MCP_TOOLS, unlessRevision: args.unlessRevision ?? null }));
+  else writeFileSync(String(args.outputPath), JSON.stringify({ schema: "codecivitas.model/0.1", ...sourceBlock, solution, argument, named, include: args.include ?? [], domainRules: domainRulesRead, layerRules: layerRulesOf(solution), export: calls, refreshes, tools: process.env.AICB_MCP_TOOLS, unlessRevision: args.unlessRevision ?? null }));
   written.set(String(args.outputPath), { revision, parts });
   const answer = {
     ...base,

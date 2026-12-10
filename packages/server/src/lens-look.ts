@@ -24,8 +24,9 @@ import {
   type ImpactMappedTest,
   type ImpactTestTypes,
   impactWayText,
-  readTestedBy,
-  testedByTotal,
+  impactMappedTests,
+  testsOf,
+  type NodeTests,
   layerUndirectedOf,
   churnRanking,
   sideGateOf,
@@ -432,21 +433,12 @@ export function impactTestsOfModel(model: Pick<Model, "types" | "members" | "ana
   if (!model.analyses?.testedBy) return null;
   return (typeIds) => {
     const want = new Set(typeIds);
-    // By class and method: an inherited test method runs in each class that derives it, and each such class counts.
-    const out = new Map<string, ImpactMappedTest>();
-    let unlisted = 0;
-    const add = (node: { testedBy?: unknown; testedByTotal?: unknown }) => {
-      const listed = readTestedBy(node.testedBy);
-      // The list is capped: the rest are counted, not named.
-      unlisted += testedByTotal(node) - listed.length;
-      for (const x of listed) {
-        const key = `${x.testType} ${x.testMethod}`;
-        if (!out.has(key)) out.set(key, { testType: x.testType, testMethod: x.testMethod });
-      }
-    };
-    for (const t of model.types) if (want.has(t.id)) add(t);
-    for (const m of model.members ?? []) if (want.has(m.type)) add(m);
-    return { tests: [...out.values()], unlisted };
+    // By class and method (an inherited test method runs in each class that derives it, and each such class counts),
+    // and the classes with their counts where the model gives them (`testedByTypes`).
+    const nodes: (NodeTests | null)[] = [];
+    for (const t of model.types) if (want.has(t.id)) nodes.push(testsOf(t));
+    for (const m of model.members ?? []) if (want.has(m.type)) nodes.push(testsOf(m));
+    return impactMappedTests(nodes);
   };
 }
 

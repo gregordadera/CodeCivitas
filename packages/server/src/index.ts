@@ -72,6 +72,17 @@ export {
   type ZoningFileRead,
   type ZoningFileText,
 } from "./zoning-file.js";
+export {
+  gitRootOf,
+  RepositoryFilesWatch,
+  repositoryFileStamp,
+  shareBookmarks,
+  shareFilesOf,
+  shareZoning,
+  type BookmarkShare,
+  type NotWritten,
+  type ZoningShare,
+} from "./share-files.js";
 export { CityPlanning, PLANNING_ACTIVE_MS, type Proposal, type ProposeResult } from "./planning.js";
 export {
   aboutTokens,

@@ -416,9 +416,12 @@ export class SwitchingRenderer implements CityRenderer {
     const canvas = this.canvas;
     for (const off of this.unsubscribe) off();
     this.unsubscribe = [];
+    // The mode first: the 3D city gives its context back as it goes (`dispose`), and the loss the canvas then
+    // reports, at once or a moment later, is no reason to watch for its return (`onLost`).
+    this.kind = kind;
+    this.clearWatch();
     this.safely(() => this.current.dispose(), undefined);
     this.current = next;
-    this.kind = kind;
     if (canvas) next.mount(canvas);
     this.subscribe();
     if (this.detail) next.setDetail(this.detail.setting, this.detail.autoLevel);

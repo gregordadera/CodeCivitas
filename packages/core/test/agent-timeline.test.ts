@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import {
   AgentTimeline,
   TIMELINE_AGENT_RUNNING_MS,
+  TIMELINE_CALLS_KEPT,
   TIMELINE_QUICK_RUNNING_MS,
   timelineRunningMs,
   TimelineFiles,
@@ -83,6 +84,17 @@ describe("reading event files", () => {
     // A value of another shape in an end's field is left out, the line stays.
     const r = readTimelineLine(aicb("end", 0, { ms: "fast", ok: "yes" }));
     expect(r.kind === "line" && r.line.ms === undefined && r.line.ok === undefined).toBe(true);
+  });
+
+  it("cuts an unknown version or source to a short key: a foreign line cannot make a count's key large", () => {
+    const long = "v".repeat(100_000);
+    const version = readTimelineLine(JSON.stringify({ ev: long, t: iso(0) }));
+    const source = readTimelineLine(JSON.stringify({ ev: 1, t: iso(0), kind: "start", source: long, tool: "x" }));
+    expect(version).toEqual({ kind: "version", v: "v".repeat(40) });
+    expect(source).toEqual({ kind: "version", v: `source:${"v".repeat(40)}` });
+    const reader = new TimelineReader();
+    reader.read(`${STEM}.events.ndjson`, `${JSON.stringify({ ev: long, t: iso(0) })}\n`);
+    expect(Object.keys(reader.counts.versions)).toEqual(["v".repeat(40)]);
   });
 
   it("waits for the line break of an unfinished line, decodes UTF-8 across pieces and reads a tail once the file is finished", () => {
@@ -182,6 +194,22 @@ describe("running, or without an end", () => {
     t.addEvent(ev(aicb("start", 0)));
     expect(t.view(T0 + 1000, { alive: (pid) => pid === 4242 }).entries[0]!.state).toBe("running");
     expect(t.view(T0 + 1000, { alive: () => false }).entries[0]!.state).toBe("noEnd");
+  });
+
+  it("an AICB process seen gone stays gone: its process ID taken by another process later does not make its call run", () => {
+    const t = new AgentTimeline();
+    t.addEvent(ev(aicb("start", 0)));
+    let runs = true;
+    const alive = () => runs;
+    expect(t.view(T0 + 1000, { alive }).entries[0]!.state).toBe("running");
+    runs = false;
+    expect(t.view(T0 + 2000, { alive }).entries[0]!.state).toBe("noEnd");
+    // Windows gives the ID to another process.
+    runs = true;
+    expect(t.view(T0 + 3000, { alive }).entries[0]!.state).toBe("noEnd");
+    // A later process of the same ID is another track: its call runs.
+    t.addEvent({ ...ev(aicb("start", 4000, { call: "9" })), track: "4242-20261128T190000Z" });
+    expect(t.view(T0 + 5000, { alive }).entries.map((e) => e.state)).toEqual(["running", "noEnd"]);
   });
 
   it("an agent's tool runs for a while, a subagent longer", () => {
@@ -293,6 +321,24 @@ describe("running, or without an end", () => {
     expect(view.more).toBe(3);
   });
 
+  it("keeps the newest calls when over its bound, and trims well below it so it does not sort with every line", () => {
+    const t = new AgentTimeline();
+    const add = (i: number) => t.addEvent(ev(agent("end", i, { call: `c${i}` })));
+    for (let i = 0; i < TIMELINE_CALLS_KEPT; i++) add(i);
+    expect(t.size).toBe(TIMELINE_CALLS_KEPT);
+    add(TIMELINE_CALLS_KEPT);
+    const kept = t.size;
+    expect(kept).toBeLessThanOrEqual(Math.ceil(TIMELINE_CALLS_KEPT * 0.9));
+    const view = t.view(T0 + TIMELINE_CALLS_KEPT + 1, { max: kept });
+    expect(view.entries).toHaveLength(kept);
+    // The newest; the oldest are gone.
+    expect(view.entries[0]!.id.endsWith(`|c${TIMELINE_CALLS_KEPT}`)).toBe(true);
+    expect(view.entries[kept - 1]!.id.endsWith(`|c${TIMELINE_CALLS_KEPT - kept + 1}`)).toBe(true);
+    // Room for the next lines without trimming again.
+    for (let i = 1; i <= 100; i++) add(TIMELINE_CALLS_KEPT + i);
+    expect(t.size).toBe(kept + 100);
+  });
+
   it("forgets what is older than the horizon", () => {
     const t = new AgentTimeline();
     t.addEvent(ev(agent("start", 0)));
@@ -331,6 +377,19 @@ describe("files and symbols to buildings", () => {
     expect(nothing).toMatchObject({ asked: ["Nothing"], notThere: true });
     expect(blender!.ids).toEqual(["t:Paint|Paint.Blender"]);
     expect(read!.paths).toEqual([{ text: "src/Mixer.cs", type: "t:Paint|Paint.Mixer", types: 1 }]);
+  });
+
+  it("leaves another solution's calls out of what is counted also beyond the entries sent", () => {
+    const model = paintModel();
+    const t = new AgentTimeline();
+    // Older calls of another solution, from an AICB of its own (another writer), and the newest of this one.
+    for (let i = 0; i < 3; i++) t.addEvent({ ...ev(aicb("end", i * 10, { call: `o${i}`, session: "cccccccccccccccc", solution: "C:/Other/Other.sln", symbols: ["t:Other|X"] })), track: "5555-20261128T180000Z" });
+    t.addEvent(ev(aicb("end", 100, { call: "mine", solution: SOLUTION, symbols: ["t:Paint|Paint.Blender"], found: 1 })));
+    const view = t.view(T0 + 200, { placer: new TrailPlacer(model), max: 1 });
+    expect(view.entries.map((e) => e.id.split("|").pop())).toEqual(["mine"]);
+    expect(view.more).toBeUndefined();
+    expect(view.counts).toEqual({ calls: 1, otherSolution: 3 });
+    expect(view.lanes).toHaveLength(1);
   });
 });
 

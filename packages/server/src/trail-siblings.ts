@@ -61,6 +61,42 @@ export function siblingTrailFolders(own: string, platform: string = process.plat
   return found.slice(0, TRAIL_SIBLINGS_MAX).map((f) => f.path);
 }
 
+/** Readers of siblings kept at most, also those not among the newest now. */
+export const TRAIL_SIBLINGS_KEPT = 4 * TRAIL_SIBLINGS_MAX;
+
+/**
+ * The readers of the sibling folders (each with its files' offsets). A folder may drop out of the newest
+ * `TRAIL_SIBLINGS_MAX` and come back when another changes less: its reader is kept meanwhile, as one made anew would
+ * read its files again from their start. One not among them for `keepMs` (the reach of what is shown: whatever it read
+ * is older by then) goes, and at most `TRAIL_SIBLINGS_KEPT` are kept.
+ */
+export class SiblingReaders<F> {
+  private readonly known = new Map<string, { reader: F; seen: number }>();
+
+  constructor(
+    private readonly make: (path: string) => F,
+    private readonly keepMs: number,
+  ) {}
+
+  /** The readers of `paths` (the siblings now), in their order. */
+  update(paths: readonly string[], now: number): Map<string, F> {
+    const out = new Map<string, F>();
+    for (const path of paths) {
+      const known = this.known.get(path);
+      const reader = known?.reader ?? this.make(path);
+      // Moved to the end: the map is in the order last seen.
+      this.known.delete(path);
+      this.known.set(path, { reader, seen: now });
+      out.set(path, reader);
+    }
+    for (const [path, k] of this.known) {
+      if (this.known.size <= TRAIL_SIBLINGS_KEPT && now - k.seen <= this.keepMs) break;
+      this.known.delete(path);
+    }
+    return out;
+  }
+}
+
 /** A path on another machine (`\\server\share`, `//server/share`): never asked, it may answer slowly or for another. */
 const onShare = (path: string): boolean => /^(\\\\|\/\/)/.test(path);
 

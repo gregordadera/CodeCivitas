@@ -65,6 +65,7 @@ import { SolutionDesk } from "./app/solution-desk.js";
 import { StartDesk } from "./app/start-desk.js";
 import { ResurveyDesk } from "./app/resurvey-desk.js";
 import { ZoningDesk } from "./app/zoning-desk.js";
+import { ShareDesk } from "./app/share-desk.js";
 import { SolutionLists } from "./app/solution-lists.js";
 import { ShowDesk } from "./app/show-desk.js";
 import { LookDesk } from "./app/look-desk.js";
@@ -104,6 +105,7 @@ export class CodeCivitasServer {
   private readonly startDesk: StartDesk;
   private readonly resurveyDesk: ResurveyDesk;
   private readonly zoningDesk: ZoningDesk;
+  private readonly shareDesk: ShareDesk;
   private readonly lists: SolutionLists;
   private readonly showDesk: ShowDesk;
   private readonly lookDesk: LookDesk;
@@ -196,6 +198,7 @@ export class CodeCivitasServer {
     this.startDesk = new StartDesk(this.host, this.hub, options);
     this.resurveyDesk = new ResurveyDesk(this.host, this.hub, options);
     this.zoningDesk = new ZoningDesk(this.host, this.hub, options);
+    this.shareDesk = new ShareDesk(this.host, this.hub, options, () => this.zoningDesk.repositoryFileChanged());
     this.lists = new SolutionLists(this.host, this.hub, options);
     this.showDesk = new ShowDesk(this.host, this.hub, options);
     this.lookDesk = new LookDesk(this.host, this.hub, options);
@@ -230,7 +233,8 @@ export class CodeCivitasServer {
     this.hub.exportPartsHandler = (message, reply) => this.solutionDesk.exportPartsRequest(message, reply);
     this.hub.domainRulesHandler = (message, reply) => void this.solutionDesk.domainRulesRequest(message, reply);
     this.hub.layerRulesHandler = (message, reply) => void this.solutionDesk.layerRulesRequest(message, reply);
-    this.hub.statusDecor = (status) => this.zoningDesk.decorateStatus(this.solutionDesk.decorateStatus(status));
+    this.hub.statusDecor = (status) => this.shareDesk.decorateStatus(this.zoningDesk.decorateStatus(this.solutionDesk.decorateStatus(status)));
+    this.hub.shareHandler = (message, reply) => this.shareDesk.shareRequest(message, reply);
     this.hub.proposalHandler = (message, reply, viewId) => this.proposalDesk.proposalRequest(message, reply, viewId);
     this.tours = new TourPlayer({
       hub: this.hub,
@@ -366,6 +370,7 @@ export class CodeCivitasServer {
     let result: OpenResult;
     if (ext === ".json") {
       this.solution = null;
+      this.shareDesk.follow(null);
       this.live.reset(null);
       // A model file opened on its own keeps its own way in: no start check.
       this.startDesk.starts.opened(null);
@@ -377,6 +382,8 @@ export class CodeCivitasServer {
       if (!loaded) result.nextStep = "Fix the model file; the window reloads it when it changes.";
     } else if (ext === ".sln" || ext === ".slnx" || ext === ".slnf") {
       this.solution = readSolution(full);
+      // The repository's shared files: a pull is heard without an analysis.
+      this.shareDesk.follow(full);
       this.live.reset(this.solution.path);
       // The first open of this solution in this process is its start.
       this.startDesk.starts.opened(full);
@@ -670,6 +677,7 @@ export class CodeCivitasServer {
       set resurveying(v) { self.resurveyDesk.resurveying = v; },
       resurveyLeftOver: (...a) => self.resurveyDesk.resurveyLeftOver(...a),
       resurveyLines: (...a) => self.resurveyDesk.resurveyLines(...a),
+      relaidByNewRules: (...a) => self.resurveyDesk.relaidByNewRules(...a),
       resurveyState: (...a) => self.resurveyDesk.resurveyState(...a),
       // zoning-desk.ts
       get buildLog() { return self.zoningDesk.buildLog; },
@@ -697,6 +705,7 @@ export class CodeCivitasServer {
       get providerCompacts() { return self.exporter.providerCompacts; },
       reanalyse: (...a) => self.exporter.reanalyse(...a),
       runningProvider: (...a) => self.exporter.runningProvider(...a),
+      startWanted: () => self.exporter.startWanted(),
       // start-desk.ts
       confirmAnalysis: (...a) => self.startDesk.confirmAnalysis(...a),
       modelFileShown: (...a) => self.startDesk.modelFileShown(...a),
@@ -747,6 +756,7 @@ export class CodeCivitasServer {
     this.hub.signs = null;
     if (this.loader.watch) clearInterval(this.loader.watch.timer);
     if (this.lists.orderTimer) clearInterval(this.lists.orderTimer);
+    this.shareDesk.stop();
     if (this.loader.relayoutTimer) clearTimeout(this.loader.relayoutTimer);
     if (this.zoningDesk.planningTimer) clearTimeout(this.zoningDesk.planningTimer);
     if (this.resurveyDesk.freshIdle) clearTimeout(this.resurveyDesk.freshIdle);

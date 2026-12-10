@@ -28,11 +28,14 @@ function get(url: URL, path: string, headers: Record<string, string> = {}): Prom
 }
 
 describe("local endpoint security", () => {
-  it("serves the page only with the right token", async () => {
+  it("serves the page with or without a token (it finds the token itself), its data only with the right one", async () => {
     const url = await started();
-    expect(await get(url, `/?token=${url.searchParams.get("token")}`)).toBe(200);
-    expect(await get(url, "/")).toBe(401);
-    expect(await get(url, "/?token=wrong")).toBe(401);
+    const token = url.searchParams.get("token")!;
+    expect(await get(url, `/?token=${token}`)).toBe(200);
+    expect(await get(url, "/")).toBe(200);
+    expect(await get(url, "/?token=wrong")).toBe(200);
+    expect(await get(url, `/agent/question?token=${token}`)).toBe(404);
+    expect(await get(url, "/agent/question?token=wrong")).toBe(401);
   });
 
   it("rejects foreign Host headers (DNS rebinding)", async () => {

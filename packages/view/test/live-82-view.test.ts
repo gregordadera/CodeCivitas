@@ -107,6 +107,11 @@ describe("the words of a review and of a check", () => {
     expect(compiled.map((l) => l.text)).toEqual(["AICB: block.", "Compiling gives 1 new error.", "CS0103 A.cs line 4: gone", "1 error was there before and is not counted."]);
     expect(compiled[2]!.typeId).toBe("t:a");
   });
+
+  it("says that no project was compiled instead of 'no new compile error'", () => {
+    const e: LiveEvaluation = { proposal: 1, title: "t", state: "ready", at: 0, result: "pass", compiled: true, findings: [], declarationOnly: false, compile: { projects: 0, errorsBefore: 0, introducedCount: 0, introduced: [] } };
+    expect(evaluationLines(e).map((l) => l.text)).toEqual(["AICB: pass. No new finding.", "No project was compiled: the check says nothing about compile errors."]);
+  });
 });
 
 describe("the requests of the window", () => {
@@ -131,6 +136,21 @@ describe("the requests of the window", () => {
     live.usages("t:x");
     live.receive({ type: "live.answer", requestId: "l2", answer: { kind: "failed", what: "usages", code: "call-failed", message: "no" } });
     expect(notes.at(-1)).toEqual({ kind: "error", text: "AICB did not answer: no" });
+  });
+
+  it("says a name AICB does not know as not known, never as 'nobody uses it', and an answer of an older model as such", () => {
+    const notes: (LiveNote | undefined)[] = [];
+    let n = 0;
+    const live = new LiveRequests(() => {}, () => `n${++n}`, (note) => notes.push(note));
+    live.usages("t:x");
+    live.receive({ type: "live.answer", requestId: "n1", answer: { kind: "failed", what: "usages", code: "not-found", message: "m", name: "X.Y", nearest: "X.Z" } });
+    expect(notes.at(-1)).toEqual({ kind: "info", text: "AICB does not know X.Y (the nearest it knows: X.Z), so it cannot say who uses it. A new analysis may help." });
+    live.usages("t:x");
+    live.receive({ type: "live.answer", requestId: "n2", answer: { kind: "failed", what: "usages", code: "not-found", message: "m", name: "X.Y" } });
+    expect(notes.at(-1)).toEqual({ kind: "info", text: "AICB does not know X.Y, so it cannot say who uses it. A new analysis may help." });
+    live.usages("t:x");
+    live.receive({ type: "live.answer", requestId: "n3", answer: { kind: "failed", what: "usages", code: "outdated", message: "m" } });
+    expect(notes.at(-1)).toEqual({ kind: "info", text: "A new analysis was shown while AICB answered: ask again." });
   });
 });
 

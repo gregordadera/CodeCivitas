@@ -2,8 +2,8 @@
  * The bookmarks a repository shares: `.codecivitas/bookmarks.json` in the folder of the solution, beside the curated
  * tours and the zoning. `codecivitas bookmarks export` writes the user's own bookmarks from the home into it; the server
  * reads it when the solution opens and with every new analysis shown, and lists its bookmarks beside the user's own,
- * marked `fromRepository` and read-only (`BookmarkStore`). An own bookmark of the same name wins. The server never
- * writes this file.
+ * marked `fromRepository` and read-only (`BookmarkStore`). An own bookmark of the same name wins. The server writes
+ * this file only when the user shares from the window ("Share with the team", `share-files.ts`), as the export does.
  *
  * The file is foreign data, read like a tour file: only from a plain `.codecivitas` folder inside the solution folder
  * (no symbolic link, no junction), only a plain file, at most `BOOKMARK_FILE_BYTES`, every bookmark checked as one from

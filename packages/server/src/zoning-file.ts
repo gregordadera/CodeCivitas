@@ -2,7 +2,8 @@
  * The zoning a repository brings: `.codecivitas/zoning.json` in the folder of the solution, beside the
  * curated tours. `codecivitas zoning export` writes it from the user's zoning in the home; the server reads it while
  * the home has no zoning of that solution (`ZoningStore.open` with `seed`). The home wins as soon as it has one: the
- * first change of the user or an agent writes the whole zoning there. The server never writes this file.
+ * first change of the user or an agent writes the whole zoning there. The server writes this file only when the user
+ * shares from the window ("Share with the team", `share-files.ts`), as the export does.
  *
  * The file is foreign data, read like a tour file: only from a plain `.codecivitas` folder inside the solution
  * folder (no symbolic link, no junction), only a plain file, at most `ZONING_FILE_BYTES`, every entry checked
@@ -38,11 +39,14 @@ const ZONING_FILE_DIR = ".codecivitas";
 export const ZONING_FILE_BYTES = 16 * 1024 * 1024;
 
 /**
- * An absolute path in a text: a drive (`C:\`, `C:/`), a network share (`\\server`), a home folder (`~/`), a file URL or
- * a POSIX path from the root of the usual places (`/home/`, `/Users/`, …). Relative paths (`src/Shop/Order.cs`) are
- * the same on every machine and are allowed.
+ * An absolute path in a text: a drive (`C:\`, `C:/`), a network share (`\\server`, `//server/share`), a home folder
+ * (`~/`, `$HOME/`, `${HOME}/`), a Windows folder variable (`%USERPROFILE%`, `%APPDATA%\`), a file URL or a POSIX path
+ * from the root of the usual places (`/home/`, `/Users/`, `/builds/` of a build server, …). Relative paths
+ * (`src/Shop/Order.cs`) and web addresses (`https://host/x`: the `//` follows a `:`) are the same on every machine and
+ * are allowed.
  */
-const ABSOLUTE_PATH = /(?<![A-Za-z0-9_.])(?:[A-Za-z]:[\\/]|\\\\[^\\\s]|~[\\/]|file:\/\/)|(?<![A-Za-z0-9_.])\/(?:Users|home|root|mnt|media|var|tmp|opt|etc|srv|private|Volumes|workspace|workspaces)\//i;
+const ABSOLUTE_PATH =
+  /(?<![A-Za-z0-9_.])(?:[A-Za-z]:[\\/]|\\\\[^\\\s]|~[\\/]|file:\/\/)|%[A-Za-z_][\w()]*%[\\/]|%USERPROFILE%|\$(?:HOME|\{HOME\})[\\/]|(?<![A-Za-z0-9_.:/\\])\/\/[A-Za-z0-9][\w.-]*\/[^/\s]|(?<![A-Za-z0-9_.])\/(?:Users|home|root|mnt|media|var|tmp|opt|etc|srv|private|Volumes|workspace|workspaces|builds)\//i;
 
 /** True when the text names an absolute path of a machine (`ABSOLUTE_PATH`). */
 export function namesAbsolutePath(text: string): boolean {

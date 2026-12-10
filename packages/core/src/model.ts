@@ -59,6 +59,8 @@ export interface ModelSource {
   filter?: string;
   /** Opaque revision of the analysed state (e.g. a hash over the file set). */
   revision?: string;
+  /** How many of each the export holds, as the provider counted them. */
+  counts?: { projects?: number; types?: number; members?: number; edges?: number; memberEdges?: number };
   /** ISO 8601 timestamp. */
   analyzedAt?: string;
   /**
@@ -369,6 +371,14 @@ export interface TypeNode {
   /** How many tests reach it in all; more than `testedBy` lists when the list is capped. */
   testedByTotal?: number;
   /**
+   * The test classes among all tests that reach it, with how many of their methods do (`analyses.testedBy.version` 2,
+   * AICB 0.5.600.41). Capped far higher than `testedBy` (`analyses.testedBy.typesCap`); the methods add up to
+   * `testedByTotal` unless `testedByTypesTotal` says the list is capped.
+   */
+  testedByTypes?: TestedByType[];
+  /** How many test classes reach it in all; only where `testedByTypes` is capped. */
+  testedByTypesTotal?: number;
+  /**
    * Compiler diagnostics on the lines of its declarations, on the innermost type (`include: ["diagnostics"]`, AICB
    * 0.5.530.212). Absent: none, or not compiled (see {@link DiagnosticsAnalysis.verdict}).
    */
@@ -476,6 +486,8 @@ export interface Member {
   /** As {@link TypeNode.testedBy}. */
   testedBy?: TestedBy[];
   testedByTotal?: number;
+  testedByTypes?: TestedByType[];
+  testedByTypesTotal?: number;
   /**
    * Side effects of its code, its own and what reaches it through calls (`include: ["effects"]`, AICB 0.5.530.215).
    * `[]`: analysed and touches nothing outside (verified pure). Absent: not analysed (a field, an auto-property, a
@@ -539,6 +551,17 @@ export interface TestedBy {
   /** Member ID of the test method. */
   testMethod: string;
   reason: KnownTestedByReason | (string & {});
+}
+
+/**
+ * A test class among the tests that reach a node. From `analyses.testedBy.version` 2 an inherited test method counts in
+ * each non-abstract class that runs it (`testType` the deriving class, `testMethod` the method of the base).
+ */
+export interface TestedByType {
+  /** Type ID of the test class. */
+  testType: string;
+  /** How many of its test methods reach the node. */
+  methods: number;
 }
 
 /** Known kinds of a step of {@link ReachedVia}; the provider explains each in `analyses.usage.reachedViaKinds`. */
@@ -949,7 +972,9 @@ export interface RefactorPriorityAnalysis {
   candidates?: number;
   notMembers?: number;
   reachedOnlyThroughDispatch?: number;
-  /** At most 50, by complexity, highest first (no score). */
+  /** How many items the provider writes at most (`refactorLimit`, default 50); 0: every candidate. */
+  limit?: number;
+  /** At most `limit`, by complexity, highest first (no score). */
   items?: RefactorItem[];
   limits?: string[];
 }
@@ -1070,6 +1095,10 @@ export interface TestedByAnalysis {
   cap?: number;
   cappedTypes?: number;
   cappedMembers?: number;
+  /** Most test classes listed in `testedByTypes` per node (version 2). */
+  typesCap?: number;
+  /** Types and members whose `testedByTypes` is capped. */
+  typesCapped?: number;
   meaning?: string;
   reasons?: { value: string; meaning?: string }[];
   limits?: string[];

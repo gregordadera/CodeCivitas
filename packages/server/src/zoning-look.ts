@@ -55,12 +55,19 @@ export function zoningOriginLook(origin: ZoningOrigin | null): string | null {
   if (!origin) return null;
   const parts: string[] = [];
   const count = (n: number | undefined) => (n === undefined ? "" : `, ${n} ${n === 1 ? "entry" : "entries"}`);
-  if (origin.plan === "repository") {
+  if (origin.plan === "repository" && origin.differs) {
+    parts.push(`Zoning from the repository as it was when the solution opened; the file (.codecivitas/zoning.json${count(origin.repositoryEntries)}) has changed since, which only the user applies.`);
+  } else if (origin.plan === "repository") {
     parts.push(`Zoning from the repository (.codecivitas/zoning.json${count(origin.repositoryEntries)}); the first change makes it the user's own.`);
   } else if (origin.differs) {
     parts.push(`Zoning: the user's own; the repository brings another (.codecivitas/zoning.json${count(origin.repositoryEntries)}), which only the user adopts, in the build mode.`);
   }
-  if (origin.setAside) parts.push(`${parts.length === 0 ? "Zoning: the user's own. " : ""}A zoning of the user's is set aside since ${minute(origin.setAside.at)} (${origin.setAside.entries} ${origin.setAside.entries === 1 ? "entry" : "entries"}); the build mode brings it back.`);
+  if (origin.repositoryChanged && origin.plan === "own") parts.push(`The repository's zoning changed on disk at ${minute(origin.repositoryChanged)} (a pull?); the window asks the user whether to apply it.`);
+  if (origin.setAside) {
+    const earlier = origin.earlier?.length ?? 0;
+    const more = earlier > 0 ? `, and ${earlier} set aside before` : "";
+    parts.push(`${parts.length === 0 ? "Zoning: the user's own. " : ""}A zoning of the user's is set aside since ${minute(origin.setAside.at)} (${origin.setAside.entries} ${origin.setAside.entries === 1 ? "entry" : "entries"})${more}; the build mode brings it back.`);
+  }
   return parts.length > 0 ? parts.join(" ") : null;
 }
 

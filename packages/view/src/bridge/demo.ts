@@ -91,6 +91,8 @@ export const UNAVAILABLE: Record<Exclude<ViewMessageType, Answered>, HostTopic> 
   "zoning.set": "save",
   "zoning.reset": "save",
   "zoning.origin": "save",
+  // Sharing with the team writes into the repository: the demo has none (the status names no files to share into).
+  share: "save",
   "lots.swap": "save",
   "lots.move": "save",
   "lots.free": "save",
@@ -326,19 +328,20 @@ export class DemoBridge implements Bridge {
   }
 
   /**
-   * The tours, listed as built-in ones: the one made from the model and those the page carries; nothing of them can be
-   * edited or saved here.
+   * The tours: the one made from the model as a built-in one, those of the solution the page carries (`curated`) as
+   * the solution's own tours; nothing of them can be edited or saved here.
    */
   private emitTours(): void {
     if (this.tourData.length === 0) return;
     const lang = locale();
+    const info = ({ name, tour }: NamedDemoTour) => {
+      const title = (lang !== tour.lang ? tour.titles?.find((t) => t.lang.toLowerCase().split("-")[0] === lang)?.title : undefined) ?? tour.title;
+      return { name, title, ...(tour.titles ? { titles: tour.titles } : {}), stations: tour.stations.length, outdated: 0, level: tour.level, lang: tour.lang, origin: tour.origin, problems: 0 };
+    };
     this.emit({
       type: "tours",
-      tours: [],
-      builtins: this.tourData.map(({ name, tour }) => {
-        const title = (lang !== tour.lang ? tour.titles?.find((t) => t.lang.toLowerCase().split("-")[0] === lang)?.title : undefined) ?? tour.title;
-        return { name, title, ...(tour.titles ? { titles: tour.titles } : {}), stations: tour.stations.length, outdated: 0, level: tour.level, lang: tour.lang, origin: tour.origin, problems: 0 };
-      }),
+      tours: this.tourData.filter((t) => t.name !== DEMO_TOUR_NAME).map(info),
+      builtins: this.tourData.filter((t) => t.name === DEMO_TOUR_NAME).map(info),
     });
   }
 

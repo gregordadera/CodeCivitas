@@ -114,6 +114,8 @@ export class ThreeLifetime {
 
   dispose(): void {
     if (this.st.state === "disposed") return;
+    // Suspended, the context was released already; lost, the browser took it.
+    const alive = this.st.state === "ok";
     this.st.state = "disposed";
     this.host.cancelFrame();
     this.st.growClock.stop();
@@ -136,6 +138,9 @@ export class ThreeLifetime {
     this.st.meter?.clear();
     this.st.meter = null;
     this.st.gl?.dispose();
+    // `dispose` frees what three.js made, not the context: the browser would keep it and its drawing buffers for as
+    // long as the canvas lives (the 2D map draws on a canvas of its own). Released like a suspended view's context.
+    if (alive) this.st.gl?.forceContextLoss();
     this.st.gl = null;
     this.st.handlers.clear();
     this.st.detailHandlers.clear();

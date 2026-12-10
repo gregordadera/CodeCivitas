@@ -16,6 +16,7 @@
 
 import {
   LIVE_CALL_KINDS,
+  liveDiagnosticsComplete,
   plainLine,
   type CodeFacts,
   type DiagnosticCounts,
@@ -105,6 +106,10 @@ const m = messages("live", {
   seconds: { en: "{s} s", de: "{s} s" },
   // Callers.
   noCallers: { en: "AICB finds nobody that uses {name}.", de: "AICB findet niemanden, der {name} benutzt." },
+  // AICB does not know the name: no count of users, never "nobody uses it".
+  callersUnknown: { en: "AICB does not know {name}, so it cannot say who uses it. A new analysis may help.", de: "AICB kennt {name} nicht und kann daher nicht sagen, wer es benutzt. Eine neue Analyse kann helfen." },
+  callersUnknownNearest: { en: "AICB does not know {name} (the nearest it knows: {nearest}), so it cannot say who uses it. A new analysis may help.", de: "AICB kennt {name} nicht (am nächsten kommt {nearest}) und kann daher nicht sagen, wer es benutzt. Eine neue Analyse kann helfen." },
+  answerOutdated: { en: "A new analysis was shown while AICB answered: ask again.", de: "Während AICB antwortete, kam eine neue Analyse: Bitte noch einmal fragen." },
   // AICB counts the members and types that use a symbol, not only types: the number is larger than the card's.
   callersTour: { en: { one: "{name}: used by {count} member or type (AICB's count). The tour shows it.", other: "{name}: used by {count} members and types (AICB's count). The tour shows them." }, de: { one: "{name}: von {count} Member oder Typ benutzt (Zählung von AICB). Die Tour zeigt ihn.", other: "{name}: von {count} Membern und Typen benutzt (Zählung von AICB). Die Tour zeigt sie." } },
   callersOutside: { en: { one: "{name} is used by {count} member or type, not on a building shown.", other: "{name} is used by {count} members and types, none of them on a building shown." }, de: { one: "{name} wird von {count} Member oder Typ benutzt, nicht auf einem gezeigten Gebäude.", other: "{name} wird von {count} Membern und Typen benutzt, keiner davon auf einem gezeigten Gebäude." } },
@@ -157,6 +162,7 @@ const m = messages("live", {
   declaredOnly: { en: "Only the declaration was changed for the check: its uses follow with the work.", de: "Für die Prüfung wurde nur die Deklaration geändert: Die Benutzungen folgen mit der Arbeit." },
   declaredOnlyNotCompiled: { en: "Only the declaration was checked, nothing was compiled (AICB 0.5.530.225 or later compiles).", de: "Nur die Deklaration geprüft, nichts kompiliert (ab AICB 0.5.530.225 wird kompiliert)." },
   notCompiled: { en: "Nothing was compiled: only the findings were judged.", de: "Nichts kompiliert: nur die Befunde bewertet." },
+  compiledNothing: { en: "No project was compiled: the check says nothing about compile errors.", de: "Kein Projekt wurde kompiliert: Die Prüfung sagt nichts über Kompilierfehler." },
   compiledClean: { en: { one: "Compiled {count} project: no new compile error.", other: "Compiled {count} projects: no new compile error." }, de: { one: "{count} Projekt kompiliert: kein neuer Kompilierfehler.", other: "{count} Projekte kompiliert: kein neuer Kompilierfehler." } },
   compiledErrors: { en: { one: "Compiling gives {count} new error.", other: "Compiling gives {count} new errors." }, de: { one: "Beim Kompilieren entsteht {count} neuer Fehler.", other: "Beim Kompilieren entstehen {count} neue Fehler." } },
   errorsAtUses: { en: "Errors at uses show what must change along, not a flaw of the plan.", de: "Fehler an Benutzungen zeigen, was mitgeändert werden muss, keinen Fehler im Plan." },
@@ -315,6 +321,11 @@ export class LiveRequests {
         this.explanation = { ...this.explanation!, state: "failed", message: a.message };
         return this.bump();
       }
+      if (a.code === "not-found" && a.name) {
+        const name = cut(a.name);
+        return this.bump({ kind: "info", text: a.nearest ? m("callersUnknownNearest", { name, nearest: cut(a.nearest) }) : m("callersUnknown", { name }) });
+      }
+      if (a.code === "outdated") return this.bump({ kind: "info", text: m("answerOutdated") });
       // The check of a proposal and the review keep their failure in the state; a toast says it too.
       return this.bump({ kind: "error", text: m("failed", { message: cut(a.message, 300) }) });
     }
@@ -355,8 +366,8 @@ export const aicbSharedOf = (info: LiveInfo | null): LiveAicbInfo | null => (inf
 
 // --- the diagnostics over the analysis -----------------------------------------------------------------------------
 
-/** Complete: every diagnostic counted is listed, and the provider calls the answer reliable. */
-export const liveComplete = (d: LiveDiagnosticsInfo): boolean => d.complete === true && d.reliable !== false && d.verdict !== "inconclusive";
+/** Complete: every diagnostic counted is listed, and the provider calls the answer reliable (core, as `look` says it). */
+export const liveComplete = liveDiagnosticsComplete;
 
 const overlays = new WeakMap<CodeFacts, { key: string; facts: CodeFacts }>();
 
@@ -646,7 +657,8 @@ export function evaluationLines(e: LiveEvaluation): CheckLine[] {
   if (!e.compiled) out.push({ text: m(e.declarationOnly ? "declaredOnlyNotCompiled" : "notCompiled"), kind: "note" });
   else if (e.declarationOnly) out.push({ text: m("declaredOnly"), kind: "note" });
   if (e.compile) {
-    if (e.compile.introducedCount === 0) out.push({ text: m("compiledClean", { count: e.compile.projects }), kind: "note" });
+    // No project compiled: no new error is no finding at all.
+    if (e.compile.introducedCount === 0) out.push({ text: e.compile.projects === 0 ? m("compiledNothing") : m("compiledClean", { count: e.compile.projects }), kind: "note" });
     else {
       out.push({ text: m("compiledErrors", { count: e.compile.introducedCount }), kind: "note" });
       for (const x of e.compile.introduced.slice(0, 8)) out.push({ text: m("compileError", { code: cut(x.id, 40), where: where(x), message: cut(x.message, 160) }), kind: "error", ...(x.typeId ? { typeId: x.typeId } : {}) });

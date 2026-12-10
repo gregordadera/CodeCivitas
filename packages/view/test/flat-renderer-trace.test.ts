@@ -13,6 +13,7 @@ import { NodeKind, SCENERIES, type CityPackage } from "@codecivitas/core";
 import { afterEach, describe, expect, it } from "vitest";
 import { airportSite } from "../src/render/airport.js";
 import { greensOf } from "../src/render/greens.js";
+import { STANDS } from "../src/render/growth.js";
 import { setMotionSource } from "../src/render/motion-pref.js";
 import { specialSceneOf } from "../src/render/special-places.js";
 import { FlatCityRenderer } from "../src/render/flat/flat-renderer.js";
@@ -622,6 +623,12 @@ async function smallRun(): Promise<Run> {
     call(kit, "setStates hide pointed", () => r.setStates(hideNear));
     stats(kit, r, run);
     await kit.frames(3, 30);
+    // Grown anew: a building beside it sinks into the middle of its lot first, then rises again; the others stand.
+    const anew = new Float32Array(other.nodeCount).fill(STANDS);
+    anew[placesOf(other).buildings[20]!] = 0.35;
+    call(kit, "grow anew, sinking first", () => r.grow(anew, 0.5, 0.35));
+    await kit.frames(60);
+    stats(kit, r, run);
     off();
     kit.log(`camera changes ${camera.length} ${ser(camera.slice(0, 50))}`);
     call(kit, "frame then dispose", () => r.frame({ nodes: [p.cities[0]!], transition: "fly" }));

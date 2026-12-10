@@ -19,6 +19,7 @@ import { dirname } from "node:path";
 import {
   cityCrossings,
   Crossing,
+  LAYOUT_METRIC,
   NodeKind,
   type CityChanges,
   type CityPackage,
@@ -321,6 +322,18 @@ export function resurveyLine(info: ResurveyInfo, moves?: Pick<CityMoves, "groups
     return `The user surveyed the city anew (${time(info.at)}): no building moved, but ${also} were laid out anew; the land is now ${landText(info.after)} (was ${landText(info.before)}${area}). ${keep}`;
   }
   return `The user surveyed the city anew (${time(info.at)}): ${info.moved.toLocaleString("en-US")} of ${info.buildings.toLocaleString("en-US")} buildings moved${also ? `, and ${also}` : ""}; the land is now ${landText(info.after)} (was ${landText(info.before)}${area}). ${keep}`;
+}
+
+/**
+ * What `look` says once after a plan of other layout rules was replaced (`ResurveyState.newRules`): that the city was
+ * laid out anew by this version, what stayed, and where the old plan lies (`path`, the copy in the home).
+ */
+export function newRulesLine(arranged: boolean, path: string, metric?: string): string {
+  const was = metric !== undefined ? ` (its plan: metric ${metric}; this version: ${LAYOUT_METRIC})` : "";
+  const kept = arranged
+    ? "Kept: zoning, bookmarks, tours, the to-do list and notes, and the order of the buildings in each district, trades made by hand included; a building the user moved onto free land stands among its neighbours again."
+    : "Kept: zoning, bookmarks, tours, the to-do list and notes; this version could not read the old plan, so the buildings stand as in a fresh layout.";
+  return `The city was laid out anew once: its plan was made by another CodeCivitas under other layout rules${was}. ${kept} The old plan is kept at ${path}.`;
 }
 
 /** "14:05" of an ISO time, for the refusals. */

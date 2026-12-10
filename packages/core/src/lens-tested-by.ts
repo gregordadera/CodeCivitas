@@ -9,8 +9,8 @@
  * The part is large (about a fifth of the model on a large solution), so the provider asks for it only on request.
  */
 
-import { readTestedBy, testedByTotal } from "./model-facts.js";
-import type { Model, TestedBy } from "./model.js";
+import { readTestedBy, readTestedByTypes, testedByTotal, testedByTypesTotal } from "./model-facts.js";
+import type { Model, TestedBy, TestedByType } from "./model.js";
 
 export interface NodeTests {
   /** Strongest reason first, as the provider ranked them; at most the cap. */
@@ -19,6 +19,13 @@ export interface NodeTests {
   total: number;
   /** More tests reach it than are listed. */
   capped: boolean;
+  /**
+   * The test classes among all its tests, with how many of their methods reach it (testedBy version 2); absent in an
+   * older model. Complete unless `typesTotal` is there.
+   */
+  types?: TestedByType[];
+  /** How many test classes reach it in all, where `types` is capped. */
+  typesTotal?: number;
 }
 
 export interface TestedByLens {
@@ -33,11 +40,18 @@ export interface TestedByLens {
 }
 
 /** The tests of one node, or null when none is listed. */
-export function testsOf(node: { testedBy?: unknown; testedByTotal?: unknown }): NodeTests | null {
+export function testsOf(node: { testedBy?: unknown; testedByTotal?: unknown; testedByTypes?: unknown; testedByTypesTotal?: unknown }): NodeTests | null {
   const tests = readTestedBy(node.testedBy);
   if (tests.length === 0) return null;
   const total = testedByTotal(node);
-  return { tests, total, capped: total > tests.length };
+  const out: NodeTests = { tests, total, capped: total > tests.length };
+  const types = readTestedByTypes(node.testedByTypes);
+  if (types !== null && types.length > 0) {
+    out.types = types;
+    const typesTotal = testedByTypesTotal(node);
+    if (typesTotal !== null) out.typesTotal = typesTotal;
+  }
+  return out;
 }
 
 /** The lens Tests per building; null without `analyses.testedBy`. */

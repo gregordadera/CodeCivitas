@@ -36,7 +36,7 @@ import {
 import { healthChoices, healthMissing, healthViewOf, paintHealth, rankBand } from "../src/app/health-lens.js";
 import { analysisCycleOf, analysisCyclesSection } from "../src/app/cycles-facts.js";
 import { domainEditor, domainSaveText, draftPicks, ownRule, placeOfNode, refusedText } from "../src/app/domain-edit.js";
-import { entrancesView, kindsLine, testMethodName, testsView } from "../src/app/card-facts.js";
+import { entrancesView, kindsLine, testClassesLine, testClassShortName, testMethodName, testsView } from "../src/app/card-facts.js";
 import { factFloorClass, hasKinds } from "../src/app/floor-facts.js";
 import { withTypeFacts } from "../../server/src/details-facts.js";
 import { ModelStore } from "../../server/src/store.js";
@@ -280,6 +280,66 @@ describe("card facts", () => {
     expect(factFloorClass("kinds", orders, null)).not.toBeNull();
     expect(hasKinds(orders)).toBe(true);
     expect(hasKinds(null)).toBe(false);
+  });
+
+  describe("the test classes of the tests that reach it", () => {
+    const test = { testType: "t:Mix.Tests|Mix.Tests.MixerTests", testMethod: "m:Mix.Tests|Mix.Tests.MixerTests.Mixes()", reason: "invokes" };
+    const types = [
+      { testType: "t:Mix.Tests|Mix.Tests.MixerTests", methods: 12 },
+      { testType: "t:Mix.Tests|Mix.Tests.ColorTests", methods: 9 },
+      { testType: "t:Mix.Tests|Mix.Tests.PaletteTests", methods: 4 },
+      { testType: "t:Mix.Tests|Mix.Tests.BlendTests", methods: 2 },
+      { testType: "t:Mix.Tests|Global", methods: 1 },
+    ];
+    // The city holds MixerTests under its own label; the others are named from their IDs.
+    const name = (id: string) => (id === "t:Mix.Tests|Mix.Tests.MixerTests" ? "MixerTests" : testClassShortName(id));
+
+    it("names the first three with their counts, most first, and counts the rest", () => {
+      setLocale("en");
+      const line = testClassesLine({ tests: [test], total: 37, types }, name);
+      expect(line?.text).toBe("From 5 test classes: MixerTests (12), ColorTests (9), PaletteTests (4) and 2 more");
+      expect(line?.title).toMatch(/^The test classes/);
+      expect(testClassesLine({ tests: [test], total: 12, types: types.slice(0, 2) }, name)?.text).toBe("From 2 test classes: MixerTests (12) and ColorTests (9)");
+      expect(testClassesLine({ tests: [test], total: 12, types: types.slice(0, 1) }, name)?.text).toBe("From 1 test class: MixerTests (12)");
+    });
+
+    it("counts all classes with typesTotal where the list is capped", () => {
+      setLocale("en");
+      expect(testClassesLine({ tests: [test], total: 5000, types, typesTotal: 1200 }, name)?.text).toBe(
+        "From 1,200 test classes: MixerTests (12), ColorTests (9), PaletteTests (4) and 1,197 more",
+      );
+    });
+
+    it("says nothing without the classes (an older AICB), and the tests stay as they were", () => {
+      setLocale("en");
+      expect(testClassesLine({ tests: [test], total: 37 }, name)).toBeNull();
+      expect(testClassesLine({ tests: [test], total: 37, types: [] }, name)).toBeNull();
+      expect(testClassesLine(undefined, name)).toBeNull();
+      const inv = testsView(details(INVOICE), testClassShortName)!;
+      expect(details(INVOICE).tests?.types).toBeUndefined();
+      expect(testClassesLine(details(INVOICE).tests, testClassShortName)).toBeNull();
+      expect(inv.rows[0]?.name).toMatch(/^InvoiceTests\./);
+    });
+
+    it("says it in German", () => {
+      setLocale("de");
+      try {
+        expect(testClassesLine({ tests: [test], total: 37, types }, name)?.text).toBe("Aus 5 Testklassen: MixerTests (12), ColorTests (9), PaletteTests (4) und 2 weitere");
+        expect(testClassesLine({ tests: [test], total: 37, types: types.slice(0, 4) }, name)?.text).toBe("Aus 4 Testklassen: MixerTests (12), ColorTests (9), PaletteTests (4) und 1 weitere");
+        expect(testClassesLine({ tests: [test], total: 5000, types, typesTotal: 1200 }, name)?.text).toBe(
+          "Aus 1.200 Testklassen: MixerTests (12), ColorTests (9), PaletteTests (4) und 1.197 weitere",
+        );
+        expect(testClassesLine({ tests: [test], total: 12, types: types.slice(0, 1) }, name)?.text).toBe("Aus 1 Testklasse: MixerTests (12)");
+      } finally {
+        setLocale("en");
+      }
+    });
+
+    it("names a test class outside the city by the part after the last dot of its key", () => {
+      expect(testClassShortName("t:Shop.Tests|Shop.Tests.InvoiceTests")).toBe("InvoiceTests");
+      expect(testClassShortName("t:Mix.Tests|Global")).toBe("Global");
+      expect(testClassShortName("Shop.Tests.InvoiceTests")).toBe("InvoiceTests");
+    });
   });
 });
 

@@ -72,7 +72,9 @@ function storeWith(layouts: LotLayouts | null, ground: () => LotGround | null, p
 
 const lotOfStep = (store: ProposalStore, id: number): PreviewLot | undefined => (store.get(id)!.preview.steps[0] as MovePreview).lot;
 
-describe("the layout after the steps in a worker thread", () => {
+// A thread started and the model read in it, and beside it the real change laid out in this thread for every move:
+// about a second alone, more than 5 s under the whole suite.
+describe("the layout after the steps in a worker thread", { timeout: 30_000 }, () => {
   it("gives every move the lot the real change gives, also where a lot is free now, and keeps the free one meanwhile", async () => {
     const worker = new ModelWorker();
     cleanup.push(() => worker.close());

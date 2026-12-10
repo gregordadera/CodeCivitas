@@ -7,15 +7,22 @@
  * named after the solution) it is the hash of the file's place inside the home, so a home that is moved or copied keeps
  * its plans; for a model elsewhere it is the hash of its absolute path, as before. Plans of the
  * earlier naming (the absolute path of a model inside the home) are found and taken over once (`adoptLegacyPlan`).
+ *
+ * A plan file made under other layout rules (another `metric` or schema: an older or newer CodeCivitas) is never
+ * replaced without a copy: `writePlan` and `writePlanText` copy it first, byte for byte, to
+ * `<name>-<hash>.before-new-rules.<time>.plan.json` beside it (`keepOldRulesPlan`); the last `OLD_RULES_PLANS_MAX` stay.
  */
 
 import { createHash, randomBytes } from "node:crypto";
 import {
+  closeSync,
   copyFileSync,
   existsSync,
   mkdirSync,
+  openSync,
   readdirSync,
   readFileSync,
+  readSync,
   renameSync,
   rmSync,
   statSync,
@@ -23,7 +30,7 @@ import {
 } from "node:fs";
 import { mkdir, rename, rm, writeFile } from "node:fs/promises";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
-import { PLAN_SCHEMA, type CityPlan } from "@codecivitas/core";
+import { LAYOUT_METRIC, PLAN_SCHEMA, type CityPlan } from "@codecivitas/core";
 import { renameWithRetries } from "./home-file.js";
 
 const hashOf = (text: string) => createHash("sha256").update(process.platform === "win32" ? text.toLowerCase() : text).digest("hex").slice(0, 10);
@@ -143,9 +150,14 @@ export function readPlan(path: string): CityPlan | null {
   }
 }
 
-/** Writes the plan next to its place first, then renames: a crash never leaves half a plan. */
-export function writePlan(path: string, plan: CityPlan): void {
+/**
+ * Writes the plan next to its place first, then renames: a crash never leaves half a plan. A plan file of other rules
+ * there is copied first (`keepOldRulesPlan`); when that copy fails, nothing is written and the error is thrown. Returns
+ * the copy made, or null.
+ */
+export function writePlan(path: string, plan: CityPlan): OldRulesPlan | null {
   mkdirSync(dirname(path), { recursive: true });
+  const kept = keepOldRulesPlan(path);
   const temp = tempOf(path);
   writeFileSync(temp, JSON.stringify(plan), "utf8");
   try {
@@ -154,21 +166,24 @@ export function writePlan(path: string, plan: CityPlan): void {
     rmSync(temp, { force: true });
     throw e;
   }
+  return kept;
 }
 
 /**
  * `writePlan` of a plan's JSON text (UTF-8, `JSON.stringify(plan)`), without blocking the event loop: the model worker
- * wrote the text. The caller writes one plan of a file at a time, so the last one stays.
+ * wrote the text. The caller writes one plan of a file at a time, so the last one stays. A plan file of other rules
+ * there is copied first, as by `writePlan`. Returns the copy made, or null.
  */
-export async function writePlanText(path: string, text: Uint8Array): Promise<void> {
+export async function writePlanText(path: string, text: Uint8Array): Promise<OldRulesPlan | null> {
   await mkdir(dirname(path), { recursive: true });
+  const kept = keepOldRulesPlan(path);
   const temp = tempOf(path);
   await writeFile(temp, text);
   // Tried again while Windows refuses the rename for a moment (the other CodeCivitas reads the plan); never a temp left.
   for (let i = 0; ; i++) {
     try {
       await rename(temp, path);
-      return;
+      return kept;
     } catch (e) {
       const code = (e as NodeJS.ErrnoException).code;
       if (i >= 13 || (code !== "EPERM" && code !== "EBUSY" && code !== "EACCES")) {
@@ -178,6 +193,96 @@ export async function writePlanText(path: string, text: Uint8Array): Promise<voi
       await new Promise((r) => setTimeout(r, Math.min(20 * (i + 1), 200)));
     }
   }
+}
+
+// --- plans of other rules ------------------------------------------------------------------------------------
+
+/** How many copies of plan files of other rules stay per plan file (`keepOldRulesPlan`); the oldest go. */
+export const OLD_RULES_PLANS_MAX = 3;
+
+/** A copy of a plan file of other rules (`keepOldRulesPlan`). */
+export interface OldRulesPlan {
+  /** Where the copy lies. */
+  path: string;
+  /** When it was made (ISO). */
+  at: string;
+  /** Schema and metric of the plan copied; absent when the file was no plan this CodeCivitas can read. */
+  schema?: string;
+  metric?: string;
+}
+
+/** What a plan file holds: none, a plan of the rules of now, or something else (`other`, with what it names). */
+export type PlanFileRules = { kind: "none" } | { kind: "current" } | { kind: "other"; schema?: string; metric?: string };
+
+/**
+ * The rules of the plan in a file, from its head: every plan this server writes begins with its schema and metric
+ * (`JSON.stringify` of a plan). A file whose head names neither is read whole once to tell.
+ */
+export function planFileRules(path: string): PlanFileRules {
+  let head: string;
+  try {
+    const fd = openSync(path, "r");
+    try {
+      const bytes = Buffer.alloc(512);
+      head = bytes.subarray(0, readSync(fd, bytes, 0, bytes.length, 0)).toString("utf8");
+    } finally {
+      closeSync(fd);
+    }
+  } catch (e) {
+    return (e as NodeJS.ErrnoException).code === "ENOENT" ? { kind: "none" } : { kind: "other" };
+  }
+  const named = /^\uFEFF?\s*\{\s*"schema"\s*:\s*"([^"\\]*)"\s*,\s*"metric"\s*:\s*"([^"\\]*)"/.exec(head);
+  let schema: unknown = named?.[1];
+  let metric: unknown = named?.[2];
+  if (!named) {
+    try {
+      const value = JSON.parse(readFileSync(path, "utf8")) as Partial<CityPlan> | null;
+      schema = value?.schema;
+      metric = value?.metric;
+    } catch {
+      return { kind: "other" };
+    }
+  }
+  if (schema === PLAN_SCHEMA && metric === LAYOUT_METRIC) return { kind: "current" };
+  return { kind: "other", ...(typeof schema === "string" ? { schema } : {}), ...(typeof metric === "string" ? { metric } : {}) };
+}
+
+/** Where copies of a plan file of other rules lie: `<name>-<hash>.before-new-rules.<time>.plan.json`. */
+export function oldRulesPlanPathFor(planPath: string, at: Date): string {
+  const time = at.toISOString().replace(/\.\d{3}Z$/, "Z").replace(/:/g, "-");
+  return `${planPath.replace(/\.plan\.json$/i, "")}.before-new-rules.${time}.plan.json`;
+}
+
+/** The copies of a plan file of other rules, oldest first (their names sort by time). */
+export function oldRulesPlansOf(planPath: string): string[] {
+  const dir = dirname(planPath);
+  const stem = basename(planPath).replace(/\.plan\.json$/i, "");
+  const pattern = new RegExp(`^${stem.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\.before-new-rules\\.[0-9TZ-]+(?:-\\d+)?\\.plan\\.json$`, process.platform === "win32" ? "i" : "");
+  let names: string[];
+  try {
+    names = readdirSync(dir);
+  } catch {
+    return [];
+  }
+  return names.filter((n) => pattern.test(n)).sort().map((n) => join(dir, n));
+}
+
+/**
+ * Before a plan file is replaced: when it holds a plan of other rules (another `metric` or schema, `planFileRules`) or
+ * anything that is no plan of now, it is copied byte for byte beside it (`oldRulesPlanPathFor`), and of these copies
+ * only the last `OLD_RULES_PLANS_MAX` stay. Returns the copy, or null when the file is missing or a plan of now. Throws
+ * when the copy cannot be made: the plan file must not be replaced then.
+ */
+export function keepOldRulesPlan(planPath: string, now: Date = new Date()): OldRulesPlan | null {
+  const rules = planFileRules(planPath);
+  if (rules.kind !== "other") return null;
+  let target = oldRulesPlanPathFor(planPath, now);
+  for (let k = 2; existsSync(target); k++) target = oldRulesPlanPathFor(planPath, now).replace(/\.plan\.json$/i, `-${k}.plan.json`);
+  copyAtomically(planPath, target);
+  const all = oldRulesPlansOf(planPath);
+  for (const old of all.slice(0, Math.max(0, all.length - OLD_RULES_PLANS_MAX))) rmSync(old, { force: true });
+  const { kind: _kind, ...named } = rules;
+  return { path: target, at: now.toISOString(), ...named };
 }
 
 /**

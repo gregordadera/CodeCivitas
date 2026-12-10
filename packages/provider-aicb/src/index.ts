@@ -117,7 +117,7 @@ export {
   isAtLeast,
   versionOfOutput,
 } from "./versions.js";
-export { VERSION_PROBE_MS, findExecutable, probeVersion } from "./launch.js";
+export { VERSION_PROBE_MS, batchCommandLine, findExecutable, probeVersion } from "./launch.js";
 export { FOOTPRINT_DIR_VARIABLE, SERVER_GONE_EXIT_CODE, SHARED_VARIABLE, asksShared, closeAnswerOf, footprintsOf, processOf, type AicbServerInfo } from "./shared.js";
 export { DEFAULT_REFACTOR_LIMIT, HEAD_PIECE_BYTES, readHeadOf } from "./model-file.js";
 export { readLayerRulesFile, sidecarPathOf } from "./solution-config.js";

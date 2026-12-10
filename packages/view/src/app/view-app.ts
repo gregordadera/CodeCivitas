@@ -90,6 +90,7 @@ import { CityActions } from "./city-actions.js";
 import { LayerStyleRequests } from "./layer-style.js";
 import { SceneryChoice } from "./scenery-choice.js";
 import { ZoningOriginRequests } from "./zoning-origin.js";
+import { ShareRequests } from "./share-requests.js";
 import { setActiveScenery } from "../render/scenery.js";
 import type { LayerStyle } from "./status-fields.js";
 import type { UnusedFilter } from "./unused.js";
@@ -171,6 +172,11 @@ export class ViewApp {
    */
   readonly zoningOrigin: ZoningOriginRequests;
   /**
+   * "Share with the team": the user's bookmarks or zoning into the repository's file (`share-requests.ts`). Request
+   * IDs start with "h".
+   */
+  readonly teamShare: ShareRequests;
+  /**
    * The lens data of the model shown (`code-facts.ts`): the lenses Domain, Security and Health,
    * the analysis' cycles in the lens Architecture, the package audit, the domain map of the build plan, the parts on
    * request. Request IDs start with "f", "g" and "x".
@@ -249,6 +255,11 @@ export class ViewApp {
         this.core.emit({ type: "changed" });
       },
     });
+    this.teamShare = new ShareRequests({
+      send: (m) => this.bridge.send(m),
+      nextId: () => this.core.nextId("h"),
+      changed: (note) => this.core.emit(note ? { type: "share", note } : { type: "changed" }),
+    });
     this.codeFacts = new CodeFactsSource(
       (m) => this.bridge.send(m),
       (prefix) => this.core.nextId(prefix),
@@ -275,6 +286,7 @@ export class ViewApp {
       this.bridge.onMessage((m) => this.messages.onMessage(m)),
       this.bridge.onConnectionChange((connected) => {
         this.link.online = connected;
+        if (connected) this.link.everOnline = true;
         if (!connected) this.core.detailsAsked.clear();
         // Without the server the agent is out of reach: its aircraft leaves, and lands again with the next `hello`.
         if (!connected && this.link.linked) {
@@ -449,6 +461,13 @@ export class ViewApp {
   }
   get cityPackage(): CityPackage | null {
     return this.core.cityPackage;
+  }
+  /**
+   * Grows with every city loaded, also one with the same node count: a key for what the window keeps per city (its
+   * rows and pins hold node indices of the city they were made from).
+   */
+  get cityNo(): number {
+    return this.core.cityNo;
   }
   /**
    * The tour running now (or ended): a walk along a path this window plays itself ("Walk this path"), else the tour

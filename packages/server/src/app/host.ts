@@ -24,6 +24,7 @@ import type {
   StartInfo,
 } from "@codecivitas/core";
 import type { IdFollow, ModelChanges } from "../changes.js";
+import type { OldRulesPlan } from "../plans.js";
 import type { ChronicleKeeper } from "../chronicle.js";
 import type { StoredProposal } from "../proposals.js";
 import type { ModelWorker } from "../model-worker.js";
@@ -132,6 +133,8 @@ export interface ServerHost {
   resurveyState(): ResurveyState | undefined;
   measureFreshIdle(): void;
   resurveyLines(): Promise<string[]>;
+  /** The plan file of a model file held a plan of other layout rules and was copied before it was replaced (`plan-keeper.ts`). */
+  relaidByNewRules(modelPath: string, kept: OldRulesPlan, arranged: boolean): void;
 
   // --- the zoning and the build mode (`zoning-desk.ts`) ---
   readonly zoningStore: ZoningStore | null;
@@ -157,6 +160,8 @@ export interface ServerHost {
   readonly providerCompacts: boolean | null;
   runningProvider(): Promise<ModelProvider>;
   reanalyse(why: DueReason | "user"): string | null;
+  /** Starts the new analysis asked for while one ran or a city was built, if one was (`ExportRunner.startWanted`). */
+  startWanted(): void;
   analysisTime(path: string, fileTime: number, model: Model): number;
   analysesItself(path: string): boolean;
   modelNotes(model: Model, path: string | undefined): string[];

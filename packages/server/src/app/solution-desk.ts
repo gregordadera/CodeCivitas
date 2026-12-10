@@ -320,8 +320,9 @@ export class SolutionDesk {
     // The relations between members turned on bring more only when the size left them out.
     const more = (after.testedBy && !before.testedBy) || (after.diagnostics && !before.diagnostics) || (after.insights && !before.insights) || (after.memberEdges && !before.memberEdges && leftOut);
     if (more && this.options.modelProvider && this.host.solution) {
-      const refused = this.host.reanalyse("user");
-      if (refused !== null) this.options.log?.(`not analysed again for the parts: ${refused}`);
+      // While an analysis runs or its city is built, the next one is kept and starts after it.
+      const notNow = this.host.reanalyse("user");
+      if (notNow !== null) this.options.log?.(`the parts on request, not analysed at once: ${notNow}`);
     }
     // Way 1: the agent brings the part; its next look names the export with it.
     if (more && !this.options.modelProvider) this.askedUnread = true;

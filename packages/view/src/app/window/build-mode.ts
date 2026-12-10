@@ -11,7 +11,8 @@ import { domainFieldNode } from "../domain-edit.js";
 import { buildingSection, districtSection } from "../../ui/build-panel.js";
 import { button, h } from "../../ui/dom.js";
 import { surveyButtons, surveyChoices, surveyQuestion } from "../city-actions.js";
-import { adoptQuestion, zoningOriginLine } from "../zoning-origin.js";
+import { adoptQuestion, repositoryChangedNote, zoningOriginLine } from "../zoning-origin.js";
+import { shareWords } from "../share-requests.js";
 import { localeVersion } from "../../i18n/i18n.js";
 import { formWordOfKey } from "../../i18n/core/townscape.js";
 import { w } from "../window-text.js";
@@ -53,6 +54,31 @@ export function setupBuildMode(ctx: WindowContext): void {
   let surveyAsked = false;
   /** The question before adopting the zoning of the repository is on screen. */
   let adoptAsked = false;
+  /** The question before "Share with the team" writes the zoning into the repository is on screen. */
+  let shareAsked = false;
+  /** The earlier zonings set aside are listed in the row about the origin. */
+  let earlierShown = false;
+  /**
+   * The note when the repository's zoning changed on disk (a pull): at the top of the city while the build mode is off;
+   * the bar of the build mode asks the same while it is on.
+   */
+  const changedBox = $("zoning-notice");
+  let changedKey = "";
+  const renderChangedNotice = () => {
+    const note = app.build.on || ctx.presenting || city()?.stage !== "full" ? null : repositoryChangedNote(app.zoningOrigin.current, app.zoningOrigin.asking);
+    const key = note ? `${JSON.stringify(note)}|${localeVersion()}` : "";
+    if (key === changedKey) return;
+    changedKey = key;
+    changedBox.hidden = note === null;
+    changedBox.textContent = "";
+    if (!note) return;
+    changedBox.setAttribute("aria-label", note.text);
+    const apply = button(doc, note.apply.label, () => app.zoningOrigin.adopt(), { cls: "primary", title: note.title });
+    apply.disabled = note.apply.disabled;
+    const later = button(doc, note.later.label, () => app.zoningOrigin.later(), { title: note.later.title });
+    later.disabled = note.later.disabled;
+    changedBox.append(h(doc, "span", { cls: note.busy ? "words muted busy" : "words", text: note.busy ?? note.text, title: note.title }), h(doc, "span", { cls: "actions" }, apply, later));
+  };
   /**
    * What the last resurvey or its undo did, said in the bar of the build mode until the next step there (a note that
    * only flashes as a toast is easily missed). `mark` is the step to undo at that moment.
@@ -179,6 +205,7 @@ export function setupBuildMode(ctx: WindowContext): void {
   let buildBarKey = "";
   /** The bar of the build mode and the button in the location bar. */
   const renderBuild = () => {
+    renderChangedNotice();
     const on = app.build.on;
     buildToggle.setAttribute("aria-pressed", String(on));
     buildToggle.classList.toggle("on", on);
@@ -194,7 +221,12 @@ export function setupBuildMode(ctx: WindowContext): void {
     // Where the zoning comes from, and the way between the repository's and the user's own.
     const origin = app.zoningOrigin.current;
     const originLine = zoningOriginLine(origin, app.zoningOrigin.asking);
-    const key = `${on}|${resetAsked}|${resetAgentToo}|${surveyAsked}|${adoptAsked}|${JSON.stringify(survey)}|${JSON.stringify(originLine)}|${surveyNote?.text ?? ""}|${ctx.crossing?.question ?? ""}|${hist.nextUndo()?.label ?? ""}|${hist.nextRedo()?.label ?? ""}|${app.build.busy}|${app.build.swapping ?? ""}|${app.agent}|${localeVersion()}`;
+    const changed = repositoryChangedNote(origin, app.zoningOrigin.asking);
+    // "Share with the team" for the zoning: the user's own plan, where the server names the repository's file.
+    const shareFile = origin?.plan !== "repository" ? (app.teamShare.files?.zoning ?? null) : null;
+    if (shareFile === null) shareAsked = false;
+    const shareKey = `${shareAsked}|${earlierShown}|${shareFile ?? ""}|${app.teamShare.asking ?? ""}|${app.teamShare.note("zoning")?.text ?? ""}|${JSON.stringify(changed)}`;
+    const key = `${shareKey}|${on}|${resetAsked}|${resetAgentToo}|${surveyAsked}|${adoptAsked}|${JSON.stringify(survey)}|${JSON.stringify(originLine)}|${surveyNote?.text ?? ""}|${ctx.crossing?.question ?? ""}|${hist.nextUndo()?.label ?? ""}|${hist.nextRedo()?.label ?? ""}|${app.build.busy}|${app.build.swapping ?? ""}|${app.agent}|${localeVersion()}`;
     if (key === buildBarKey) return;
     buildBarKey = key;
     buildBar.hidden = !on;
@@ -217,6 +249,23 @@ export function setupBuildMode(ctx: WindowContext): void {
       return;
     }
     adoptAsked = false;
+    if (shareAsked && shareFile !== null) {
+      // The question names the file before anything is written.
+      const words = shareWords("zoning", shareFile);
+      buildBar.append(
+        h(doc, "span", { cls: "question", text: words.question }),
+        button(doc, words.confirm, () => {
+          shareAsked = false;
+          app.teamShare.share("zoning");
+          renderBuild();
+        }, { cls: "primary" }),
+        button(doc, words.cancel, () => {
+          shareAsked = false;
+          renderBuild();
+        }),
+      );
+      return;
+    }
     if (surveyAsked && survey.survey && !survey.survey.disabled) {
       const choices = surveyChoices();
       buildBar.append(
@@ -303,13 +352,13 @@ export function setupBuildMode(ctx: WindowContext): void {
       ...(surveyButton ? [surveyButton] : []),
       button(doc, w("done"), () => toggleBuild(false), { cls: "primary", title: w("doneHint") }),
     );
-    if (originLine) buildBar.append(originRow(originLine));
+    if (originLine || shareFile !== null) buildBar.append(originRow(originLine, changed, shareFile));
   };
   /**
    * The row about the origin of the zoning, below the buttons of the bar: where the plan comes from, "Adopt the
    * repository's zoning…" (with its question first) and "Back to my zoning".
    */
-  const originRow = (line: NonNullable<ReturnType<typeof zoningOriginLine>>) => {
+  const originRow = (line: ReturnType<typeof zoningOriginLine>, changed: ReturnType<typeof repositoryChangedNote>, shareFile: string | null) => {
     const row = h(doc, "div", { cls: "zoning-origin" });
     // A row of its own in the wrapping bar.
     row.style.flexBasis = "100%";
@@ -317,6 +366,40 @@ export function setupBuildMode(ctx: WindowContext): void {
     row.style.flexWrap = "wrap";
     row.style.gap = "6px";
     row.style.alignItems = "center";
+    if (changed) {
+      // The repository's zoning changed on disk: the question of the note at the top of the city, asked here.
+      const apply = button(doc, changed.apply.label, () => {
+        app.zoningOrigin.adopt();
+        renderBuild();
+      }, { cls: "primary", title: changed.title });
+      apply.disabled = changed.apply.disabled;
+      const later = button(doc, changed.later.label, () => {
+        app.zoningOrigin.later();
+        renderBuild();
+      }, { title: changed.later.title });
+      later.disabled = changed.later.disabled;
+      row.append(h(doc, "span", { cls: "question", text: changed.text, title: changed.title }), apply, later);
+      return row;
+    }
+    if (line) appendOrigin(row, line);
+    if (shareFile !== null) {
+      const words = shareWords("zoning", shareFile);
+      const share = button(doc, words.button, () => {
+        resetAsked = false;
+        surveyAsked = false;
+        adoptAsked = false;
+        shareAsked = true;
+        renderBuild();
+      }, { title: words.title });
+      share.disabled = app.teamShare.asking !== null;
+      row.append(share);
+      const said = app.teamShare.asking === "zoning" ? app.teamShare.busyText : (app.teamShare.note("zoning")?.text ?? null);
+      if (said) row.append(h(doc, "span", { cls: "muted", text: said, attrs: { "aria-live": "polite" } }));
+    }
+    return row;
+  };
+  /** Where the zoning comes from, adopting, and the zonings set aside, each with its date. */
+  const appendOrigin = (row: HTMLElement, line: NonNullable<ReturnType<typeof zoningOriginLine>>) => {
     row.append(h(doc, "span", { cls: line.busy ? "muted busy" : "muted", text: line.busy ?? line.text, title: line.title, attrs: { "aria-live": "polite" } }));
     if (line.adopt) {
       const adopt = button(doc, line.adopt.label, () => {
@@ -329,13 +412,31 @@ export function setupBuildMode(ctx: WindowContext): void {
       row.append(adopt);
     }
     if (line.back) {
+      const at = line.back.at;
       const back = button(doc, line.back.label, () => {
-        app.zoningOrigin.back();
+        app.zoningOrigin.back(at);
         renderBuild();
       }, { title: line.back.title });
       back.disabled = line.back.disabled;
       row.append(back);
     }
-    return row;
+    if (line.earlier.length > 0) {
+      // The earlier ones on request: up to four more buttons would crowd the bar.
+      const toggle = button(doc, line.earlierLabel, () => {
+        earlierShown = !earlierShown;
+        renderBuild();
+      }, { attrs: { "aria-expanded": String(earlierShown) } });
+      row.append(toggle);
+      if (earlierShown) {
+        for (const p of line.earlier) {
+          const b = button(doc, p.label, () => {
+            app.zoningOrigin.back(p.at);
+            renderBuild();
+          }, { title: p.title });
+          b.disabled = p.disabled;
+          row.append(b);
+        }
+      }
+    }
   };
 }

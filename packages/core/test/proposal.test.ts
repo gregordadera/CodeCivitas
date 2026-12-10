@@ -602,6 +602,14 @@ describe("scope and order", () => {
     expect(proposalOrderText(preview)).toContain("names no spelling for code notes: skip this step and tell the user.");
   });
 
+  it("names the agent's title and reason as the agent's words, not the user's", () => {
+    const preview = previewProposal(shop(), proposal([{ op: "remove", target: "Shop.Legacy.FtpUploader" }], { origin: "agent", title: "Drop the FTP upload", reason: "Nothing calls it." }));
+    const text = proposalOrderText(preview, { id: 3 })!;
+    expect(text).toContain(`CodeCivitas proposal 3 (1 step, suggested by the agent, accepted by the user). Title in the agent's words: "Drop the FTP upload".`);
+    expect(text).toContain(`Reason in the agent's words: "Nothing calls it.".`);
+    expect(text).not.toContain("the user's words");
+  });
+
   it("sums the proposal up in one line", () => {
     const preview = previewProposal(layered(), proposal([{ op: "remove", target: "Shop.Legacy.TaxCalculator" }, { op: "move", target: "Shop.Pricing.Money", to: "Shop.Money" }], { title: "Tidy" }));
     expect(proposalSummary(preview)).toBe("Tidy: 2 steps; frees 40 lines, 1 more type would then be unused; 1 type moved, no new cycles; estimated after all steps: 1 cycle dissolves; 1 removed type is still used.");

@@ -7,7 +7,7 @@
 
 **Erkunde deinen Code als Stadt, gemeinsam mit deinem KI-Agenten.**
 
-> **Version 0.2.1 ist da:** siehe [was neu ist](#neu-in-021) und [Loslegen](#loslegen).
+> **Version 0.2.2 ist da:** siehe [was neu ist](#neu-in-022) und [Loslegen](#loslegen).
 
 [English](README.md) · Deutsch
 
@@ -90,6 +90,20 @@ spricht.
   gewachsen ist, was umbenannt wurde und was nicht mehr benutzt wird.
 - **Vermerke.** Markiere, was du bewusst behältst, und die Stadt und dein Agent merken es sich.
 - **Auf Deutsch und Englisch.**
+
+## Neu in 0.2.2
+
+- **Auswirkung nennt jede Testklasse.** Mit AICB 0.5.610.1 oder neuer nennt die Linse Auswirkung jede Testklasse, die
+  den gewählten Typ erreicht, mit der Zahl ihrer Testmethoden, zum Beispiel „5 Testmethoden von MixerTests“, statt nur
+  der ersten paar Tests. Auch die Karte der Linse Tests nennt sie.
+- **Die Stadt bleibt, wie sie ist.** Ein Bezirk, der wächst, drängt kein Gebäude mehr zu nah an seinen Nachbarn; beim
+  nächsten Start rückt nichts.
+- **Deine Ansicht übersteht einen kurzen Verbindungsabbruch**, Liste und Aufgaben-Nadeln folgen jeder neuen Analyse,
+  und eine neue Analyse, die du anstößt, während eine läuft, geht nicht mehr verloren. „Wer nutzt das?“ sagt, wenn
+  AICB einen umbenannten Namen nicht kennt, statt „niemand“.
+- **Mit dem Team teilen aus dem Fenster.** Deine Lesezeichen und dein Bebauungsplan kommen in die Datei im Repository,
+  mit der ein Klon öffnet; nach einem `git pull` liest das Fenster geteilte Lesezeichen neu und fragt, bevor es einem
+  geänderten Bebauungsplan folgt.
 
 ## Neu in 0.2.1
 

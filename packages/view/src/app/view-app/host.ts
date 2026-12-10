@@ -59,6 +59,7 @@ import type { CityActions } from "../city-actions.js";
 import type { LayerStyleRequests } from "../layer-style.js";
 import type { SceneryChoice } from "../scenery-choice.js";
 import type { ZoningOriginRequests } from "../zoning-origin.js";
+import type { ShareRequests } from "../share-requests.js";
 import type { LayerStyle } from "../status-fields.js";
 import type { UnusedFilter } from "../unused.js";
 import type { ChangesFilter } from "../changes.js";
@@ -88,6 +89,7 @@ export interface ViewAppHost {
   readonly sceneries: SceneryChoice;
   understoodVersion: number;
   readonly zoningOrigin: ZoningOriginRequests;
+  readonly teamShare: ShareRequests;
 
   // --- `core.ts` ---
   askDetails(id: string, requestId?: string): void;
@@ -128,6 +130,7 @@ export interface ViewAppHost {
   // --- `scenes.ts` ---
   flushAcks(only?: PendingAck, force?: boolean): void;
   onScene(seq: number, scene: Scene, origin: "llm" | "tour" | "server", panel?: PanelId | null, tour?: { id: number; index: number } | null): void;
+  keepLocalScene(): void;
   playLocal(scene: Scene, id: number, index: number): void;
 
   // --- `reports.ts` ---
@@ -138,6 +141,7 @@ export interface ViewAppHost {
   reportAfterFlight(): void;
   reportRelationsIfChanged(): void;
   reportState(): void;
+  sendUnsent(): boolean;
   readonly specialReported: string;
   userAction(action: UserAction["action"], target?: string): void;
   readonly userActiveAt: number;
@@ -159,6 +163,7 @@ export interface ViewAppHost {
   linked: boolean;
   modelStatus: ModelStatus;
   readonly online: boolean;
+  readonly offline: boolean;
   setLeading(leading: boolean): void;
   statusSinceAt: number | null;
   syncAgents(transition: "fly" | "cut"): void;

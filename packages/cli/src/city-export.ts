@@ -15,15 +15,16 @@
 
 import { homedir, hostname, tmpdir, userInfo } from "node:os";
 import { gunzipSync, gzipSync } from "node:zlib";
+import { JSON_PART_SIZE, JsonPartsReader, writeJsonParts } from "@codecivitas/core";
 
-/** The data block's content in the page template; the export replaces it, its only occurrence, by the city. */
-export const CITY_DATA_SLOT = "@@CODECIVITAS_CITY_DATA@@";
+/** Where the city goes in the page template; the export replaces it, its only occurrence, by the city's data elements. */
+export const CITY_DATA_SLOT = "<!--@@CODECIVITAS_CITY_DATA@@-->";
 
 /** What the page template says it is (`<meta name="generator">`); only a file that says so is written over. */
 export const CITY_PAGE_MARK = '<meta name="generator" content="CodeCivitas city export" />';
 
-/** Raised when the block of the page changes (`CITY_FILE_FORMAT` of the page). */
-export const CITY_EXPORT_FORMAT = 1;
+/** Raised when the block of the page changes (`CITY_FILE_FORMAT` of the page). 2: in parts. */
+export const CITY_EXPORT_FORMAT = 2;
 
 /** The ending of the file the command writes when no `--output` names one. */
 export const CITY_FILE_SUFFIX = ".city.html";
@@ -135,20 +136,54 @@ export function findTraces(value: unknown, names: readonly string[], most = 10):
 }
 
 /**
- * The page: the template with the city in its data block, as JSON in gzip in base64 (a sixth of the JSON, and nothing
- * in base64 can end the element). Throws when the template is not one.
+ * The most JSON of the city in one data element of the page, in characters. A browser holds no string beyond about 2^29
+ * characters (V8: 536,870,888), and the city of a solution of some ten thousand types is longer as one JSON text; in
+ * parts (core `writeJsonParts`) no text is longer than a part, neither here nor in the page.
  */
-export function cityPage(template: string, city: unknown): string {
-  const parts = template.split(CITY_DATA_SLOT);
-  if (parts.length !== 2 || !template.includes(CITY_PAGE_MARK)) throw new Error("The page template of this CodeCivitas is damaged: reinstall it.");
-  return parts[0] + gzipSync(Buffer.from(JSON.stringify(city), "utf8"), { level: 9 }).toString("base64") + parts[1];
+export const CITY_PART_SIZE = JSON_PART_SIZE;
+
+/** A data element of the page, around a part of the city's JSON in gzip in base64 (`CITY_DATA_CLASS` of the page). */
+const PART_OPEN = '<script type="application/gzip" class="codecivitas-city" data-encoding="base64">';
+const PART_CLOSE = "</script>";
+
+/**
+ * The page in pieces, in order (the template before the city, an element per part of the city, the template after
+ * it), so no piece is longer than the template or a part: the template with the city in its data elements, as JSON in
+ * parts of at most `partSize` characters, each in gzip in base64 (a sixth of the JSON, and nothing in base64 can end
+ * the element). Throws when the template is not one.
+ */
+export function cityPage(template: string, city: unknown, partSize = CITY_PART_SIZE): string[] {
+  const halves = template.split(CITY_DATA_SLOT);
+  if (halves.length !== 2 || !template.includes(CITY_PAGE_MARK)) throw new Error("The page template of this CodeCivitas is damaged: reinstall it.");
+  const pieces = [halves[0]!];
+  writeJsonParts(
+    city,
+    (json) => pieces.push(`${pieces.length > 1 ? "\n    " : ""}${PART_OPEN}${gzipSync(Buffer.from(json, "utf8"), { level: 9 }).toString("base64")}${PART_CLOSE}`),
+    partSize,
+  );
+  pieces.push(halves[1]!);
+  return pieces;
+}
+
+/** The size of a page in pieces, in bytes. */
+export function pageBytes(pieces: readonly string[]): number {
+  return pieces.reduce((n, p) => n + Buffer.byteLength(p), 0);
+}
+
+/** The texts of the data elements of a page, in order: a part of the city's JSON in gzip in base64 each. */
+export function cityPartsOfPage(page: string): string[] {
+  const open = PART_OPEN.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
+  return [...page.matchAll(new RegExp(`${open}([A-Za-z0-9+/=]*)<\\/script>`, "g"))].map((m) => m[1]!);
 }
 
 /** The city a page holds, as the command wrote it, or null for a page without one: to see what a page carries. */
 export function cityOfPage(page: string): unknown {
-  const block = /<script type="application\/gzip" id="codecivitas-city" data-encoding="base64">([A-Za-z0-9+/=]*)<\/script>/.exec(page)?.[1];
-  if (!block) return null;
-  return JSON.parse(gunzipSync(Buffer.from(block, "base64")).toString("utf8"));
+  const parts = cityPartsOfPage(page);
+  if (parts.length === 0) return null;
+  // Unpacked one by one, as they are read.
+  const reader = new JsonPartsReader();
+  for (const p of parts) reader.add(JSON.parse(gunzipSync(Buffer.from(p, "base64")).toString("utf8")));
+  return reader.value();
 }
 
 /** "Shop.sln" → "Shop.city.html". */
@@ -168,6 +203,13 @@ export function isCityPage(head: string): boolean {
 }
 
 const count = (n: number, word: string, plural = `${word}s`) => `${n.toLocaleString("en-US")} ${n === 1 ? word : plural}`;
+
+/**
+ * From this size on the command says the file is large. No limit: a large solution makes a large page (about 4 MB per
+ * thousand types with members, beside the 3.7 MB of the page itself), and it opens; only slowly, and many mail and
+ * chat services refuse a file that size.
+ */
+export const LARGE_PAGE_BYTES = 20 * 1024 * 1024;
 
 export function sizeText(bytes: number): string {
   return bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} kB`;
@@ -201,6 +243,7 @@ export function cityExportText(r: CityExportResult): string[] {
   const comments = r.left.summaries + r.left.notes + r.left.tags + r.left.attributeArguments + r.left.responsibilities + r.left.contexts;
   lines.push(`  It contains no source code${comments > 0 ? ` and no comments (left out: ${commentsText(r.left)})` : " and no comments"}.`);
   if (!r.example && !r.plan) lines.push("  Your city plan was not found in the CodeCivitas home: the city was laid out anew and may stand differently than in your window.");
+  if (r.bytes > LARGE_PAGE_BYTES) lines.push(`  It is a large file (${sizeText(r.bytes)}): a browser takes a while to open it, and mail or chat may refuse it; share it as a file (a drive or a share).`);
   lines.push("Open it in any browser, also straight from disk: it needs no CodeCivitas, no server and no network.");
   return lines;
 }

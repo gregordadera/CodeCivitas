@@ -496,11 +496,69 @@ export function impactWayText(r: ImpactResult, node: number, name?: (node: numbe
 /**
  * A test method the provider maps to the selection (`testedBy` of the selected types and their members): the type ID of
  * its class and, where the data give it, the member ID of the method. A bare type ID stands for a class whose methods
- * are not named.
+ * are not named; with `methods` it says how many of them are mapped (`testedByTypes`, testedBy version 2).
  */
 export interface ImpactMappedTest {
   testType: string;
   testMethod?: string;
+  /** For a class without `testMethod`: how many of its test methods the provider maps to the selection. */
+  methods?: number;
+  /** `methods` is a floor: several selected nodes name the class and not every one lists its methods. */
+  atLeast?: boolean;
+}
+
+/** The tests of one selected type or member as `testsOf` (`lens-tested-by.ts`) and the card details give them. */
+export interface ImpactNodeTests {
+  tests: readonly { testType: string; testMethod: string }[];
+  total: number;
+  types?: readonly { testType: string; methods: number }[];
+  typesTotal?: number;
+}
+
+/**
+ * The tests the provider maps to the selection, from the tests of its types and members: each test method by class and
+ * method (an inherited test method runs, and counts, in each class that derives it), and each class with how many of
+ * its methods are mapped where the model says (`testedByTypes`). `unlisted`: mapped tests whose class the model does
+ * not name. With `testedByTypes` that is only the rest of a capped class list; without it (an older model), every test
+ * beyond the capped `testedBy`.
+ */
+export function impactMappedTests(nodes: Iterable<ImpactNodeTests | null | undefined>): { tests: ImpactMappedTest[]; unlisted: number } {
+  const named = new Map<string, ImpactMappedTest>();
+  // Per class: the highest count one node gives, how many nodes give one, and whether a node lists fewer than it counts.
+  const counted = new Map<string, { methods: number; nodes: number; partial: boolean }>();
+  let unlisted = 0;
+  for (const n of nodes) {
+    if (!n) continue;
+    const listed = n.tests.length;
+    const total = Number.isFinite(n.total) ? Math.max(listed, Math.floor(n.total)) : listed;
+    const perClass = new Map<string, number>();
+    for (const x of n.tests) {
+      const key = `${x.testType}\u0000${x.testMethod}`;
+      if (!named.has(key)) named.set(key, { testType: x.testType, testMethod: x.testMethod });
+      perClass.set(x.testType, (perClass.get(x.testType) ?? 0) + 1);
+    }
+    if (!n.types || n.types.length === 0) {
+      unlisted += total - listed;
+      continue;
+    }
+    let sum = 0;
+    for (const c of n.types) {
+      if (!(c.methods > 0)) continue;
+      sum += c.methods;
+      const had = counted.get(c.testType);
+      const partial = c.methods > (perClass.get(c.testType) ?? 0);
+      if (had) {
+        had.methods = Math.max(had.methods, c.methods);
+        had.nodes++;
+        had.partial ||= partial;
+      } else counted.set(c.testType, { methods: c.methods, nodes: 1, partial });
+    }
+    // A capped class list counts the rest of the tests only.
+    if (n.typesTotal !== undefined) unlisted += Math.max(0, total - sum);
+  }
+  const tests = [...named.values()];
+  for (const [testType, c] of counted) tests.push({ testType, methods: c.methods, ...(c.nodes > 1 && c.partial ? { atLeast: true } : {}) });
+  return { tests, unlisted };
 }
 
 /** A test class the provider maps to the selection that the relations followed do not reach. */
@@ -510,6 +568,10 @@ export interface ImpactTestsOutside {
   node: number;
   /** Its mapped test methods (member IDs) as the provider gave them, distinct; empty when only the class is known. */
   methods: string[];
+  /** How many of its test methods are mapped: at least `methods`, more where the model counts unnamed ones; 0 when it says none. */
+  count: number;
+  /** `count` is a floor (`ImpactMappedTest.atLeast`). */
+  atLeast: boolean;
 }
 
 /**
@@ -522,7 +584,10 @@ export interface ImpactTestTypes {
   mapped: number[];
   /** The other dependents in test projects: fixtures, fakes, helpers, or tests the provider does not map. */
   other: number;
-  /** Distinct test methods the provider maps to the selection, reached or not (a class without named methods counts once); 0: it maps none. */
+  /**
+   * Test methods the provider maps to the selection, reached or not, by class: an inherited test method counts in each
+   * class that runs it, as the provider counts (a class without named or counted methods counts once); 0: it maps none.
+   */
   known: number;
   /**
    * Mapped test classes the relations followed do not reach: under chosen kinds they lie outside the filter, with all
@@ -530,8 +595,8 @@ export interface ImpactTestTypes {
    */
   outside: ImpactTestsOutside[];
   /**
-   * Mapped tests the model does not list (`testedBy` is capped; `testedByTotal` counts them all), summed over the
-   * selected types and members: what is said of the mapped tests holds for the listed ones only. 0: the lists are complete.
+   * Mapped tests whose class the model does not name (`impactMappedTests`), summed over the selected types and members:
+   * what is said of the mapped test classes holds for the named ones only. 0: every mapped class is named.
    */
   unlisted: number;
 }
@@ -545,26 +610,34 @@ export function impactTestTypes(city: CityPackage, r: ImpactResult, tests: Itera
   const nodeOfId = graph?.nodeOfId ?? idMap(city);
   const mapped = new Set<number>();
   const outside = new Map<string, ImpactTestsOutside>();
-  const known = new Set<string>();
+  // Per class, in the order given: its named methods, the count the model gives, whether that count is a floor.
+  const classes = new Map<string, { methods: Set<string>; counted: number; atLeast: boolean }>();
   for (const t of tests) {
     const testType = typeof t === "string" ? t : t.testType;
-    const testMethod = typeof t === "string" ? undefined : t.testMethod;
-    known.add(testMethod ? `m ${testMethod}` : `t ${testType}`);
+    let c = classes.get(testType);
+    if (!c) classes.set(testType, (c = { methods: new Set(), counted: 0, atLeast: false }));
+    if (typeof t === "string") continue;
+    if (t.testMethod) c.methods.add(t.testMethod);
+    else if (t.methods !== undefined && Number.isFinite(t.methods) && t.methods > c.counted) {
+      c.counted = Math.floor(t.methods);
+      c.atLeast = t.atLeast === true;
+    }
+  }
+  let known = 0;
+  for (const [testType, c] of classes) {
+    const count = Math.max(c.methods.size, c.counted);
+    known += Math.max(1, count);
     const v = nodeOfId.get(testType);
     if (v !== undefined && r.stage[v] === IMPACT_SELECTED) continue;
     if (v !== undefined && r.distance[v]! > 0) {
       if (r.bits[v]! & ImpactBit.Test) mapped.add(v);
       continue;
     }
-    let o = outside.get(testType);
-    if (!o) outside.set(testType, (o = { testType, node: v ?? -1, methods: [] }));
-    if (testMethod && !o.methods.includes(testMethod)) o.methods.push(testMethod);
+    outside.set(testType, { testType, node: v ?? -1, methods: [...c.methods], count, atLeast: c.atLeast && c.counted > c.methods.size });
   }
-  // A class named bare and with methods counts by its methods.
-  for (const o of outside.values()) if (o.methods.length > 0) known.delete(`t ${o.testType}`);
   const label = (i: number) => city.strings[city.labelRef[i]!]!;
   const list = [...mapped].sort((a, b) => r.distance[a]! - r.distance[b]! || (label(a) < label(b) ? -1 : label(a) > label(b) ? 1 : a - b));
-  return { mapped: list, other: r.total.tests - list.length, known: known.size, outside: [...outside.values()], unlisted: Number.isFinite(unlisted) ? Math.max(0, Math.floor(unlisted)) : 0 };
+  return { mapped: list, other: r.total.tests - list.length, known, outside: [...outside.values()], unlisted: Number.isFinite(unlisted) ? Math.max(0, Math.floor(unlisted)) : 0 };
 }
 
 /**
@@ -591,10 +664,12 @@ export interface ImpactOutsideItem {
   id: string;
   /** For a class: how many of its methods are mapped; 0 when the data name none. */
   count: number;
+  /** For a class: `count` is a floor. */
+  atLeast?: boolean;
 }
 
 /**
- * The items of `impactTestsOutsideText`: per class its methods by name where every one of them is identified
+ * The items of `impactTestsOutsideText`: per class its methods by name where every one of them is named and identified
  * (`testMethodOf`), the class with a count otherwise. A class is named as the city names it, by the key of its ID where the city does not hold it.
  */
 export function impactOutsideItems(city: CityPackage, tests: ImpactTestTypes): ImpactOutsideItem[] {
@@ -602,8 +677,8 @@ export function impactOutsideItems(city: CityPackage, tests: ImpactTestTypes): I
   for (const o of tests.outside) {
     const cls = o.node >= 0 ? city.strings[city.labelRef[o.node]!]! : o.testType.slice(o.testType.indexOf("|") + 1);
     const tails = o.methods.map((x) => testMethodOf(o.testType, x));
-    if (tails.length > 0 && tails.every((x) => x !== null)) o.methods.forEach((x, k) => items.push({ kind: "method", label: `${cls}.${tails[k]}`, id: x, count: 1 }));
-    else items.push({ kind: "class", label: cls, id: o.testType, count: o.methods.length });
+    if (tails.length > 0 && tails.length === o.count && !o.atLeast && tails.every((x) => x !== null)) o.methods.forEach((x, k) => items.push({ kind: "method", label: `${cls}.${tails[k]}`, id: x, count: 1 }));
+    else items.push({ kind: "class", label: cls, id: o.testType, count: o.count, ...(o.atLeast ? { atLeast: true } : {}) });
   }
   return items;
 }
@@ -621,7 +696,7 @@ const andList = (xs: string[]) => (xs.length <= 1 ? xs.join("") : `${xs.slice(0,
 export function impactTestsOutsideText(city: CityPackage, r: ImpactResult, tests: ImpactTestTypes | null, name: (label: string, id: string) => string = (label) => label): string | null {
   if (!tests || tests.outside.length === 0) return null;
   const items = impactOutsideItems(city, tests);
-  const word = (x: ImpactOutsideItem) => (x.kind === "method" ? name(x.label, x.id) : `${x.count === 1 ? "a test method" : x.count > 1 ? `${fmt(x.count)} test methods` : "test methods"} of ${name(x.label, x.id)}`);
+  const word = (x: ImpactOutsideItem) => (x.kind === "method" ? name(x.label, x.id) : `${x.atLeast ? `at least ${fmt(x.count)} test ${x.count === 1 ? "method" : "methods"}` : x.count === 1 ? "a test method" : x.count > 1 ? `${fmt(x.count)} test methods` : "test methods"} of ${name(x.label, x.id)}`);
   const listed = items.slice(0, TEST_TYPES_NAMED).map(word);
   const list = items.length > TEST_TYPES_NAMED ? `${listed.join(", ")} and ${fmt(items.length - TEST_TYPES_NAMED)} more` : andList(listed);
   const one = tests.outside.length === 1;
@@ -635,7 +710,7 @@ export function impactTestsOutsideText(city: CityPackage, r: ImpactResult, tests
   return `The provider maps ${list} to the selection; ${where}${impactUnlistedText(tests)}`;
 }
 
-/** "; the model lists only some of the mapped tests (30 more are not named)": what is said holds for the listed ones only. */
+/** "; the model lists only some of the mapped tests (30 more are not named)": what is said holds for the named classes only. */
 export function impactUnlistedText(tests: ImpactTestTypes | null): string {
   if (!tests || tests.unlisted <= 0) return "";
   return `; the model lists only some of the mapped tests (${fmt(tests.unlisted)} more are not named)`;

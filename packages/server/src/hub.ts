@@ -418,6 +418,12 @@ export class ViewHub {
   resurveyHandler: ((message: Extract<ViewMessage, { type: "resurvey" | "resurveyUndo" }>, reply: (m: ServerMessage) => void) => void) | null = null;
   /** Answers the window's `layerStyle`. Set by the server; without it the hub refuses it. */
   layerStyleHandler: ((message: { requestId?: string; style: unknown }, reply: (m: ServerMessage) => void) => void) | null = null;
+  /**
+   * Answers the window's `share` ("Share with the team": the repository's file of bookmarks or zoning). Set by the
+   * server; without it the hub answers that no solution is open. Only a window asks: a widget in the agent's host does
+   * not write into the repository.
+   */
+  shareHandler: ((message: Extract<ViewMessage, { type: "share" }>, reply: (m: ServerMessage) => void) => void) | null = null;
   /** Answers the window's `scenery`. Set by the server; without it the hub refuses it. */
   sceneryHandler: ((message: { requestId?: string; scenery: unknown }, reply: (m: ServerMessage) => void) => void) | null = null;
   /** Answers the window's `exportParts`. Set by the server; without it the hub refuses it. */
@@ -1310,6 +1316,19 @@ export class ViewHub {
           return;
         }
         this.broadcast(this.todoMessage());
+        return;
+      }
+      case "share": {
+        const requestId = String(message.requestId).slice(0, 200);
+        if (!this.shareHandler || view.capabilities.host !== "window") {
+          view.send({ type: "error", requestId, code: "no-solution", message: "Only the window of an open solution shares into its repository." });
+          return;
+        }
+        try {
+          this.shareHandler({ type: "share", requestId, what: message.what }, (m) => view.send(m));
+        } catch (e) {
+          view.send({ type: "error", requestId, code: "internal", message: (e as Error).message });
+        }
         return;
       }
       case "zoning.get":

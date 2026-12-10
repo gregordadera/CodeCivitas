@@ -505,6 +505,7 @@ export const w = messages("window", {
   tourNotSavedYours: { en: "Not saved. Your agent can save it with the solution, so anyone can play it again here.", de: "Nicht gespeichert. Dein Agent kann sie mit der Solution speichern, dann kann jeder sie hier wieder abspielen." },
   copyAskSave: { en: "Copy: ask to save it", de: "Kopieren: um Speichern bitten" },
   savedTours: { en: "Saved tours", de: "Gespeicherte Touren" },
+  ownTours: { en: "Your tours", de: "Eigene Touren" },
   builtinTours: { en: "Made from the analysis", de: "Aus der Analyse gemacht" },
   builtinToursText: { en: "Made when they start, so they always fit the analysis shown.", de: "Beim Start gemacht, sie passen also immer zur gezeigten Analyse." },
   repairTour: { en: "Where to repair first?", de: "Wo zuerst sanieren?" },

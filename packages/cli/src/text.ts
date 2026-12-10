@@ -75,6 +75,7 @@ export function helpText(version: string, how: Invocation): string {
     "  codecivitas zoning export [solution]  Your zoning into .codecivitas/zoning.json: a clone opens it planned.",
     "  codecivitas bookmarks export [solution] [--name <bookmark>]  Your bookmarks into .codecivitas/bookmarks.json.",
     "  codecivitas city export [solution] [--sample] [--output <file>]  One HTML file to share: no code, its names.",
+    "                           The page also holds your zoning reasons and the texts of the tours.",
     "  codecivitas show <file>[:line]  From your editor into the city: the running window flies to the type there.",
     "  codecivitas recipes [name [target]] | codecivitas recipes install [folder] [--user] [--for <agent>] [--force]",
     "                           Ways for an agent (show me around, what breaks, can it go); install: as skills.",

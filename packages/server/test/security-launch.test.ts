@@ -1,14 +1,15 @@
 /**
  * The address the server starts the browser with. The command line of a process can be read by
  * other processes, on Linux and macOS by every user of the machine, and a browser started cold keeps it for its whole
- * life: the token must not be in it. The browser gets a one-time code instead, which the page exchanges for the
- * address with the token, so reloading, a bookmark, a second tab and reconnecting work as before.
+ * life: the token must not be in it. The browser gets a one-time code instead, which the page exchanges for the token
+ * with a request of its own (`POST /launch`): the token is never an address the browser is sent to, so it stays out
+ * of the address bar and the history. The page is served without it, so a reload works (the tab keeps the token).
  */
 
 import { afterEach, describe, expect, it } from "vitest";
 import { CodeCivitasServer } from "../src/app.js";
 import { LAUNCH_CODE_MS } from "../src/http.js";
-import { FakeView, pageAddress, shopWorkspace } from "./fixtures.js";
+import { FakeView, redeemLaunch, shopWorkspace } from "./fixtures.js";
 
 const cleanup: (() => unknown)[] = [];
 afterEach(async () => {
@@ -27,6 +28,8 @@ async function opened() {
 }
 
 const get = (url: string, method = "GET") => fetch(url, { method, redirect: "manual" });
+/** The page opened with the address, and the token its code gives (null: refused), as the window does it. */
+const open = async (url: string) => ({ page: await get(url), token: await redeemLaunch(url) });
 
 describe("the browser the server starts", () => {
   it("gets no token on its command line, only a one-time code", async () => {
@@ -38,35 +41,37 @@ describe("the browser the server starts", () => {
     expect(result.url).toContain(`token=${token}`);
   });
 
-  it("opens the window with the code once; the page then stands on the address with the token", async () => {
+  it("opens the window with the code once, never sends the browser to an address with the token, and serves a reload", async () => {
     const { app, launch, token } = await opened();
+    // The page itself: no redirect, no token in it.
     const first = await get(launch);
-    expect(first.status).toBe(303);
-    expect(first.headers.get("location")).toBe(`/?token=${token}`);
+    expect(first.status).toBe(200);
+    expect(first.headers.get("location")).toBeNull();
     expect(first.headers.get("cache-control")).toBe("no-store");
     expect(first.headers.get("referrer-policy")).toBe("no-referrer");
     expect(await first.text()).not.toContain(token);
-    const page = new URL(first.headers.get("location")!, launch).href;
+    // The page exchanges the code for the token, once.
+    expect(await redeemLaunch(launch)).toBe(token);
 
-    // The page loads, reloads (the address bar holds the token), and its WebSocket connects, also from a second tab.
-    for (let i = 0; i < 2; i++) expect((await get(page)).status).toBe(200);
-    const v1 = await FakeView.connect(page);
+    // The page reloads at its cleaned address (the tab keeps the token), and its WebSocket connects, also from a second tab.
+    const base = new URL(launch).origin;
+    for (let i = 0; i < 2; i++) expect((await get(`${base}/`)).status).toBe(200);
+    const v1 = await FakeView.connect(`${base}/?token=${token}`);
     cleanup.push(() => v1.close());
     const v2 = await FakeView.connect(app.url);
     cleanup.push(() => v2.close());
     await expect.poll(() => app.hub.viewCount).toBe(2);
     await v1.next("model.status", (m) => m.status.state === "ready", 15_000);
 
-    // The code is used up: whoever reads it from the command line later gets nothing.
-    const again = await get(launch);
-    expect(again.status).toBe(401);
-    expect(again.headers.get("location")).toBeNull();
-    const text = await again.text();
-    expect(text).toMatch(/works only once/);
-    expect(text).not.toContain(token);
+    // The code is used up: whoever reads it from the command line later gets the page, which then says so, never the token.
+    const again = await open(launch);
+    expect(again.page.status).toBe(200);
+    expect(again.page.headers.get("location")).toBeNull();
+    expect(await again.page.text()).not.toContain(token);
+    expect(again.token).toBeNull();
   });
 
-  it("connects the way the window does: the page address the code leads to", async () => {
+  it("connects the way the window does: the token the code gives", async () => {
     const { app, launch } = await opened();
     const v = await FakeView.connect(launch);
     cleanup.push(() => v.close());
@@ -74,29 +79,29 @@ describe("the browser the server starts", () => {
     expect(app.hub.viewCount).toBe(1);
   });
 
-  it("does not use up the code on HEAD, and refuses codes it never gave or that expired", async () => {
+  it("uses up the code neither by GET nor by HEAD of the page, and refuses codes it never gave or that expired", async () => {
     const { app, launch, token } = await opened();
-    expect((await get(launch, "HEAD")).status).toBe(401);
-    expect((await get(launch)).status).toBe(303);
+    expect((await get(launch, "HEAD")).status).toBe(200);
+    expect((await get(launch)).status).toBe(200);
+    expect((await get(launch)).status).toBe(200);
+    expect(await redeemLaunch(launch)).toBe(token);
 
     const base = new URL(launch);
     for (const code of ["", "x", token, `${base.searchParams.get("launch")}x`]) {
-      const r = await get(`${base.origin}/?launch=${encodeURIComponent(code)}`);
-      expect(r.status, code).toBe(401);
-      expect(r.headers.get("location"), code).toBeNull();
+      expect(await redeemLaunch(`${base.origin}/?launch=${encodeURIComponent(code)}`), code).toBeNull();
     }
 
     const stale = app.endpoint.launchUrl(Date.now() - LAUNCH_CODE_MS);
-    expect((await get(stale)).status).toBe(401);
+    expect(await redeemLaunch(stale)).toBeNull();
     const fresh = app.endpoint.launchUrl();
-    expect((await get(fresh)).status).toBe(303);
+    expect(await redeemLaunch(fresh)).toBe(token);
   });
 
   it("keeps at most eight codes waiting", async () => {
-    const { app } = await opened();
+    const { app, token } = await opened();
     const codes = Array.from({ length: 9 }, () => app.endpoint.launchUrl());
-    expect((await get(codes[0]!)).status).toBe(401);
-    for (const c of codes.slice(1)) expect((await get(c)).status).toBe(303);
+    expect(await redeemLaunch(codes[0]!)).toBeNull();
+    for (const c of codes.slice(1)) expect(await redeemLaunch(c)).toBe(token);
   });
 
   it("starts the browser once while its window is on the way, never with the token", async () => {

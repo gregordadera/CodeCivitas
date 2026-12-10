@@ -8,9 +8,9 @@
  * Without the part (`testsKnown` absent) the card says nothing, or offers to load them when the server can.
  */
 
-import { methodKindClass, type TypeDetails } from "@codecivitas/core";
-import { messages } from "../i18n/i18n.js";
-import { moreTextDe, NOM_M } from "../i18n/core/more-de.js";
+import { methodKindClass, type NodeTestsInfo, type TypeDetails } from "@codecivitas/core";
+import { formatList, messages } from "../i18n/i18n.js";
+import { moreTextDe, NOM_F, NOM_M } from "../i18n/core/more-de.js";
 import { memberRows, type Floor } from "../ui/code.js";
 import { entranceText } from "./security-lens.js";
 
@@ -25,6 +25,14 @@ const m = messages("card.facts61", {
   },
   // Tests (der Test).
   testsMore: { en: "{count} more not listed", de: moreTextDe("{count} {weitere} nicht aufgeführt", NOM_M) },
+  // The test classes among all its tests (die Testklasse): "From 5 test classes: A (12), B (9), C (4) and 2 more".
+  testClasses: { en: { one: "From {count} test class: {names}", other: "From {count} test classes: {names}" }, de: { one: "Aus {count} Testklasse: {names}", other: "Aus {count} Testklassen: {names}" } },
+  testClass: { en: "{name} ({count})", de: "{name} ({count})" },
+  testClassesMore: { en: "{names} and {count} more", de: moreTextDe("{names} und {count} {weitere}", NOM_F) },
+  testClassesTitle: {
+    en: "The test classes among all tests that reach it, each with how many of its test methods do, in the order of the analysis: the class with the most direct way first.",
+    de: "Die Testklassen unter allen Tests, die ihn erreichen, jede mit der Zahl ihrer Testmethoden, die es tun, in der Reihenfolge der Analyse: die Klasse mit dem direktesten Weg zuerst.",
+  },
   testsLoad: { en: "Load tests", de: "Tests laden" },
   testsLoadTitle: {
     en: "Ask the analysis for the tests per building (about a fifth more of the model) and analyse again.",
@@ -60,6 +68,15 @@ export function testMethodName(id: string): string {
   return head.slice(head.lastIndexOf(".") + 1) || head;
 }
 
+/**
+ * The simple name of a test class from its ID, for one the city does not hold: the part after the last "." of the key
+ * after "|". "t:Shop.Tests|Shop.Tests.InvoiceTests" → "InvoiceTests".
+ */
+export function testClassShortName(id: string): string {
+  const key = id.includes("|") ? id.slice(id.lastIndexOf("|") + 1) : id.replace(/^t:/, "");
+  return key.slice(key.lastIndexOf(".") + 1) || key;
+}
+
 export interface TestsView {
   summary: string;
   title: string;
@@ -82,6 +99,24 @@ export function testsView(d: TypeDetails | null | undefined, testTypeName: (id: 
     reason: reasonWord(x.reason),
   }));
   return { summary, title: m("testsTitle"), rows, more: Math.max(0, t.total - shown) };
+}
+
+/** Test classes named on the card before "and n more". */
+const TEST_CLASSES_MAX = 3;
+
+/**
+ * "From 5 test classes: MixerTests (12), ColorTests (9), PaletteTests (4) and 2 more": the test classes among all tests
+ * that reach the node, with how many of their methods do, in the provider's order (strongest reason first, then more methods). Null where the model
+ * names no classes (`types` absent: an older AICB).
+ */
+export function testClassesLine(t: NodeTestsInfo | undefined, nameOf: (id: string) => string): { text: string; title: string } | null {
+  const types = t?.types;
+  if (!types || types.length === 0) return null;
+  const total = Math.max(t.typesTotal ?? types.length, types.length);
+  const shown = types.slice(0, TEST_CLASSES_MAX).map((x) => m("testClass", { name: nameOf(x.testType), count: x.methods }));
+  const rest = total - shown.length;
+  const names = rest > 0 ? m("testClassesMore", { names: shown.join(", "), count: rest }) : formatList(shown);
+  return { text: m("testClasses", { count: total, names }), title: m("testClassesTitle") };
 }
 
 export function reasonWord(reason: string): string {

@@ -102,6 +102,17 @@ describe("lens Impact in the window: the mapped tests and the kinds followed are
     for (const kinds of [null, ["use"], ["inherit"]] as const) expect(card(kinds ? [...kinds] : null, false).join("\n")).not.toMatch(/maps no test method|Mixes\(\)/);
   });
 
+  it("takes the test classes from testedByTypes: all named, the count a floor where a member lists fewer, in English and German", () => {
+    const r = impactFor(city, [MIXER], ["use"])!;
+    const member = { id: "m:Colors|Colors.Mixer.Mix()", tests: { tests: [{ testType: MIXER_TESTS, testMethod: "m:Colors.Tests|Colors.Tests.MixerTests.Other()", reason: "invokes" }], total: 2, types: [{ testType: MIXER_TESTS, methods: 2 }] } };
+    const details = { ...detailsOfMixer(true), tests: { tests: [{ testType: MIXER_TESTS, testMethod: MIXES, reason: "invokes" }], total: 3, types: [{ testType: MIXER_TESTS, methods: 3 }] }, members: [member] } as unknown as TypeDetails;
+    const lines = () => impactCard(city, r, mixer, impactTestsOfDetails(city, r, details, MIXER))!;
+    expect(lines()).toContain("The provider maps at least 3 test methods of MixerTests to the selection; the test class lies outside the current filter (use).");
+    withLocale("de", () => expect(lines()).toContain("Das Analysewerkzeug ordnet der Auswahl mindestens 3 Testmethoden von MixerTests zu; die Testklasse liegt außerhalb des aktuellen Filters (use)."));
+    const typeOnly = { ...details, members: [] } as TypeDetails;
+    expect(impactCard(city, r, mixer, impactTestsOfDetails(city, r, typeOnly, MIXER))).toContain("The provider maps 3 test methods of MixerTests to the selection; the test class lies outside the current filter (use).");
+  });
+
   it("names the test methods of a class whose method IDs do not identify them by the class only", () => {
     const r = impactFor(city, [MIXER], ["use"])!;
     const odd = impactTestsOfDetails(city, r, { ...detailsOfMixer(true), tests: { tests: [{ testType: MIXER_TESTS, testMethod: "m:Colors.Tests|Generated.Runner.Run()", reason: "invokes" }], total: 1 } }, MIXER);

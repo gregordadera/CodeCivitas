@@ -174,6 +174,17 @@ export function passFields(state: PassState, costs: PassCosts) {
       return bestX < 0 ? null : { x: bestX, z: bestZ };
     };
 
+    /**
+     * The field grew (`Occupancy.resized`): every placed building takes its yard again. A yard is cut off where it
+     * reaches beyond the field (`Occupancy.mark`), and the land it reached onto may now lie inside: left free, a
+     * building placed there later would stand closer than its street (`STREETS`), and the next layout with this plan
+     * would move it. Call it with the lots as they are in the grown field. Taking cells only adds to what is taken, so
+     * the lots found taken (`tried`) stay taken.
+     */
+    const markPlacedAgain = (): void => {
+      for (const j of placed) occupancy.mark(lx[j]!, lz[j]!, sizes[j]!);
+    };
+
     /** Room for a square of side s that fits nowhere, in the field as it is now (`makeRoomIn`). */
     const makeRoom = (s: number, cx: number, cz: number, max: number) => makeRoomIn({ occupancy, placed, lx, lz, sizes, width, depth, plaza }, s, cx, cz, max);
 
@@ -239,6 +250,7 @@ export function passFields(state: PassState, costs: PassCosts) {
           forgetLots();
           occupancy = occupancy.resized(Math.max(width, s), depth + k, k);
           for (const j of placed) lz[j]! += k;
+          markPlacedAgain();
           for (let j = 0; j < n; j++) oldZ[j]! += k;
           if (plaza) plaza.z += k;
           cz += 2 * k;
@@ -252,6 +264,7 @@ export function passFields(state: PassState, costs: PassCosts) {
           spot = { x: width + gap, z: Math.max(0, Math.min(depth - s, Math.floor((cz - s) / 2))) };
           occupancy = occupancy.resized(width + gap + s, depth);
           width = occupancy.width;
+          markPlacedAgain();
         } else if (room) {
           // Land is freed and lots move: the lots found taken may be free now.
           forgetLots();
@@ -270,6 +283,7 @@ export function passFields(state: PassState, costs: PassCosts) {
           occupancy = occupancy.resized(wide, depth + gap + s);
           width = occupancy.width;
           depth = occupancy.depth;
+          markPlacedAgain();
         }
       }
       occupancy.mark(spot.x, spot.z, s);

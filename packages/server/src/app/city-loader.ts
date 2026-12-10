@@ -128,6 +128,7 @@ export type CityLoaderHost = Pick<
   | "settings"
   | "solution"
   | "sources"
+  | "startWanted"
   | "suspendComparison"
   | "trail"
   | "useBookmarks"
@@ -278,6 +279,8 @@ export class CityLoader {
         // A re-layout asked for meanwhile, from the city shown now (unless a newer analysis took over, which lays out
         // with the plan and the zoning of its time anyway).
         if (run.again && !run.stopped && !this.host.closed) this.relayout();
+        // A new analysis asked for while this city was built starts now (way 2), unless another build took over.
+        if (!this.building && !this.host.closed) this.host.startWanted();
       });
     return run.done;
   }

@@ -5,12 +5,15 @@
  * into the solution.
  *
  * A repository may bring a zoning (`.codecivitas/zoning.json`, `zoning-file.ts`): while the home has no zoning of this
- * solution, the store starts from it (`seed`), and follows a change of that file (`repository`, looked at once a second
- * at most). It is held in memory only; the first change of the user or an agent
+ * solution, the store starts from it (`seed`). It is held in memory only; the first change of the user or an agent
  * writes the whole zoning into the home, which wins from then on. The file in the repository is never written here.
+ * A change of that file while the solution is open (a pull) is never taken on its own: the server hears of it
+ * (`repositoryNews`), `origin` names it (`repositoryChanged`), and the user applies it (`adoptRepository`) or puts the
+ * question off (`laterRepository`).
  * The user may adopt the repository's plan later (`adoptRepository`: the own plan is set aside in the home and the home
- * follows the repository again, as on a clone) and bring the set-aside plan back (`bringBack`); `origin` says which
- * plan the city follows and whether the repository's differs (`zoning-origin.ts`).
+ * follows the repository again, as on a clone) and bring a set-aside plan back (`bringBack`; the home keeps the last
+ * `ZONING_SET_ASIDE_MAX`); `origin` says which plan the city follows and whether the repository's differs
+ * (`zoning-origin.ts`).
  *
  * Every entry has two layers, one per author: what the user chose and what an agent suggested, each with its time and
  * reason. Per field the user's layer wins. An agent only ever writes its own layer, so it never overwrites what the
@@ -27,7 +30,7 @@
  */
 
 import { createHash } from "node:crypto";
-import { readFileSync, rmSync } from "node:fs";
+import { existsSync, readFileSync, rmSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 import { fileStamp, HomeFile } from "./home-file.js";
 import { withReason } from "./refusal.js";
@@ -46,14 +49,13 @@ import {
   type ZoneRing,
   type ZoningChoice,
   type ZoningOrigin,
+  ZONING_SET_ASIDE_MAX,
 } from "@codecivitas/core";
 
 export const ZONING_SCHEMA = "codecivitas.zoning/0.1";
 /** Entries kept per solution: enough for every type of a large solution. */
 export const ZONING_MAX = 50_000;
 export const ZONING_REASON_MAX = 200;
-/** While the home follows the repository, its zoning file is looked at once in this long at most (`ZoningStore`). */
-export const REPOSITORY_LOOK_MS = 1_000;
 
 /** What one author chose for an entry. */
 export interface ZoningLayer {
@@ -106,13 +108,21 @@ interface ZoningFile {
   entries: ZoningEntry[];
 }
 
-/** The own plan an adoption set aside (`<name>-<hash>.set-aside.json` beside the zoning file). */
+/**
+ * The own plans adoptions set aside (`<name>-<hash>.set-aside.json` beside the zoning file): the newest at the top, as
+ * an older CodeCivitas reads it, the ones before in `earlier`.
+ */
 interface SetAsideFile {
   schema: typeof ZONING_SCHEMA;
   solution: string;
   /** When it was set aside (ISO). */
   setAsideAt: string;
   entries: ZoningEntry[];
+  /**
+   * The plans set aside before, newest first, at most `ZONING_SET_ASIDE_MAX` - 1. An older CodeCivitas reads only the
+   * newest and drops these when it sets a plan aside.
+   */
+  earlier?: { setAsideAt: string; entries: ZoningEntry[] }[];
 }
 
 /** A plan set aside: when, and its entries. */
@@ -121,27 +131,52 @@ export interface SetAsidePlan {
   entries: ZoningEntry[];
 }
 
-/** The plan set aside in a file, or null when there is none or it cannot be read. */
+/** The newest plan set aside in a file, or null when there is none or it cannot be read. */
 export function readSetAside(path: string): SetAsidePlan | null {
+  return readSetAsides(path)[0] ?? null;
+}
+
+/**
+ * The plans set aside in a file, newest first, at most `ZONING_SET_ASIDE_MAX`; none when there is no file or it cannot
+ * be read. An earlier plan that cannot be read is left out.
+ */
+export function readSetAsides(path: string): SetAsidePlan[] {
   let text: string;
   try {
     text = readFileSync(path, "utf8");
   } catch {
-    return null;
+    return [];
   }
+  const when = (at: unknown) => (typeof at === "string" && !Number.isNaN(Date.parse(at)) ? at : new Date(0).toISOString());
   try {
     const file = JSON.parse(text) as Partial<SetAsideFile>;
-    if (file.schema !== ZONING_SCHEMA || !Array.isArray(file.entries)) return null;
-    const at = typeof file.setAsideAt === "string" && !Number.isNaN(Date.parse(file.setAsideAt)) ? file.setAsideAt : new Date(0).toISOString();
-    return { at, entries: zoningEntriesOf(file.entries).entries };
+    if (file.schema !== ZONING_SCHEMA || !Array.isArray(file.entries)) return [];
+    const plans: SetAsidePlan[] = [{ at: when(file.setAsideAt), entries: zoningEntriesOf(file.entries).entries }];
+    for (const p of Array.isArray(file.earlier) ? file.earlier : []) {
+      if (plans.length >= ZONING_SET_ASIDE_MAX) break;
+      if (p && typeof p === "object" && Array.isArray(p.entries)) plans.push({ at: when(p.setAsideAt), entries: zoningEntriesOf(p.entries).entries });
+    }
+    return plans;
   } catch {
-    return null;
+    return [];
   }
 }
 
-function setAsideText(solution: string, entries: readonly ZoningEntry[], at: Date): string {
-  const file: SetAsideFile = { schema: ZONING_SCHEMA, solution, setAsideAt: at.toISOString(), entries: entries.map(copy) };
+/** The file of the plans set aside, newest first (at least one). */
+function setAsidesText(solution: string, plans: readonly SetAsidePlan[]): string {
+  const [newest, ...earlier] = plans;
+  const file: SetAsideFile = { schema: ZONING_SCHEMA, solution, setAsideAt: newest!.at, entries: newest!.entries.map(copy) };
+  if (earlier.length > 0) file.earlier = earlier.map((p) => ({ setAsideAt: p.at, entries: p.entries.map(copy) }));
   return `${JSON.stringify(file, null, 2)}\n`;
+}
+
+/**
+ * The plans set aside with `plan` as the newest: one that decides the city as it does goes (it is the same plan, set
+ * aside again), and the oldest beyond `ZONING_SET_ASIDE_MAX`.
+ */
+function withSetAside(plans: readonly SetAsidePlan[], plan: SetAsidePlan): SetAsidePlan[] {
+  const key = planKey(plan.entries);
+  return [plan, ...plans.filter((p) => planKey(p.entries) !== key)].slice(0, ZONING_SET_ASIDE_MAX);
 }
 
 export class ZoningError extends Error {
@@ -343,11 +378,12 @@ export class ZoningStore {
   private version = 0;
   /** The last comparison of the own plan with the repository's: for which version and which entries of the repository. */
   private compared: { version: number; repository: ZoningEntry[]; same: boolean } | null = null;
-  /** The plan set aside by the last adoption, as last read, and the stamp of its file. */
-  private aside: { stamp: string | null; plan: SetAsidePlan | null } | null = null;
-  /** While following: the entries of the repository the plan was taken from, and when the repository was last looked at. */
-  private followed: ZoningEntry[] | null = null;
-  private repositoryLooked = 0;
+  /** The plans set aside by adoptions, as last read, and the stamp of their file. */
+  private aside: { stamp: string | null; plans: SetAsidePlan[] } | null = null;
+  /** The entries of the repository's plan as the store last heard of them (`repositoryNews`); undefined before. */
+  private seenRepository: ZoningEntry[] | null | undefined = undefined;
+  /** When the repository's plan was heard to change into another than the city follows; null: no question open. */
+  private changedAt: string | null = null;
 
   /** The file, which another CodeCivitas on the same home may write too (`home-file.ts`). */
   private readonly file: HomeFile;
@@ -371,6 +407,8 @@ export class ZoningStore {
   static open(home: string, solution: string, options: ZoningOpenOptions = {}): ZoningStore {
     const store = new ZoningStore(zoningPathFor(home, solution), solution, options.seed ?? null, options.repository ?? null);
     store.load();
+    // What the repository brings now is no news: a change of its file from now on is.
+    store.seenRepository = store.repository?.() ?? null;
     return store;
   }
 
@@ -385,19 +423,32 @@ export class ZoningStore {
    * yet (it reads once, when it begins).
    */
   private fresh(): void {
-    if (this.batching === 0 && !this.dirty && (this.file.changed() || this.repositoryChanged())) this.load();
+    if (this.batching === 0 && !this.dirty && this.file.changed()) this.load();
   }
 
   /**
-   * While the home follows the repository: its file changed since the plan was taken from it (a pull, another branch),
-   * looked at once in `REPOSITORY_LOOK_MS` at most. The plan follows it, as a clone opened anew would.
+   * The repository's file changed on disk (a pull, another branch; the server watches it). Nothing changes in the city:
+   * when the repository's plan now decides it otherwise than the plan it follows, and otherwise than the repository's
+   * did before, `origin` names the change (`repositoryChanged`) until the user applies it (`adoptRepository`) or puts
+   * it off (`laterRepository`). A plan that changed only in reasons, times or names is no news. True when the plan of
+   * the repository is another object than before, so what `origin` says may have changed.
    */
-  private repositoryChanged(): boolean {
-    if (!this.following || !this.repository) return false;
-    const now = Date.now();
-    if (now - this.repositoryLooked < REPOSITORY_LOOK_MS) return false;
-    this.repositoryLooked = now;
-    return this.repository() !== this.followed;
+  repositoryNews(now: Date = new Date()): boolean {
+    this.fresh();
+    const repository = this.repository?.() ?? null;
+    if (repository === this.seenRepository) return false;
+    const before = this.seenRepository ?? null;
+    this.seenRepository = repository;
+    if (!repository || repository.length === 0 || samePlan(this.items, repository)) this.changedAt = null;
+    else if (!before || !samePlan(before, repository)) this.changedAt = now.toISOString();
+    return true;
+  }
+
+  /** The user put the question about the changed plan of the repository off; it comes again with the next change. False: none was open. */
+  laterRepository(): boolean {
+    const open = this.changedAt !== null;
+    this.changedAt = null;
+    return open;
   }
 
   /** A change on the file as it is now, under its lock. */
@@ -429,8 +480,6 @@ export class ZoningStore {
       // No zoning in the home (and there never was one in this run), or one that follows the repository since an
       // adoption: the repository's, if it brings one.
       this.following = true;
-      this.followed = this.repository?.() ?? null;
-      this.repositoryLooked = Date.now();
       const seed = this.seed?.() ?? null;
       if (seed && seed.length > 0) {
         this.items = seed.map(copy);
@@ -450,47 +499,52 @@ export class ZoningStore {
     this.fresh();
     const repository = this.repository?.() ?? null;
     const out: ZoningOrigin = { plan: this.seeded ? "repository" : "own" };
-    if (this.seeded) out.repositoryEntries = this.items.length;
-    else if (repository && repository.length > 0) {
+    if (repository && repository.length > 0) {
       out.repositoryEntries = repository.length;
       const known = this.compared;
       const same = known && known.version === this.version && known.repository === repository ? known.same : samePlan(this.items, repository);
       this.compared = { version: this.version, repository, same };
       if (!same) out.differs = true;
-    }
-    const aside = this.setAside();
+    } else if (this.seeded) out.repositoryEntries = this.items.length;
+    // The question about a change of the repository's plan stands while that plan still decides the city otherwise.
+    if (!out.differs) this.changedAt = null;
+    if (this.changedAt !== null) out.repositoryChanged = this.changedAt;
+    const [aside, ...earlier] = this.setAsides();
     if (aside) out.setAside = { at: aside.at, entries: aside.entries.length };
+    if (earlier.length > 0) out.earlier = earlier.map((p) => ({ at: p.at, entries: p.entries.length }));
     return out.plan === "own" && out.repositoryEntries === undefined && !out.setAside ? null : out;
   }
 
-  /** The plan the last adoption set aside, read again only when its file changed. */
-  private setAside(): SetAsidePlan | null {
+  /** The plans adoptions set aside, newest first, read again only when their file changed. */
+  private setAsides(): SetAsidePlan[] {
     const stamp = fileStamp(this.setAsidePath);
-    if (!this.aside || this.aside.stamp !== stamp) this.aside = { stamp, plan: stamp === null ? null : readSetAside(this.setAsidePath) };
-    return this.aside.plan;
+    if (!this.aside || this.aside.stamp !== stamp) this.aside = { stamp, plans: stamp === null ? [] : readSetAsides(this.setAsidePath) };
+    return this.aside.plans;
   }
 
   /**
-   * The city follows the plan the repository brings: the user's own plan is set aside beside the zoning file (replacing
-   * one set aside before, unless the own plan is empty or decides the city as the repository's does), and the zoning
-   * file says that the home follows the repository. The first change of the user or an agent makes the plan the user's
-   * own again. While the home has no plan of its own, nothing is set aside.
+   * The city follows the plan the repository brings, as on a clone: the user's own plan is set aside beside the zoning
+   * file (as the newest of the last `ZONING_SET_ASIDE_MAX`; the oldest goes, and one that decides the city alike is not
+   * kept twice; nothing is set aside when the own plan is empty or decides the city as the repository's does), and the
+   * zoning file says that the home follows the repository. The first change of the user or an agent makes the plan the
+   * user's own again. While the home follows the repository already, a changed plan of the repository is taken
+   * (`repositoryChanged`); nothing is set aside then.
    * Throws `ZoningError` (reason `zoning-no-repository-plan`) when the repository brings no plan to use or the city
    * follows it already.
    */
   adoptRepository(now: Date = new Date()): ZoningSwitch {
     return this.change(() => {
       const none = (text: string) => withReason(new ZoningError(text), "zoning-no-repository-plan");
-      if (this.seeded) throw none("The city follows the zoning of the repository already.");
       const repository = this.repository?.() ?? null;
+      if (this.seeded && (!repository || repository.length === 0 || samePlan(this.items, repository))) throw none("The city follows the zoning of the repository already.");
       if (!repository || repository.length === 0) throw none("The repository brings no zoning to adopt (.codecivitas/zoning.json beside the solution).");
       if (!this.following) {
         // The own plan goes aside first; only then does the zoning file say that the home follows the repository, so a
         // failure in between leaves the own plan in both files. An own plan that is empty or the repository's says
-        // nothing the repository does not: the plan set aside before stays then.
+        // nothing the repository does not: the plans set aside before stay as they are then.
         const key = planKey(this.items);
         if (key !== "" && key !== planKey(repository)) {
-          const staged = stageFile(this.setAsidePath, setAsideText(this.solution, this.items, now));
+          const staged = stageFile(this.setAsidePath, setAsidesText(this.solution, withSetAside(this.setAsides(), { at: now.toISOString(), entries: this.items.map(copy) })));
           try {
             staged.commit();
           } catch (e) {
@@ -499,31 +553,39 @@ export class ZoningStore {
           }
         }
         this.file.write(followsText(this.solution, repository));
+      } else if (existsSync(this.path)) {
+        // The mark of an earlier adoption keeps its copy for an older CodeCivitas up to date.
+        this.file.write(followsText(this.solution, repository));
       }
       this.version++;
       this.dirty = false;
       this.items = repository.map(copy);
       this.seeded = true;
       this.following = true;
-      this.followed = repository;
-      this.repositoryLooked = Date.now();
-      const aside = this.setAside();
+      this.seenRepository = repository;
+      this.changedAt = null;
+      const aside = this.setAsides()[0];
       return { entries: this.items.length, setAside: aside ? aside.entries.length : null };
     });
   }
 
   /**
-   * The plan the last adoption set aside is the user's own again. An own plan made since is set aside in its place, so
-   * neither is lost; otherwise the set-aside file goes. Throws `ZoningError` (reason `zoning-nothing-set-aside`) when
-   * nothing is set aside.
+   * A plan an adoption set aside is the user's own again: the one set aside at `at`, else the newest. An own plan made
+   * since is set aside as the newest in its place, so neither is lost; the others stay, and the set-aside file goes
+   * with the last one. Throws `ZoningError` (reason `zoning-nothing-set-aside`) when nothing (or nothing at `at`) is
+   * set aside.
    */
-  bringBack(now: Date = new Date()): ZoningSwitch {
+  bringBack(at?: string, now: Date = new Date()): ZoningSwitch {
     return this.change(() => {
-      const aside = readSetAside(this.setAsidePath);
-      if (!aside) throw withReason(new ZoningError("No zoning of yours is set aside."), "zoning-nothing-set-aside");
-      // An own plan made since the adoption goes aside in its place: written beside it first, renamed once the zoning
-      // file holds the plan that comes back.
-      const staged = this.following ? null : stageFile(this.setAsidePath, setAsideText(this.solution, this.items, now));
+      const plans = readSetAsides(this.setAsidePath);
+      const aside = at === undefined ? plans[0] : plans.find((p) => p.at === at);
+      if (!aside) throw withReason(new ZoningError(at === undefined || plans.length === 0 ? "No zoning of yours is set aside." : "No zoning of yours is set aside at that time."), "zoning-nothing-set-aside");
+      const rest = plans.filter((p) => p !== aside);
+      // An own plan made since the adoption goes aside in its place (an empty one says nothing): written beside the
+      // others first, renamed once the zoning file holds the plan that comes back.
+      const swap = !this.following && this.items.length > 0;
+      const next = swap ? withSetAside(rest, { at: now.toISOString(), entries: this.items.map(copy) }) : rest;
+      const staged = next.length > 0 ? stageFile(this.setAsidePath, setAsidesText(this.solution, next)) : null;
       const before = { items: this.items, seeded: this.seeded, following: this.following };
       const restore = () => {
         this.items = before.items;
@@ -538,7 +600,14 @@ export class ZoningStore {
         restore();
         throw e;
       }
-      if (staged) {
+      if (staged && !swap) {
+        try {
+          staged.commit();
+        } catch {
+          // The plan that came back stays set aside too: it offers to come back once more, which changes nothing.
+          staged.drop();
+        }
+      } else if (staged) {
         try {
           staged.commit();
         } catch (e) {
@@ -563,7 +632,7 @@ export class ZoningStore {
           // Still there: it offers to come back once more, which changes nothing.
         }
       }
-      const left = this.setAside();
+      const left = this.setAsides()[0];
       return { entries: this.items.length, setAside: left ? left.entries.length : null };
     });
   }

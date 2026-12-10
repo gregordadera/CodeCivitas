@@ -56,7 +56,7 @@ import type { ProviderFootprints } from "@codecivitas/provider-aicb";
 import { runSteps, StepsStopped } from "./slices.js";
 import { ServerTimeline } from "./timeline.js";
 import { TrailFolder } from "./trail-folder.js";
-import { SiblingFilter, siblingTrailFolders, TRAIL_SIBLINGS_SCAN_MS } from "./trail-siblings.js";
+import { SiblingFilter, SiblingReaders, siblingTrailFolders, TRAIL_SIBLINGS_SCAN_MS } from "./trail-siblings.js";
 
 export { trailAgo };
 
@@ -113,6 +113,9 @@ export function processRuns(pid: number): boolean {
     return (e as NodeJS.ErrnoException).code === "EPERM";
   }
 }
+
+/** The footprint readers of the siblings: kept as long as a footprint is shown. */
+const newSiblingReaders = (): SiblingReaders<TrailFolder> => new SiblingReaders((path) => new TrailFolder(path, undefined, false), TRAIL_AGE_LIMITS_MS.earlier);
 
 // Control characters, and the marks that reorder or hide text.
 const CONTROL = /[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2066-\u2069]+/g;
@@ -185,6 +188,8 @@ export class ServerTrail {
   private folder: TrailFolder | null = null;
   /** The folders of other copies of the solution, read too (`trail-siblings.ts`). */
   private siblings = new Map<string, TrailFolder>();
+  /** Their readers, kept while what they read is still shown (`SiblingReaders`). */
+  private siblingReaders = newSiblingReaders();
   private siblingFilter: SiblingFilter | null = null;
   private siblingsScannedAt = 0;
   private siblingsTold = false;
@@ -266,6 +271,7 @@ export class ServerTrail {
     this.solution = next;
     this.folder = null;
     this.siblings = new Map();
+    this.siblingReaders = newSiblingReaders();
     this.siblingFilter = null;
     this.siblingsTold = false;
     this.setup = null;
@@ -354,6 +360,9 @@ export class ServerTrail {
       },
       (e: unknown) => {
         if (!(e instanceof StepsStopped)) this.options.log?.(`the agent's trail could not be laid onto the model: ${(e as Error).message}`);
+        // Failed while still wanted: no build runs any more, so the next line tries again, the old lines are forgotten
+        // again (`forgetOld`) and the kept ones stay capped (`take`).
+        if (wanted()) this.building = null;
       },
     );
   }
@@ -374,6 +383,8 @@ export class ServerTrail {
       },
       (e: unknown) => {
         if (!(e instanceof StepsStopped)) this.options.log?.(`the light cone could not be built: ${(e as Error).message}`);
+        // Failed while still wanted: the next light tries again.
+        if (wanted()) this.graphBuilding = null;
       },
     );
   }
@@ -479,9 +490,7 @@ export class ServerTrail {
     if (!folder || !filter) return;
     this.siblingsScannedAt = this.now();
     const paths = siblingTrailFolders(folder.path);
-    const next = new Map<string, TrailFolder>();
-    for (const path of paths) next.set(path, this.siblings.get(path) ?? new TrailFolder(path, undefined, false));
-    this.siblings = next;
+    this.siblings = this.siblingReaders.update(paths, this.now());
     this.timeline.siblingFolders(paths, filter);
   }
 

@@ -361,6 +361,9 @@ export function normalizeModel(model: Model): NormalizedModel {
   };
 }
 
+/** Outgoing edges of a type up to this many are sorted by insertion (`normalizeEdges`), more by a comparison sort. */
+const INSERTION_SORT_MAX = 32;
+
 function normalizeEdges(model: Model, typeIndex: Map<string, number>, typeCount: number, skipped: { edges: number }, docRefs: { count: number }): EdgeColumns {
   const raw = model.edges.length;
   const from = new Uint32Array(raw);
@@ -392,7 +395,9 @@ function normalizeEdges(model: Model, typeIndex: Map<string, number>, typeCount:
     n++;
   }
 
-  // Counting sort by `from`, then insertion sort of each (small) bucket by (to, kind).
+  // Counting sort by `from`, then each bucket by (to, kind): a small one by insertion, a large one (a hub type with
+  // thousands of outgoing edges, where insertion would take quadratic time) by a comparison sort. Both are stable:
+  // a bucket holds its edges in the order of the model, and edges of the same (to, kind) keep it.
   const start = new Uint32Array(typeCount + 1);
   for (let i = 0; i < n; i++) start[from[i]! + 1]!++;
   for (let i = 0; i < typeCount; i++) start[i + 1]! += start[i]!;
@@ -403,6 +408,11 @@ function normalizeEdges(model: Model, typeIndex: Map<string, number>, typeCount:
   for (let t = 0; t < typeCount; t++) {
     const lo = start[t]!;
     const hi = start[t + 1]!;
+    if (hi - lo > INSERTION_SORT_MAX) {
+      // Edges of the same key in the order of the model: the bucket holds them by ascending edge index.
+      order.subarray(lo, hi).sort((a, b) => key(a) - key(b) || a - b);
+      continue;
+    }
     for (let i = lo + 1; i < hi; i++) {
       const item = order[i]!;
       const k = key(item);

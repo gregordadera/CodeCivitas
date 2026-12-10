@@ -12,6 +12,7 @@ import type { CityActions } from "../city-actions.js";
 import type { LayerStyleRequests } from "../layer-style.js";
 import type { SceneryChoice } from "../scenery-choice.js";
 import type { ZoningOriginRequests } from "../zoning-origin.js";
+import type { ShareRequests } from "../share-requests.js";
 import type { CodeFactsSource } from "../code-facts.js";
 import type { ViewAppHost } from "./host.js";
 import type { ViewCore } from "./core.js";
@@ -53,6 +54,7 @@ export interface ViewAppParts {
     readonly layerStyles: LayerStyleRequests;
     readonly sceneries: SceneryChoice;
     readonly zoningOrigin: ZoningOriginRequests;
+    readonly teamShare: ShareRequests;
     readonly codeFacts: CodeFactsSource;
     readonly live: LiveRequests;
   };
@@ -71,6 +73,7 @@ export function makeHost(p: ViewAppParts): ViewAppHost {
     get proposals() { return p.app.proposals; },
     get sceneries() { return p.app.sceneries; },
     get zoningOrigin() { return p.app.zoningOrigin; },
+    get teamShare() { return p.app.teamShare; },
     get understoodVersion() { return p.app.understoodVersion; },
     set understoodVersion(v) { p.app.understoodVersion = v; },
     // core.ts
@@ -111,6 +114,7 @@ export function makeHost(p: ViewAppParts): ViewAppHost {
     setLens: (...a) => p.nav.setLens(...a),
     // scenes.ts
     flushAcks: (...a) => p.scenes.flushAcks(...a),
+    keepLocalScene: (...a) => p.scenes.keepLocalScene(...a),
     onScene: (...a) => p.scenes.onScene(...a),
     playLocal: (...a) => p.scenes.playLocal(...a),
     // reports.ts
@@ -121,6 +125,7 @@ export function makeHost(p: ViewAppParts): ViewAppHost {
     reportAfterFlight: (...a) => p.reports.reportAfterFlight(...a),
     reportRelationsIfChanged: (...a) => p.reports.reportRelationsIfChanged(...a),
     reportState: (...a) => p.reports.reportState(...a),
+    sendUnsent: (...a) => p.reports.sendUnsent(...a),
     get specialReported() { return p.reports.specialReported; },
     userAction: (...a) => p.reports.userAction(...a),
     get userActiveAt() { return p.reports.userActiveAt; },
@@ -148,6 +153,7 @@ export function makeHost(p: ViewAppParts): ViewAppHost {
     get modelStatus() { return p.link.modelStatus; },
     set modelStatus(v) { p.link.modelStatus = v; },
     get online() { return p.link.online; },
+    get offline() { return p.link.offline; },
     setLeading: (...a) => p.link.setLeading(...a),
     get statusSinceAt() { return p.link.statusSinceAt; },
     set statusSinceAt(v) { p.link.statusSinceAt = v; },

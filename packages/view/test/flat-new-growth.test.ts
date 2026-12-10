@@ -5,6 +5,7 @@
 import { NodeKind, type CityPackage } from "@codecivitas/core";
 import { afterEach, describe, expect, it } from "vitest";
 import { STANDS } from "../src/render/growth.js";
+import { setMotionSource } from "../src/render/motion-pref.js";
 import { FlatCityRenderer } from "../src/render/flat/flat-renderer.js";
 import { risingOf } from "../src/render/flat/flat-renderer/city.js";
 import type { MapState } from "../src/render/flat/flat-renderer/state.js";
@@ -13,7 +14,11 @@ import { FakePath2D, Kit } from "./flat-trace-kit.js";
 import { sampleCity } from "./helpers.js";
 
 const restores: (() => void)[] = [];
-afterEach(() => restores.splice(0).forEach((f) => f()));
+afterEach(() => {
+  // The setting first: who listens to it still finds the stand-ins of the kit in place.
+  setMotionSource(null);
+  restores.splice(0).forEach((f) => f());
+});
 // Each test runs the whole 2D map on recording canvases: under a full run of the suite that takes seconds.
 
 function buildingsOf(city: CityPackage): number[] {
@@ -146,6 +151,85 @@ describe("some buildings rise while the others stand, on the 2D map", () => {
     const o = all[7]! * 4;
     const cx = city.lot[o]! + city.lot[o + 2]! / 2;
     expect(fillRects(kit, from).filter(([fx, , fw]) => Math.abs(fx! + fw! / 2 - cx) < 1e-4)).toEqual([]);
+  }, 60_000);
+});
+
+describe("buildings that sink before they rise again, on the 2D map", () => {
+  /**
+   * Runs a build-up of one building among the others that stand, and gives per frame the time since the call (ms) and
+   * the width the building was drawn at on its own (0: not drawn), until the build-up ends.
+   */
+  async function widths(sinkSeconds: number, reduced = false) {
+    const city = sampleCity("S", 7);
+    const i = buildingsOf(city)[200]!;
+    const { kit, r, map } = await mapWith(city);
+    if (reduced) setMotionSource({ reduced: true, subscribe: () => () => {} });
+    const starts = new Float32Array(city.nodeCount).fill(STANDS);
+    starts[i] = 0.6;
+    const o = i * 4;
+    const [x, z, w, d] = [city.lot[o]!, city.lot[o + 1]!, city.lot[o + 2]!, city.lot[o + 3]!];
+    const t0 = kit.clock;
+    let ended = false;
+    void r.grow(starts, 0.5, sinkSeconds).then(() => (ended = true));
+    const sink = map.growSink;
+    const seen: [ms: number, width: number][] = [];
+    for (let k = 0; k < 200 && !ended; k++) {
+      const from = kit.trace.lines!.length;
+      const at = kit.clock - t0;
+      await kit.step(16);
+      const mine = fillRects(kit, from).filter(([fx, fz, fw, fd]) => Math.abs(fx! + fw! / 2 - (x + w / 2)) < 1e-4 && Math.abs(fz! + fd! / 2 - (z + d / 2)) < 1e-4);
+      seen.push([at + 16, Math.max(0, ...mine.map((f) => f[2]!))]);
+    }
+    expect(ended).toBe(true);
+    return { seen, sink, w, d };
+  }
+
+  it("shrinks them into the middle of their lots over the time asked for, then lets them rise at their start", async () => {
+    const { seen, sink, w } = await widths(0.35);
+    expect(sink).toBeCloseTo(0.35, 6);
+    const sinking = seen.filter(([ms]) => ms < 330);
+    // Drawn in every frame of the sinking, from about its whole lot, smaller and smaller.
+    expect(sinking.length).toBeGreaterThan(5);
+    for (const [, width] of sinking) expect(width).toBeGreaterThan(0);
+    expect(sinking[0]![1]).toBeGreaterThan(w * 0.9);
+    for (let k = 1; k < sinking.length; k++) expect(sinking[k]![1]).toBeLessThanOrEqual(sinking[k - 1]![1] + 1e-9);
+    expect(sinking.at(-1)![1]).toBeLessThan(w * 0.5);
+    // Gone between the end of the sinking and its start, then it rises to its whole lot.
+    for (const [ms, width] of seen) if (ms > 380 && ms < 580) expect(width, `${ms} ms`).toBe(0);
+    expect(Math.max(...seen.filter(([ms]) => ms > 600).map(([, width]) => width))).toBeCloseTo(w, 3);
+  }, 60_000);
+
+  it("leaves them gone at once without a time to sink, as before", async () => {
+    const { seen, sink } = await widths(0);
+    expect(sink).toBe(0);
+    for (const [ms, width] of seen) if (ms < 580) expect(width, `${ms} ms`).toBe(0);
+  }, 60_000);
+
+  it("leaves them gone at once where nothing should move by itself", async () => {
+    const { seen, sink } = await widths(0.35, true);
+    expect(sink).toBe(0);
+    for (const [ms, width] of seen) if (ms < 580) expect(width, `${ms} ms`).toBe(0);
+  }, 60_000);
+
+  it("lets a whole city that grows anew fade out tile by tile before it fades in", async () => {
+    const city = sampleCity("S", 7);
+    const { kit, r, map } = await mapWith(city);
+    const starts = new Float32Array(city.nodeCount);
+    for (let i = 0; i < starts.length; i++) starts[i] = 0.4 + (i % 10) * 0.02;
+    const from = kit.trace.lines!.length;
+    void r.grow(starts, 0.3, 0.35);
+    expect(map.growTiles).not.toBeNull();
+    expect(map.growSink).toBeCloseTo(0.35, 6);
+    await kit.frames(8);
+    // The tiles were painted, at less than full strength and less with every frame.
+    const alphas = kit.trace.lines!.slice(from).flatMap((l) => {
+      const m = /\.globalAlpha=([0-9.e-]+)$/.exec(l);
+      return m ? [Number(m[1])] : [];
+    }).filter((a) => a > 0 && a < 1);
+    expect(alphas.length).toBeGreaterThan(3);
+    expect(Math.min(...alphas)).toBeLessThan(alphas[0]!);
+    await r.grow(null);
+    expect(map.growSink).toBe(0);
   }, 60_000);
 });
 

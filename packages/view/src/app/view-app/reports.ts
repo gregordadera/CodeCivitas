@@ -52,6 +52,7 @@ export type ReportsHost = Pick<
   | "memberPaint"
   | "monotonic"
   | "now"
+  | "offline"
   | "online"
   | "paint"
   | "relations"
@@ -81,6 +82,12 @@ export class Reports {
   /** The car parks last reported in `state` (JSON), and what this view draws of them for the package. */
   carParksReported = "";
   private carParksDrawn: { city: CityPackage; parks: ViewState["carParks"] | null } | null = null;
+  /**
+   * A state that went nowhere: it was due while the connection was down (`sendUnsent` sends it once it is back). And
+   * the scene the server heard last.
+   */
+  private unsent = false;
+  private sceneSent: ViewState["scene"] | null = null;
 
   constructor(private readonly host: ReportsHost) {}
 
@@ -134,8 +141,15 @@ export class Reports {
     this.host.emit({ type: "changed" });
   }
 
-  /** Tells the server what this view shows now. */
+  /**
+   * Tells the server what this view shows now. While the connection is down nothing is sent and nothing counts as
+   * reported: the state is due again once the connection is back (`sendUnsent`).
+   */
   reportState(): void {
+    if (this.host.offline) {
+      this.unsent = true;
+      return;
+    }
     const inView = this.host.city ? this.host.renderer.inView().slice(0, MAX_REPORTED_IDS).map((i) => this.host.idOf(i)) : [];
     const relations = this.reportedRelations();
     this.relationsReported = relations ? JSON.stringify(relations) : "";
@@ -147,6 +161,21 @@ export class Reports {
     this.carParksReported = carParks ? JSON.stringify(carParks) : "";
     const state: ViewState = { scene: this.host.current, userActiveAt: this.userActiveAt, lastActions: this.actions, inView, ...(this.host.map ? { mapView: true } : {}), ...(this.host.flat ? { map2d: this.host.flat } : {}), ...(this.openPanel ? { panel: this.openPanel } : {}), ...(this.presentAt > 0 ? { presentAt: this.presentAt } : {}), ...(relations ? { relations } : {}), ...(special ? { specialPlaces: special } : {}), ...(specialHidden.length > 0 ? { specialHidden } : {}), ...(carParks ? { carParks } : {}) };
     this.host.bridge.send({ type: "state", state });
+    this.sceneSent = state.scene;
+  }
+
+  /**
+   * The connection is back (the server greeted this view again): a state that was due while it was down is sent now,
+   * so the server takes the user's view and not the one it heard before the drop. True when the scene in it is not the
+   * one the server heard last: the server's scene for synchronisation, sent before it hears this state, is stale then.
+   */
+  sendUnsent(): boolean {
+    if (!this.unsent) return false;
+    this.unsent = false;
+    const sent = this.sceneSent;
+    const changed = sent === null || (sent !== this.host.current && JSON.stringify(sent) !== JSON.stringify(this.host.current));
+    this.reportState();
+    return changed;
   }
 
   /**

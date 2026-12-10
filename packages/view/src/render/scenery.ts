@@ -7,9 +7,11 @@
  * fewer fit along an edge). So a frame costs the same in every scenery, and a change of the scenery never needs
  * the layout.
  *
- * What a scenery leaves alone: everything inside a city (streets, paving, parks and their kinds, buildings), the ways
+ * What a scenery leaves alone: everything inside a city (streets, paving, the kinds of parks, buildings), the ways
  * (roads, decks, planks, their warnings), what stands abroad, and the dusk a lens darkens the land to. Those carry
- * meaning by their colour, and the meaning must read the same in every scenery.
+ * meaning by their colour, and the meaning must read the same in every scenery. The one thing of a city a scenery may
+ * touch is its plain green (the green of a park, the meadows of a city, the crowns of its trees): winter frosts it a
+ * little, so a city looks of one piece with the snow, while every kind of park keeps its tone and its distance.
  *
  * The scenery that applies is one for the whole window (`activeScenery`), like its language: the legend, the key and
  * the mini map read it where nobody hands them one. The renderers are told (`CityRenderer.setScenery`).
@@ -27,8 +29,11 @@ export interface ColorPair {
   night: string;
 }
 
-/** The colours of the theme a scenery may replace: open land, water, the sky overhead and at the horizon. */
-export type SceneryThemeKey = "meadow" | "water" | "skyTop" | "sky";
+/**
+ * The colours of the theme a scenery may replace: open land, water, the sky overhead and at the horizon, and the plain
+ * green of a city (a park, the meadow of a city).
+ */
+export type SceneryThemeKey = "meadow" | "water" | "skyTop" | "sky" | "park" | "cityGreen";
 
 /** The colours of the landscape (`LAND_COLORS`) a scenery may replace: the grounds, never the ways. */
 export type SceneryLandKey = "forest" | "scrub" | "bank" | "shallow" | "sea" | "sand" | "rock" | "pass" | "country";
@@ -62,6 +67,11 @@ export interface SceneryLook {
   /** Between these shares of the width of its strip in height a ridge turns from the colour of the shoulders to the top's. */
   topFrom: number;
   topTo: number;
+  /**
+   * Crowns of the trees of a city (parks, meadows, avenues) where the scenery has its own: as many as `TREE_COLORS`,
+   * so every tree stands where it stands in the default scenery. Absent: `TREE_COLORS`.
+   */
+  cityTrees?: readonly Rgb[];
 }
 
 export const SCENERY_LOOKS: Readonly<Record<Scenery, SceneryLook>> = {
@@ -93,12 +103,16 @@ export const SCENERY_LOOKS: Readonly<Record<Scenery, SceneryLook>> = {
   },
   // Snow. The forest is pine, dark under its crowns; the rivers run dark between rims of ice, so a bridge and a boat
   // stay what they are; the mountains are blue-grey rock under caps of snow. At night the snow is the lightest ground.
+  // The green of the cities is frosted: a little paler and greyer than in the woodland, still a green, and as far from
+  // every kind of park as before (`scenery.test.ts`).
   winter: {
     theme: {
       meadow: { day: "#e7edf1", night: "#2f3a45" },
       water: { day: "#7fa9c6", night: "#164669" },
       skyTop: { day: "#c2d2e2", night: "#0b111d" },
       sky: { day: "#eceff3", night: "#141d2b" },
+      park: { day: "#b5d1ac", night: "#263931" },
+      cityGreen: { day: "#bfd4bb", night: "#283534" },
     },
     land: {
       forest: { day: "#a9c3b8", night: "#1a2b2a" },
@@ -135,6 +149,13 @@ export const SCENERY_LOOKS: Readonly<Record<Scenery, SceneryLook>> = {
     ],
     topFrom: 0.42,
     topTo: 0.7,
+    // The trees of the city a third of the way towards frost.
+    cityTrees: [
+      [128, 171, 123],
+      [141, 179, 127],
+      [117, 161, 126],
+      [153, 183, 132],
+    ],
   },
   // Dry grass and warm light. The belt is an olive grove, planted in rows, with a dark cypress here and there; the
   // banks are terracotta, the mountains pale limestone, the coast rock instead of sand. The grove is the silvery

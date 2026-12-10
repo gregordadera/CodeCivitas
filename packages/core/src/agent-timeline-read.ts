@@ -128,7 +128,8 @@ export function readTimelineLine(text: string): TimelineLineResult {
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return { kind: "broken", reason: "notObject" };
   const o = raw as Record<string, unknown>;
   if (o.ev !== TIMELINE_LINE_VERSION) {
-    if (typeof o.ev === "number" || typeof o.ev === "string") return { kind: "version", v: String(o.ev) };
+    // Cut, as every key of the counts: a foreign line cannot make one large.
+    if (typeof o.ev === "number" || typeof o.ev === "string") return { kind: "version", v: String(o.ev).slice(0, 40) };
     return { kind: "broken", reason: "field" };
   }
   const time = typeof o.t === "string" ? Date.parse(o.t) : NaN;
@@ -176,7 +177,7 @@ export function readTimelineLine(text: string): TimelineLineResult {
     return { kind: "line", line };
   }
   // A source this reader does not know: a later writer's, not a broken line.
-  return { kind: "version", v: `source:${typeof o.source === "string" ? o.source : "?"}` };
+  return { kind: "version", v: `source:${typeof o.source === "string" ? o.source.slice(0, 40) : "?"}` };
 }
 
 /** An event file's name, read. */

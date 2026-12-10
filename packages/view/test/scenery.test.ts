@@ -30,9 +30,11 @@ import { SwitchingRenderer, type CountingRenderer } from "../src/render/switch-r
 import { themePair, THEME, THEME_NIGHT } from "../src/render/theme-data.js";
 import { forestTreeModel } from "../src/render/three/life.js";
 import { ThemeColors } from "../src/render/three/theme.js";
-import { FOREST_COLORS, LAND_COLORS, landPair, ROCK_COLORS, SCENERY_LAND_KEYS, TOWN, TOWN_NIGHT, townColor, townRgb } from "../src/render/town-colors.js";
+import { FOREST_COLORS, LAND_COLORS, landPair, ROCK_COLORS, SCENERY_LAND_KEYS, TOWN, TOWN_NIGHT, townColor, townRgb, TREE_COLORS } from "../src/render/town-colors.js";
 import { landColor as keyColor, landKey, landLegend } from "../src/ui/land-key.js";
-import { drawLandscape, minimapBackground, minimapFrame, type MinimapPaint } from "../src/ui/minimap.js";
+import { drawGreens, drawLandscape, minimapBackground, minimapFrame, type MinimapPaint } from "../src/ui/minimap.js";
+import { buildGreens } from "../src/render/greens.js";
+import { scatterTrees } from "../src/render/scatter.js";
 import { scenerySamples } from "../src/ui/scenery-notice.js";
 import { gridCity, sampleCity } from "./helpers.js";
 
@@ -87,7 +89,12 @@ describe("the colours of a scenery", () => {
     for (const s of SCENERIES) {
       if (s === DEFAULT_SCENERY) continue;
       const look = SCENERY_LOOKS[s];
-      expect(Object.keys(look.theme).sort(), s).toEqual(["meadow", "sky", "skyTop", "water"]);
+      // The plain green of a city is the scenery's own only where it has one (winter), and then green and trees together.
+      const own = Object.keys(look.theme).filter((k) => k !== "park" && k !== "cityGreen");
+      expect(own.sort(), s).toEqual(["meadow", "sky", "skyTop", "water"]);
+      expect("park" in look.theme, s).toBe("cityGreen" in look.theme);
+      expect("park" in look.theme, s).toBe(look.cityTrees !== undefined);
+      if (look.cityTrees) expect(look.cityTrees.length, s).toBe(TREE_COLORS.length);
       expect(Object.keys(look.land).sort(), s).toEqual([...SCENERY_LAND_KEYS].sort());
       for (const pair of [...Object.values(look.theme), ...Object.values(look.land), look.sheen]) {
         expect(pair.day).toMatch(/^#[0-9a-f]{6}$/);
@@ -103,7 +110,7 @@ describe("the colours of a scenery", () => {
     for (const s of SCENERIES) {
       for (const key of kept) expect(landPair(key, s), `${s} ${key}`).toBe(LAND_COLORS[key]);
       for (const night of TIMES) {
-        for (const key of ["street", "paving", "park", "cityGreen", "path", "plaza", "gravel", "window", "door", "runway", "apron"] as const) {
+        for (const key of ["street", "paving", "path", "plaza", "gravel", "window", "door", "runway", "apron"] as const) {
           expect(townColor(key, night, s), `${s} ${key}`).toBe(townColor(key, night, "woodland"));
         }
       }
@@ -153,8 +160,9 @@ describe("the colours of a scenery", () => {
           expect(deltaE(parkMapColor(f, night), townColor("water", night, s)), `${s} ${when(night)} family ${f} / water`).toBeGreaterThanOrEqual(night ? 14 : 20);
           if (!night) expect(deltaE(parkMapColor(f, night), of(landPair("forest", s), night)), `${s} family ${f} / belt`).toBeGreaterThanOrEqual(7);
         }
-        // The plain green of a park is the same green in every scenery.
-        expect(townColor("park", night)).toBe(townColor("park", night, "woodland"));
+        // The plain green of a park is the green of the woodland in every scenery but the winter, which frosts it.
+        if (s === "winter") expect(townColor("park", night)).not.toBe(townColor("park", night, "woodland"));
+        else expect(townColor("park", night)).toBe(townColor("park", night, "woodland"));
       }
     }
   });
@@ -168,6 +176,122 @@ describe("the colours of a scenery", () => {
       expect(light(townColor("meadow", true, s)), s).toBeLessThan(light(townColor("meadow", false, s)) * 0.35);
       expect(light(townColor("meadow", true, s)), s).toBeLessThanOrEqual(light(townColor("paving", true, s)));
     }
+  });
+});
+
+describe("the green of a city in a scenery", () => {
+  const families = (Object.keys(FAMILY_MAP_COLORS).map(Number) as ParkFamily[]).filter((f) => FAMILY_MAP_COLORS[f] !== null);
+  const chroma = (hex: string) => {
+    const c = townRgb(hex);
+    return Math.max(...c) - Math.min(...c);
+  };
+
+  it("is the green of the woodland in the woodland and the south, by day and at night", () => {
+    for (const s of ["woodland", "south"] as const) {
+      expect(SCENERY_LOOKS[s].cityTrees, s).toBeUndefined();
+      for (const night of TIMES) {
+        expect(townColor("park", night, s)).toBe(night ? TOWN_NIGHT.park : TOWN.park);
+        expect(townColor("cityGreen", night, s)).toBe(night ? TOWN_NIGHT.cityGreen : TOWN.cityGreen);
+      }
+    }
+  });
+
+  it("is frosted in winter: another green than the woodland's, paler in hue, and still a green", () => {
+    for (const night of TIMES) {
+      for (const key of ["park", "cityGreen"] as const) {
+        const winter = townColor(key, night, "winter");
+        const woodland = townColor(key, night, "woodland");
+        expect(deltaE(winter, woodland), `${key} ${when(night)}`).toBeGreaterThanOrEqual(night ? 4 : 8);
+        // Slightly muted, not grey: less colourful than the woodland's, green the strongest channel.
+        expect(chroma(winter), `${key} ${when(night)}`).toBeLessThan(chroma(woodland));
+        expect(chroma(winter), `${key} ${when(night)}`).toBeGreaterThanOrEqual(night ? 8 : 15);
+        const [r, g, b] = townRgb(winter);
+        expect(g).toBeGreaterThan(Math.max(r, b));
+      }
+    }
+  });
+
+  it("keeps every kind of park as far from the green as in the woodland, and the green apart from the snow, the belt and the street", () => {
+    for (const s of SCENERIES) {
+      for (const night of TIMES) {
+        const park = townColor("park", night, s);
+        const city = townColor("cityGreen", night, s);
+        for (const f of families) {
+          const tone = parkMapColor(f, night, s);
+          // The limits of the kinds among themselves (`park-kinds.test.ts`): the plain green is a kind too (no meaning).
+          expect(deltaE(tone, park), `${s} ${when(night)} family ${f} / park`).toBeGreaterThanOrEqual(night ? 7 : 11);
+          // … and the tones stay near the green.
+          expect(deltaE(tone, park), `${s} ${when(night)} family ${f} near the green`).toBeLessThan(night ? 40 : 45);
+        }
+        expect(parkMapColor(ParkFamily.Neutral, night, s)).toBe(park);
+        expect(deltaE(park, city), `${s} ${when(night)}: park / city green`).toBeGreaterThanOrEqual(night ? 4 : 6);
+        expect(deltaE(park, townColor("meadow", night, s)), `${s} ${when(night)}: park / land`).toBeGreaterThanOrEqual(night ? 8 : 15);
+        expect(deltaE(city, townColor("meadow", night, s)), `${s} ${when(night)}: city green / land`).toBeGreaterThanOrEqual(night ? 7 : 7.5);
+        expect(deltaE(park, townColor("street", night, s)), `${s} ${when(night)}: park / street`).toBeGreaterThanOrEqual(night ? 8 : 15);
+        expect(deltaE(city, townColor("paving", night, s)), `${s} ${when(night)}: city green / paving`).toBeGreaterThanOrEqual(night ? 9 : 12);
+        if (!night) expect(deltaE(park, of(landPair("forest", s), night)), `${s}: park / belt`).toBeGreaterThanOrEqual(7);
+      }
+    }
+  });
+
+  it("frosts the crowns of the trees of a city in winter, on the same places", () => {
+    const city = sampleCity("S");
+    const greens = buildGreens(city);
+    const base = scatterTrees(city, greens, 120);
+    expect(base.count).toBeGreaterThan(20);
+    expect(scatterTrees(city, greens, 120, "woodland")).toEqual(base);
+    const winter = scatterTrees(city, greens, 120, "winter");
+    expect(winter.count).toBe(base.count);
+    expect(winter.place).toEqual(base.place);
+    expect(winter.cellStart).toEqual(base.cellStart);
+    const crowns = (t: typeof base) => new Set(Array.from({ length: t.count }, (_, k) => [t.look[k * 4], t.look[k * 4 + 1], t.look[k * 4 + 2]].join(",")));
+    const frosted = new Set(SCENERY_LOOKS.winter.cityTrees!.map((c) => c.join(",")));
+    for (const c of crowns(winter)) expect(frosted.has(c)).toBe(true);
+    for (const c of crowns(base)) expect(frosted.has(c)).toBe(false);
+    // The variant of each tree (round or pointed) is the same.
+    for (let k = 0; k < base.count; k++) expect(winter.look[k * 4 + 3]).toBe(base.look[k * 4 + 3]);
+    SCENERY_LOOKS.winter.cityTrees!.forEach((c, k) => {
+      const hex = `#${c.map((v) => v.toString(16).padStart(2, "0")).join("")}`;
+      const was = `#${TREE_COLORS[k]!.map((v) => v.toString(16).padStart(2, "0")).join("")}`;
+      expect(chroma(hex)).toBeLessThan(chroma(was));
+      expect(c[1]).toBeGreaterThan(Math.max(c[0], c[2]));
+    });
+  });
+
+  it("paints the green of the 2D map and the mini map in the scenery, and the same dusk under a lens", () => {
+    const city = sampleCity("S");
+    const frame = minimapFrame(city.bounds, 600, 600);
+    const paint = (s: Scenery | undefined, night = false, dusk = false): string[] => {
+      const out = new Set<string>();
+      const p: MinimapPaint = { dusk, night, colors: null, palette: null, states: null, ...(s ? { scenery: s } : {}) };
+      expect(drawGreens(city, p, frame, (_x, _y, _w, _h, color) => void out.add(color))).toBeGreaterThan(0);
+      return [...out].sort();
+    };
+    const rgb = (hex: string) => `rgb(${townRgb(hex).join(",")})`;
+    for (const night of TIMES) {
+      expect(paint("winter", night)).toContain(rgb(townColor("park", night, "winter")));
+      expect(paint("winter", night)).not.toContain(rgb(townColor("park", night, "woodland")));
+      expect(paint("woodland", night)).toContain(rgb(townColor("park", night, "woodland")));
+      expect(paint("south", night)).toContain(rgb(townColor("park", night, "woodland")));
+      expect(paint("winter", night, true)).toEqual(paint("woodland", night, true));
+    }
+    expect(paint(undefined)).toEqual(paint("woodland"));
+    setActiveScenery("winter");
+    expect(paint(undefined)).toEqual(paint("winter"));
+  });
+
+  it("hands the frosted green to the 3D city in winter only", () => {
+    const hex = (v: Vector3) => `#${[v.x, v.y, v.z].map((c) => Math.round(c * 255).toString(16).padStart(2, "0")).join("")}`;
+    const colors = new ThemeColors();
+    expect(hex(colors.of("park").value)).toBe(TOWN.park);
+    expect(hex(colors.of("cityGreen").value)).toBe(TOWN.cityGreen);
+    colors.scenery = "winter";
+    expect(hex(colors.of("park").value)).toBe(SCENERY_LOOKS.winter.theme.park!.day);
+    expect(hex(colors.of("cityGreen").value)).toBe(SCENERY_LOOKS.winter.theme.cityGreen!.day);
+    colors.apply(1);
+    expect(hex(colors.of("park").value)).toBe(SCENERY_LOOKS.winter.theme.park!.night);
+    colors.scenery = "south";
+    expect(hex(colors.of("park").value)).toBe(TOWN_NIGHT.park);
   });
 });
 

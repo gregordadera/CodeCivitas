@@ -206,14 +206,14 @@ describe("a window that lost its server", () => {
 describe("who answers at the address of the page", () => {
   const ask = (answer: { ok: boolean; body?: unknown } | Error) => {
     const urls: string[] = [];
-    const result = WebSocketBridge.whoAnswers({ search: "?token=a b" }, (url) => {
+    const result = WebSocketBridge.whoAnswers("a b", (url) => {
       urls.push(url);
       return answer instanceof Error ? Promise.reject(answer) : Promise.resolve({ ok: answer.ok, json: () => Promise.resolve(answer.body) });
     });
     return { urls, result };
   };
 
-  it("asks /health with the token of the page", async () => {
+  it("asks /health with the token of the window", async () => {
     const { urls, result } = ask({ ok: true, body: { ok: true, app: "codecivitas", instance: "i", protocol: "codecivitas.ws/0.1", views: 1 } });
     expect(await result).toBe("mine");
     expect(urls).toEqual(["/health?token=a%20b"]);
@@ -260,7 +260,7 @@ describe("what the window says", () => {
 
   it("has a place for it that a screen reader announces, and asks the address of the page", () => {
     expect(page).toMatch(/<div id="lost-notice" class="panel" role="alert" hidden>/);
-    expect(source).toContain("whoAnswers: () => WebSocketBridge.whoAnswers(location,");
+    expect(source).toContain("whoAnswers: () => WebSocketBridge.whoAnswers(token,");
     expect(source).toContain("lostWords(lost).short : w(\"disconnected\")");
   });
 });

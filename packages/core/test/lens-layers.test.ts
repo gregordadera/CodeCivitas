@@ -7,6 +7,7 @@ import {
   canonicalLayer,
   checkCity,
   classOf,
+  compareCollated,
   CLASS_ENTRIES_MAX,
   hasLayers,
   layerByNames,
@@ -160,5 +161,62 @@ describe("layers and roles in the city package", () => {
     expect(s.unknown).toBe(0);
     expect(s.byNames).toBe(s.assigned);
     expect(sample.layerInfo!.layers.map((e) => e.value)).toEqual(["Presentation", "Application", "Infrastructure", "Domain"]);
+  });
+});
+
+describe("ties in the lens Layers", () => {
+  // Ties go alphabetically as `localeCompare` orders them under English or German ("alpha" before "Beta", "domain"
+  // before "Domain"), but by `compareCollated`, the same on every machine (`text.ts`): a city of 0.2.1 keeps its
+  // colours, and no machine's locale changes them.
+  const model = () => {
+    const names = ["alpha", "Beta", "gamma", "Delta"];
+    const m = makeModel([{ name: "A" }], names.map((name) => ({ project: "A", ns: "A", name })));
+    const layer: Record<string, string> = { alpha: "Queue", Beta: "Queue", gamma: "mail", Delta: "mail" };
+    const role: Record<string, string> = { alpha: "domain", Beta: "Domain", gamma: "worker", Delta: "Store" };
+    for (const t of m.types) {
+      t.layer = { value: layer[t.name]!, source: "explicit" };
+      t.role = { value: role[t.name]!, source: "explicit" };
+    }
+    return m;
+  };
+  const en = (xs: string[]) => [...xs].sort((a, b) => a.localeCompare(b, "en"));
+
+  it("orders values of the same count alphabetically, in the legend and in their slots", () => {
+    const { city } = buildCity(model());
+    // Two layers of two buildings each, in the same project: the same rank; the free slots go by name.
+    expect(city.layerInfo!.layers.map((e) => [e.value, e.slot])).toEqual([
+      ["mail", 5],
+      ["Queue", 6],
+    ]);
+    const roles = city.layerInfo!.roles.map((e) => e.value);
+    expect(roles).toEqual(["domain", "Domain", "Store", "worker"]);
+    expect(roles).toEqual(en(roles));
+  });
+
+  it("lists the buildings of an entry alphabetically by label", () => {
+    const { city } = buildCity(model());
+    const rows = layerRows(city, "layer");
+    expect(rows.map((r) => city.strings[city.labelRef[r.node]!])).toEqual(["Delta", "gamma", "alpha", "Beta"]);
+  });
+});
+
+describe("compareCollated", () => {
+  it("orders as localeCompare does under English and German, for letters, case, accents, digits and punctuation", () => {
+    const words: string[] = [];
+    for (const a of ["a", "A", "b", "1", "ä", "Ä", "é", "E", "e", "ö", "o"]) {
+      for (let c = 32; c < 127; c++) for (const z of ["", "b", "B", "1", "_", "a", "ä", "Ä"]) words.push(a + String.fromCharCode(c) + z);
+    }
+    words.push("Äpfel", "apfel", "Apfel", "äpfel", "Zürich", "Zurich", "zurich", "café", "Cafe", "CAFÉ", "I/O", "IO", "UI", "Ui");
+    const mine = [...words].sort(compareCollated);
+    for (const locale of ["en", "de"]) {
+      expect(mine).toEqual([...words].sort((a, b) => a.localeCompare(b, locale) || (a < b ? -1 : a > b ? 1 : 0)));
+    }
+  });
+
+  it("is a total order: equal only for the same text", () => {
+    expect(compareCollated("Domain", "Domain")).toBe(0);
+    expect(Math.sign(compareCollated("domain", "Domain"))).toBe(-1);
+    expect(Math.sign(compareCollated("Domain", "domain"))).toBe(1);
+    expect(Math.sign(compareCollated("a-b", "a_b"))).toBe(1);
   });
 });

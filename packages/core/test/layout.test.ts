@@ -265,11 +265,18 @@ describe("city plan", () => {
     expect(extra.length).toBeGreaterThanOrEqual(3); // the building land took the first ones
   });
 
-  it("ignores a plan made with other measures", () => {
+  it("lays a plan made with other measures out anew, its buildings in the order that plan had them", () => {
     const foreign: CityPlan = { ...base.plan, metric: "something-else" };
-    const next = buildCity(withTypes([{ project: "App", ns: "App.Billing", name: "Aaa" }]), { plan: foreign });
-    expect(next.report.planUsed).toBe(false);
-    expect(bytes(next.city)).toBe(bytes(buildCity(withTypes([{ project: "App", ns: "App.Billing", name: "Aaa" }])).city));
+    const model = withTypes([{ project: "App", ns: "App.Billing", name: "Aaa" }]);
+    const next = buildCity(model, { plan: foreign });
+    const fresh = buildCity(model);
+    // Its lots are not used; the buildings trade the lots of a fresh layout (`plan-carry.ts`), nothing else changes.
+    expect(next.report.outdated).toMatchObject({ schema: base.plan.schema, metric: "something-else" });
+    expect(next.report.planUsed).toBe(next.report.outdated!.moved > 0);
+    expect(checkCity(next.city)).toEqual([]);
+    const lots = (city: CityPackage) => Array.from({ length: city.nodeCount }, (_, i) => Array.from(city.lot.subarray(i * 4, i * 4 + 4)).join(",")).sort();
+    expect(lots(next.city)).toEqual(lots(fresh.city));
+    expect(next.plan.metric).toBe(fresh.plan.metric);
   });
 
   it("survives a plan of a quite different model", () => {

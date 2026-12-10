@@ -398,9 +398,13 @@ function memberFactsOf(index: FactsIndex, id: string): MemberDetailFacts | null 
 }
 
 /** The tests of a type or member for the card; null when none is listed. */
-function testsInfoOf(node: { testedBy?: unknown; testedByTotal?: unknown }): NodeTestsInfo | null {
+function testsInfoOf(node: { testedBy?: unknown; testedByTotal?: unknown; testedByTypes?: unknown; testedByTypesTotal?: unknown }): NodeTestsInfo | null {
   const n = testsOf(node);
-  return n ? { tests: n.tests.map((x) => ({ testType: x.testType, testMethod: x.testMethod, reason: x.reason })), total: n.total } : null;
+  if (!n) return null;
+  const out: NodeTestsInfo = { tests: n.tests.map((x) => ({ testType: x.testType, testMethod: x.testMethod, reason: x.reason })), total: n.total };
+  if (n.types) out.types = n.types.map((x) => ({ testType: x.testType, methods: x.methods }));
+  if (n.typesTotal !== undefined) out.typesTotal = n.typesTotal;
+  return out;
 }
 
 function entranceInfoOf(e: Entrance): EntranceInfo {

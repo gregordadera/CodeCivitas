@@ -6,12 +6,14 @@
  */
 
 import {
+  liveDiagnosticsComplete,
   plainLine,
   REVIEW_TOUR_NAME,
   type LiveDiagnosticsInfo,
   type LiveEvaluation,
   type LiveInfo,
   type LiveReviewInfo,
+  type ReviewRow,
 } from "@codecivitas/core";
 import { SHARED_VARIABLE } from "@codecivitas/provider-aicb";
 
@@ -27,7 +29,9 @@ export function diagnosticsLine(d: LiveDiagnosticsInfo, label: (id: string) => s
   const after = d.after === "save" ? "after a save" : "on request";
   if (d.state === "failed") return `Live compile ${after} at ${clock(d.at)} failed: ${line(d.message ?? "no reason given")}.`;
   const c = d.counts!;
-  const least = d.complete ? "" : "at least ";
+  // The window's rule: a count is exact only when every diagnostic is listed and the provider calls the answer reliable.
+  const complete = liveDiagnosticsComplete(d);
+  const least = complete ? "" : "at least ";
   const buildings = Object.entries(d.byBuilding)
     .filter(([, b]) => b.errors > 0)
     .slice(0, 5)
@@ -37,7 +41,7 @@ export function diagnosticsLine(d: LiveDiagnosticsInfo, label: (id: string) => s
     });
   const parts = [`Live compile ${after} at ${clock(d.at)}${d.ms !== undefined ? ` (${(d.ms / 1000).toFixed(1)} s)` : ""}: ${least}${plural(c.errors, "error")}, ${plural(c.warnings, "warning")}`];
   if (buildings.length > 0) parts.push(`in ${buildings.join(", ")}`);
-  if (!d.complete) parts.push(`the answer is incomplete${d.verdict ? ` (${line(d.verdict, 40)})` : ""}, so a building without an error here is not known to compile`);
+  if (!complete) parts.push(`the answer is ${d.complete ? "not reliable" : "incomplete"}${d.verdict ? ` (${line(d.verdict, 40)})` : ""}, so a building without an error here is not known to compile`);
   const f = d.buildFailures;
   if (f) {
     const names = (list: string[]) => `${line(list.slice(0, 3).join(", "), 120)}${list.length > 3 ? ` and ${fmt(list.length - 3)} more` : ""}`;
@@ -58,7 +62,9 @@ export function evaluationLine(e: LiveEvaluation, label: (id: string) => string)
     const where = e.compile.introduced
       .slice(0, 3)
       .map((x) => `${line(x.id, 20)}${x.label ? ` in ${x.label}` : x.file ? ` in ${line(x.file, 60)}` : ""}${x.line ? `:${x.line}` : ""}`);
-    parts.push(e.compile.introducedCount === 0 ? "no new compile error" : `${plural(e.compile.introducedCount, "new compile error")}${where.length > 0 ? ` (${where.join(", ")})` : ""}`);
+    // No project compiled: "no new compile error" would be a finding of nothing.
+    if (e.compile.introducedCount === 0 && e.compile.projects === 0) parts.push("nothing was compiled (no project), so it says nothing about compile errors");
+    else parts.push(e.compile.introducedCount === 0 ? `no new compile error in ${plural(e.compile.projects, "project")} compiled` : `${plural(e.compile.introducedCount, "new compile error")}${where.length > 0 ? ` (${where.join(", ")})` : ""}`);
     if (e.declarationOnly && e.compile.introducedCount > 0) parts.push("the check changes declarations only, so these show the uses the work must change along");
   } else parts.push(`only the findings were judged, nothing was compiled${e.declarationOnly ? " (declarations only)" : ""}`);
   const findings = e.findings.filter((f) => !f.declarationOnly);
@@ -71,11 +77,20 @@ export function reviewLine(r: LiveReviewInfo): string {
   if (r.state === "failed") return `Review of the changed places failed: ${line(r.message ?? "no reason given", 200)}.`;
   const base = r.base ? (r.base.kind === "branch" ? `since ${r.base.ref ?? "the base"} (${r.base.commit})` : `since the last commit (${r.base.commit})`) : "";
   if (r.rows.length === 0) return `Review of the changed places ${base}: no changed member of the code outside tests.`;
-  const top = r.rows
-    .slice(0, 3)
-    .map((x, i) => `${i + 1}. ${line(x.label, 60)} ${x.notAnswered ? "(not answered)" : `${line(x.risk ?? "risk not stated", 20)}, ${plural(x.fanIn, "user")}, ${plural(x.tests, "test")}`}`);
+  const top = r.rows.slice(0, 3).map((x, i) => `${i + 1}. ${line(x.label, 60)} ${x.notAnswered ? "(not answered)" : rowCounts(x)}`);
   const flags = [r.partial ? "cancelled part way" : "", r.outdated ? "outdated" : ""].filter((x) => x);
   return `Changed places by risk ${base}${flags.length > 0 ? ` (${flags.join(", ")})` : ""}: ${top.join("; ")}${r.rows.length + r.cut > 3 ? `; ${fmt(r.rows.length + r.cut - 3)} more` : ""}. Tour: ${REVIEW_TOUR_NAME}.`;
+}
+
+/**
+ * Risk, users and tests of an answered row, as the window and the tour say them: the counts of a namesake union are an
+ * upper bound, and a name of several symbols may count another one.
+ */
+function rowCounts(x: ReviewRow): string {
+  const most = x.countsUnion ? "at most " : "";
+  const tests = x.testsOfDeclaration ? `${plural(x.tests, "test")} naming this declaration` : `${most}${plural(x.tests, "test")}`;
+  const counts = `${line(x.risk ?? "risk not stated", 20)}, ${most}${plural(x.fanIn, "user")}, ${tests}`;
+  return x.ambiguous ? `${counts} (the name stands for several symbols: the numbers may mean another one)` : counts;
 }
 
 /**

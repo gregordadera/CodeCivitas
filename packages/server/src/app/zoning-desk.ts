@@ -33,7 +33,7 @@ import {
   type ZoningChange,
   type ZoningTarget,
 } from "../zoning.js";
-import { repositoryZoningReader, repositoryZoningSeed } from "../zoning-file.js";
+import { repositoryZoningReader, repositoryZoningSeed, ZONING_FILE } from "../zoning-file.js";
 import { reasonOf } from "../refusal.js";
 import { layerPicksOf, layerRulesAgentText } from "../layer-rules.js";
 import { BuildLog } from "../build-log.js";
@@ -87,6 +87,18 @@ export class ZoningDesk {
   /** The zoning of the solution now open, or null before a model was loaded. */
   get zoning(): ZoningStore | null {
     return this.zoningStore;
+  }
+
+  /**
+   * The repository's `.codecivitas/zoning.json` changed on disk while the solution is open (`ShareDesk` watches it):
+   * nothing is laid out anew; every window hears what the origin says now and asks the user (`repositoryChanged`).
+   */
+  repositoryFileChanged(): void {
+    const zoning = this.zoningStore;
+    if (!zoning || !zoning.repositoryNews()) return;
+    const origin = zoning.origin();
+    if (origin?.repositoryChanged) this.options.log?.(`zoning: ${ZONING_FILE} of the solution changed and decides the city otherwise; the window asks the user whether to apply it`);
+    if (!this.host.closed && this.hub.status.state === "ready") this.hub.setStatus({ ...this.hub.status });
   }
 
   /**
@@ -314,8 +326,16 @@ export class ZoningDesk {
         }
         case "zoning.origin": {
           const action = message.action;
-          if (action !== "adopt" && action !== "back") return fail('The origin of the zoning plan takes "adopt" or "back".');
-          const done = action === "adopt" ? zoning.adoptRepository() : zoning.bringBack();
+          if (action !== "adopt" && action !== "back" && action !== "later") return fail('The origin of the zoning plan takes "adopt", "back" or "later".');
+          if (action === "later") {
+            // The question about the changed plan of the repository goes for every window; nothing is laid out anew.
+            zoning.laterRepository();
+            reply({ type: "zoning.switched", requestId, action, entries: zoning.size, origin: zoning.origin() ?? { plan: "own" } });
+            if (!this.host.closed && this.hub.status.state === "ready") this.hub.setStatus({ ...this.hub.status });
+            return;
+          }
+          const at = typeof message.at === "string" ? message.at : undefined;
+          const done = action === "adopt" ? zoning.adoptRepository() : zoning.bringBack(at);
           this.switchedAt = new Date().toISOString();
           this.options.log?.(action === "adopt"
             ? `zoning: the city follows the ${done.entries} entries of the repository's plan; yours (${done.setAside ?? 0} entries) is set aside in the home`

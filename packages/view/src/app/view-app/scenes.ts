@@ -66,8 +66,19 @@ export class SceneDesk {
   private suggestion: Scene | null = null;
   /** The panel that came with the suggestion; it opens when the user accepts. */
   private suggestedPanel: PanelId | null = null;
+  /** The next scene is the server's for synchronisation after a drop, and the user changed the view meanwhile. */
+  private keepLocal = false;
 
   constructor(private readonly host: SceneDeskHost) {}
+
+  /**
+   * The user changed the view while the connection was down, and the server heard it only now (`sendUnsent`). The
+   * scene the server sends a view that comes back holds the state from before; the first scene to arrive, if it is
+   * that one (origin "server"), is not applied. A tour's station or a scene of the agent is applied as always.
+   */
+  keepLocalScene(): void {
+    this.keepLocal = true;
+  }
 
   get pendingSuggestion(): boolean {
     return this.suggestion !== null;
@@ -93,6 +104,10 @@ export class SceneDesk {
   }
 
   onScene(seq: number, scene: Scene, origin: "llm" | "tour" | "server", panel: PanelId | null = null, tour: { id: number; index: number } | null = null): void {
+    const kept = this.keepLocal;
+    this.keepLocal = false;
+    // Nobody waits for the confirmation of a scene for synchronisation: it goes unanswered.
+    if (kept && origin === "server") return;
     const t0 = this.host.monotonic();
     // A scene of the agent is the sign that it works, whether it is applied or held back as a suggestion.
     if (origin === "llm") {

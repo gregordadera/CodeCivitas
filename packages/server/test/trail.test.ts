@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { Member, Model, ServerMessage, TypeNode } from "@codecivitas/core";
 import { CodeCivitasServer } from "../src/app.js";
 import { TRAIL_FIRST_BYTES, TRAIL_KEEP_MS, TrailFolder } from "../src/trail-folder.js";
-import { cleanTrailLine, isOwnTrack, memberShares, ServerTrail, trailFolderFor } from "../src/trail.js";
+import { cleanTrailLine, isOwnTrack, memberShares, ServerTrail, TRAIL_LINES_KEPT, trailFolderFor } from "../src/trail.js";
 import { FakeView, shopWorkspace } from "./fixtures.js";
 
 const closers: (() => unknown)[] = [];
@@ -245,6 +245,41 @@ describe("the trail of the solution shown", () => {
     expect(after.view.buildings.map((b) => [b.type, b.count])).toEqual([[T("Mixer").id, 1]]);
     expect(await trail.lookLines()).toEqual(expect.arrayContaining([expect.stringMatching(/^Claude read last: Mixer/)]));
   });
+
+  it("lays the lines onto the model again after a build that failed, and keeps the kept lines capped", async () => {
+    const home = temp();
+    const solution = join(home, "src", "App.sln");
+    const sent: (ServerMessage & { type: "trail" })[] = [];
+    const log: string[] = [];
+    const trail = new ServerTrail({ home, way: () => "agent", publish: (m) => void (m.type === "trail" && sent.push(m)), pollMs: 40, publishMs: 0, log: (l) => log.push(l) });
+    closers.push(() => trail.close());
+    trail.watch(solution);
+    const folder = trailFolderFor(home, solution).folder;
+    // A model whose types cannot be read once: the first build fails with an error of its own.
+    const model = tinyModel(solution);
+    const types = model.types;
+    let failNext = true;
+    Object.defineProperty(model, "types", {
+      get: () => {
+        if (!failNext) return types;
+        failNext = false;
+        throw new Error("the model broke");
+      },
+    });
+    trail.show(asTrailModel(model));
+    const file = join(folder, NAME);
+    writeFileSync(file, json({ symbols: [T("Mixer").id], solution }));
+    await until(() => log.some((l) => l.includes("could not be laid onto the model: the model broke")));
+    // The next line builds again, and the footprint is told.
+    appendFileSync(file, json({ symbols: [T("Blender").id], solution }));
+    const message = await until(() => sent.find((m) => (m.trail?.view.buildings.length ?? 0) > 0));
+    expect(message.trail!.view.buildings.length).toBeGreaterThan(0);
+    // More lines than are kept: the oldest go.
+    const kept = () => (trail as unknown as { kept: { line: { tool: string } }[] }).kept;
+    appendFileSync(file, json({ symbols: [T("Mixer").id], solution }).repeat(TRAIL_LINES_KEPT + 50) + json({ symbols: [T("Mixer").id], solution, tool: "last" }));
+    await until(() => kept().at(-1)?.line.tool === "last", 20_000);
+    expect(kept().length).toBe(TRAIL_LINES_KEPT);
+  }, 30_000);
 
   it("sends at most one message per publish interval, and none without a change", async () => {
     const { solution, sent, trail, folder } = start();

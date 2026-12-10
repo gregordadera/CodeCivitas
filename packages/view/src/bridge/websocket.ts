@@ -1,6 +1,6 @@
 /**
- * WebSocketBridge: the bridge for the window. Connects to `/ws?token=<token>` on the server that served the page,
- * sends `hello` on every (re)connect and reconnects after a drop.
+ * WebSocketBridge: the bridge for the window. Connects to `/ws?token=<token>` on the server that served the page (the
+ * token of the window, `access.ts`), sends `hello` on every (re)connect and reconnects after a drop.
  *
  * A drop that lasts (final check before 0.1): the page cannot see why a socket fails, so after a few attempts in a
  * row the bridge asks who answers at the address of the page (`whoAnswers`) and says what it learned (`ServerLost`).
@@ -66,20 +66,22 @@ export class WebSocketBridge implements Bridge {
     this.capabilities = options.capabilities;
   }
 
-  /** Address of the server that served the page, with the token from the page address. */
-  static urlFromLocation(location: { protocol: string; host: string; search: string }): string {
-    const token = new URLSearchParams(location.search).get("token") ?? "";
+  /**
+   * Address of the socket on the server that served the page, with the token of the window (`access.ts`: never from
+   * the page address, which no longer holds it).
+   */
+  static urlFromLocation(location: { protocol: string; host: string }, token: string): string {
     const scheme = location.protocol === "https:" ? "wss:" : "ws:";
     return `${scheme}//${location.host}/ws?token=${encodeURIComponent(token)}`;
   }
 
   /**
-   * Asks `/health` at the address of the page, with the token of the page (for `WebSocketBridgeOptions.whoAnswers`).
-   * The server names its protocol only to the holder of its token: that tells this window's server from another start.
-   * Another program at the address, or none, is `none`: this window's server is not there.
+   * Asks `/health` at the address of the page, with the token of the window (for `WebSocketBridgeOptions.whoAnswers`,
+   * and for `access.ts` before the window starts). The server names its protocol only to the holder of its token: that
+   * tells this window's server from another start. Another program at the address, or none, is `none`: this window's
+   * server is not there.
    */
-  static async whoAnswers(location: { search: string }, get: (url: string) => Promise<{ ok: boolean; json(): Promise<unknown> }>): Promise<ServerAnswer> {
-    const token = new URLSearchParams(location.search).get("token") ?? "";
+  static async whoAnswers(token: string, get: (url: string) => Promise<{ ok: boolean; json(): Promise<unknown> }>): Promise<ServerAnswer> {
     try {
       const answer = await get(`/health?token=${encodeURIComponent(token)}`);
       const body = answer.ok ? ((await answer.json()) as { app?: unknown; protocol?: unknown } | null) : null;

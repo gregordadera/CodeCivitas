@@ -133,9 +133,10 @@ of the points above) and save a file or start again.
 ### "This CodeCivitas window belongs to an earlier session" or "This link … works only once"
 
 Every start of CodeCivitas makes a new secret address, and the link that opens the browser works once, for a few
-minutes. A tab from an earlier start, or a link used before, does not work anymore. Close the tab and use the window
-of the current start. Or start `npx codecivitas` again (it brings up the right window), or ask your agent for the
-current address.
+minutes. A tab from an earlier start, or a link used before, does not work anymore. The window keeps its secret in its
+own tab, not in the address bar: `http://localhost:47800/` typed into a new tab is such an incomplete address (a
+duplicated tab keeps the secret). Close the tab and use the window of the current start. Or start `npx codecivitas`
+again (it brings up the right window), or ask your agent for the current address.
 
 ### A flat map instead of the 3D city
 

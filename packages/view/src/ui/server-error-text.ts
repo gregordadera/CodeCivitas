@@ -52,6 +52,26 @@ const m = messages("server.error", {
     de: "Es gibt keinen Bebauungsplan des Repositorys zu übernehmen: .codecivitas/zoning.json neben der Solution bringt keinen brauchbaren, oder die Stadt folgt ihm schon.",
   },
   zoningNothingSetAside: { en: "No zoning of yours is set aside, so there is nothing to bring back.", de: "Kein Bebauungsplan von dir ist beiseitegelegt, also gibt es nichts zurückzuholen." },
+  shareNoFolder: {
+    en: "Only a solution in a folder of this machine can share into its repository.",
+    de: "Nur eine Solution in einem Ordner dieses Rechners kann in ihr Repository teilen.",
+  },
+  shareNothingBookmarks: { en: "There is no bookmark of yours to share yet: save a view first (key B).", de: "Es gibt noch kein Lesezeichen von dir zum Teilen: Speichere zuerst eine Ansicht (Taste B)." },
+  shareNothingZoning: { en: "There is no zoning of yours to share yet: plan the city first.", de: "Es gibt noch keinen Bebauungsplan von dir zum Teilen: Plane zuerst die Stadt." },
+  shareUnusable: {
+    en: "{file} is there but cannot be used. It is the team's and is not overwritten; fix or remove it first.",
+    de: "{file} ist da, kann aber nicht verwendet werden. Sie gehört dem Team und wird nicht überschrieben; korrigiere oder entferne sie zuerst.",
+  },
+  shareUnreadable: {
+    en: "{file} holds {count} bookmark(s) this version of CodeCivitas cannot read; writing it would lose them. Nothing was written.",
+    de: "{file} enthält {count} Lesezeichen, die diese Version von CodeCivitas nicht lesen kann; Schreiben würde sie verlieren. Nichts wurde geschrieben.",
+  },
+  shareNoneFits: {
+    en: "None of your bookmarks can go into the repository: they name an absolute path of this machine, or a clone would not read them. Nothing was written.",
+    de: "Keines deiner Lesezeichen kann ins Repository: Sie nennen einen absoluten Pfad dieses Rechners, oder ein Klon könnte sie nicht lesen. Nichts wurde geschrieben.",
+  },
+  shareTooLarge: { en: "The file would be larger than a clone reads; it is not written.", de: "Die Datei wäre größer, als ein Klon liest; sie wird nicht geschrieben." },
+  shareNotWritten: { en: "{file} cannot be written. Nothing was written.", de: "{file} kann nicht geschrieben werden. Nichts wurde geschrieben." },
 });
 
 type Key = Parameters<typeof m>[0];
@@ -89,6 +109,13 @@ const SENTENCES: Readonly<Record<ErrorReason, { key: Key; needs: readonly string
   "tour-disk-removed": { key: "tourDiskRemoved", needs: ["file"] },
   "zoning-no-repository-plan": { key: "zoningNoRepositoryPlan", needs: [] },
   "zoning-nothing-set-aside": { key: "zoningNothingSetAside", needs: [] },
+  "share-no-folder": { key: "shareNoFolder", needs: [] },
+  "share-nothing": { key: "shareNothingBookmarks", needs: ["what"] },
+  "share-unusable": { key: "shareUnusable", needs: ["file"] },
+  "share-unreadable": { key: "shareUnreadable", needs: ["file", "count"] },
+  "share-none-fits": { key: "shareNoneFits", needs: [] },
+  "share-too-large": { key: "shareTooLarge", needs: [] },
+  "share-not-written": { key: "shareNotWritten", needs: ["file"] },
 };
 
 /** What the window holds of an `error` message of the server. */
@@ -115,5 +142,7 @@ export function serverErrorText(error: ServerError): string {
   }
   // The saved tours, when the server names them: the longer sentence.
   if (error.reason === "tour-unknown" && typeof values.saved === "string" && values.saved !== "") return m("tourUnknownSaved", { ...params, saved: values.saved } as Params);
+  // Nothing to share: the sentence of the bookmarks or of the zoning.
+  if (error.reason === "share-nothing") return values.what === "zoning" ? m("shareNothingZoning") : values.what === "bookmarks" ? m("shareNothingBookmarks") : error.message;
   return m(sentence.key, params as Params);
 }

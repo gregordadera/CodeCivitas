@@ -1001,14 +1001,20 @@ export class CodePanel {
         this.options.resized?.();
         this.updateAnchor();
       };
+      // The drag ends with the button, and also when the browser takes the pointer (a touch turned into a scroll, a
+      // pen out of range): the listeners go either way, and the width reached so far is kept.
       const up = () => {
         grip.removeEventListener("pointermove", move);
         grip.removeEventListener("pointerup", up);
+        grip.removeEventListener("pointercancel", up);
+        grip.removeEventListener("lostpointercapture", up);
         const width = parseInt(style.getPropertyValue("--code-width"), 10);
         if (width > 0) globalThis.localStorage?.setItem(key, String(width));
       };
       grip.addEventListener("pointermove", move);
       grip.addEventListener("pointerup", up);
+      grip.addEventListener("pointercancel", up);
+      grip.addEventListener("lostpointercapture", up);
     });
     // The keys (V9d): from the least width to what leaves the city its room beside the code, as the window lays it out
     // (`--city-w` is the city beside the column now).

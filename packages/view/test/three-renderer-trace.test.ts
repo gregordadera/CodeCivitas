@@ -2207,4 +2207,29 @@ describe("the 3D city drawn on a recording WebGL context", () => {
     const before = expected("growth");
     if (before) expect(`${one.digest} ${one.lines}`).toBe(before);
   }, 300_000);
+
+  it("gives its WebGL context back when it is disposed (the switch to the 2D map), once", async () => {
+    for (const how of ["drawing", "suspended", "lost"] as const) {
+      const kit = new ThreeKit(true);
+      const restore = kit.install();
+      try {
+        const canvas = kit.canvas(320, 200);
+        const r = new ThreeCityRenderer();
+        r.mount(canvas as unknown as HTMLCanvasElement);
+        r.load(sampleCity("S", 1));
+        await kit.frames(2);
+        if (how === "suspended") r.suspend();
+        if (how === "lost") kit.loseContext(canvas);
+        await kit.frames(2);
+        const given = () => kit.trace.lines!.filter((l) => l.includes("WEBGL_lose_context.loseContext()")).length;
+        const before = given();
+        r.dispose();
+        await kit.frames(2);
+        // A suspended view gave it back already, and a lost context is the browser's: nothing more to give.
+        expect(given() - before, how).toBe(how === "drawing" ? 1 : 0);
+      } finally {
+        restore();
+      }
+    }
+  });
 });

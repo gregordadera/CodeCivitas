@@ -48,6 +48,8 @@ export class ThreeCity {
     const previous = this.st.index?.city;
     this.st.growClock.stop();
     this.st.index = buildCityIndex(city);
+    // The label widths measured so far are of the names of the city before.
+    this.st.atlas?.forgetWidths();
     this.st.grid = buildCollisionGrid(this.st.index);
     this.st.states = null;
     this.st.colors = null;

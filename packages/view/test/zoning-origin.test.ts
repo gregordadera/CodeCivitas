@@ -8,6 +8,8 @@ import type { ModelStatus, ViewMessage, ZoningOrigin } from "@codecivitas/core";
 import {
   adoptQuestion,
   momentText,
+  repositoryChangedNote,
+  setAsideText,
   ZONING_ORIGIN_TIMEOUT_MS,
   ZoningOriginRequests,
   zoningOriginLine,
@@ -21,6 +23,7 @@ afterEach(() => setLocale("en"));
 // Five minutes apart: the same day in every time zone.
 const NOW = Date.parse("2026-12-07T14:10:00.000Z");
 const TODAY = "2026-12-07T14:05:00.000Z";
+const NOW_ISO = "2026-12-07T14:10:00.000Z";
 const ready = (zoningOrigin?: unknown): ModelStatus => ({ state: "ready", solution: "Shop.sln", ...(zoningOrigin !== undefined ? { zoningOrigin } : {}) }) as ModelStatus;
 
 function make() {
@@ -56,6 +59,18 @@ describe("the origin a status names", () => {
       switchedAt: TODAY,
     });
     expect(zoningOriginOf(ready({ plan: "repository", repositoryEntries: -1, differs: "yes", setAside: { at: "never", entries: 2 } }))).toEqual({ plan: "repository" });
+    // The earlier plans set aside (at most four besides the newest) and a change of the repository's file.
+    const earlier = Array.from({ length: 6 }, (_, k) => ({ at: `2026-12-0${k + 1}T09:00:00.000Z`, entries: k }));
+    expect(zoningOriginOf(ready({ plan: "own", repositoryEntries: 4, differs: true, repositoryChanged: TODAY, setAside: { at: TODAY, entries: 1 }, earlier: [...earlier, { at: "never", entries: 1 }] }))).toEqual({
+      plan: "own",
+      repositoryEntries: 4,
+      differs: true,
+      repositoryChanged: TODAY,
+      setAside: { at: TODAY, entries: 1 },
+      earlier: earlier.slice(0, 4),
+    });
+    // A change the city does not differ by is no question.
+    expect(zoningOriginOf(ready({ plan: "own", repositoryEntries: 4, repositoryChanged: TODAY }))).toEqual({ plan: "own", repositoryEntries: 4 });
   });
 });
 
@@ -71,7 +86,11 @@ describe("the line in the bar of the build mode", () => {
     expect(zoningOriginLine({ plan: "own", repositoryEntries: 4 }, null, NOW)).toMatchObject({ text: "Your zoning is the repository's", adopt: null });
     // After an adoption: back to the zoning set aside, today by its time.
     const adopted = zoningOriginLine({ plan: "repository", repositoryEntries: 4, setAside: { at: TODAY, entries: 2 } }, null, NOW)!;
-    expect(adopted.back!.label).toBe(`Back to my zoning (${momentText(TODAY, NOW)})`);
+    // The plan set aside, always with its date.
+    expect(adopted.back!.label).toBe(`Back to my zoning (${setAsideText(TODAY)})`);
+    expect(adopted.back!.label).toMatch(/2026/);
+    expect(adopted.back!.at).toBe(TODAY);
+    expect(adopted.earlier).toEqual([]);
     expect(adopted.back!.title).toMatch(/\(2 entries\) becomes your own again\.$/);
     // Changed since: back sets the zoning of now aside; adopting again is offered too.
     const both = zoningOriginLine({ plan: "own", repositoryEntries: 4, differs: true, setAside: { at: TODAY, entries: 2 } }, null, NOW)!;
@@ -98,10 +117,47 @@ describe("the line in the bar of the build mode", () => {
     expect(adoptQuestion({ plan: "own", repositoryEntries: 4, differs: true }, NOW)).toMatchObject({ confirm: "Übernehmen", keep: "Meinen behalten" });
   });
 
-  it("asks before adopting, and names the zoning set aside it replaces", () => {
+  it("asks before adopting, and names the oldest zoning set aside that goes", () => {
     const q = adoptQuestion({ plan: "own", repositoryEntries: 4, differs: true }, NOW);
     expect(q.text).toBe("Adopt the zoning of the repository (4 entries)? The city is laid out with it; your zoning is set aside in your CodeCivitas home, and “Back to my zoning” brings it back.");
-    expect(adoptQuestion({ plan: "own", repositoryEntries: 4, differs: true, setAside: { at: TODAY, entries: 1 } }, NOW).text).toMatch(/It takes the place of your zoning set aside at .+\.$/);
+    // Fewer than five set aside: none goes.
+    expect(adoptQuestion({ plan: "own", repositoryEntries: 4, differs: true, setAside: { at: TODAY, entries: 1 } }, NOW).text).toBe(q.text);
+    const five = { plan: "own" as const, repositoryEntries: 4, differs: true as const, setAside: { at: TODAY, entries: 1 }, earlier: ["2026-12-06", "2026-12-05", "2026-12-04", "2026-11-30"].map((d) => ({ at: `${d}T09:00:00.000Z`, entries: 2 })) };
+    expect(adoptQuestion(five, NOW).text).toBe(`${q.text} The home keeps your last 5 zonings set aside; the oldest, of ${setAsideText("2026-11-30T09:00:00.000Z")}, goes.`);
+    // While the city follows the repository: its changed plan, nothing set aside.
+    expect(adoptQuestion({ plan: "repository", repositoryEntries: 3, differs: true }, NOW).text).toBe("Apply the changed zoning of the repository (3 entries)? The city is laid out with it.");
+  });
+
+  it("lists the zonings set aside before, each with its date, and offers the changed plan of the repository", () => {
+    const earlier = [{ at: "2026-12-06T09:00:00.000Z", entries: 2 }, { at: "2026-11-30T09:00:00.000Z", entries: 1 }];
+    const line = zoningOriginLine({ plan: "own", setAside: { at: TODAY, entries: 3 }, earlier }, null, NOW)!;
+    expect(line.earlierLabel).toBe("Earlier (2)");
+    expect(line.earlier.map((p) => p.at)).toEqual(earlier.map((p) => p.at));
+    expect(line.earlier[0]).toMatchObject({ label: `${setAsideText(earlier[0]!.at)} (2 entries)`, disabled: false });
+    expect(line.earlier[1]!.title).toMatch(/\(1 entry\) becomes your own again; the one you have now is set aside as the newest\.$/);
+    expect(zoningOriginLine({ plan: "own", setAside: { at: TODAY, entries: 3 }, earlier }, "back", NOW)!.earlier.every((p) => p.disabled)).toBe(true);
+    // The city follows the repository, whose file changed since.
+    const follows = zoningOriginLine({ plan: "repository", repositoryEntries: 3, differs: true }, null, NOW)!;
+    expect(follows).toMatchObject({ text: "Zoning from the repository; the repository's has changed since", adopt: { label: "Apply the changed zoning…" } });
+    setLocale("de");
+    expect(zoningOriginLine({ plan: "own", setAside: { at: TODAY, entries: 3 }, earlier }, null, NOW)!.earlierLabel).toBe("Frühere (2)");
+    expect(zoningOriginLine({ plan: "repository", repositoryEntries: 3, differs: true }, null, NOW)!.adopt!.label).toBe("Geänderten Plan übernehmen …");
+  });
+
+  it("asks about a changed plan of the repository: apply or not now", () => {
+    expect(repositoryChangedNote(null, null)).toBeNull();
+    expect(repositoryChangedNote({ plan: "own", repositoryEntries: 4, differs: true }, null)).toBeNull();
+    const own = repositoryChangedNote({ plan: "own", repositoryEntries: 4, differs: true, repositoryChanged: TODAY }, null)!;
+    expect(own).toMatchObject({ text: "The zoning plan in the repository has changed – apply it?", apply: { label: "Apply", disabled: false }, later: { label: "Not now", disabled: false }, busy: null });
+    expect(own.title).toMatch(/your own zoning is set aside in your CodeCivitas home \(the last 5 are kept\)/);
+    expect(repositoryChangedNote({ plan: "repository", repositoryEntries: 4, differs: true, repositoryChanged: TODAY }, null)!.title).not.toMatch(/set aside/);
+    expect(repositoryChangedNote({ plan: "own", repositoryEntries: 4, differs: true, repositoryChanged: TODAY }, "adopt")).toMatchObject({ apply: { disabled: true }, later: { disabled: true }, busy: "Switching the zoning …" });
+    setLocale("de");
+    expect(repositoryChangedNote({ plan: "own", repositoryEntries: 4, differs: true, repositoryChanged: TODAY }, null)).toMatchObject({
+      text: "Der Bebauungsplan im Repository hat sich geändert – übernehmen?",
+      apply: { label: "Übernehmen" },
+      later: { label: "Nicht jetzt" },
+    });
   });
 });
 
@@ -154,6 +210,35 @@ describe("the requests", () => {
     expect(requests.asking).toBeNull();
     // A late answer is no longer this window's.
     expect(requests.receive({ type: "zoning.switched", requestId: "z2", action: "adopt", entries: 4, origin: { plan: "repository" } })).toBe(false);
+  });
+
+  it("brings back the zoning set aside at a time, applies a changed plan of the repository, and says not now", () => {
+    const { requests, sent, notes, switched } = make();
+    const earlier = [{ at: "2026-12-06T09:00:00.000Z", entries: 2 }];
+    requests.statusChanged(ready({ plan: "own", setAside: { at: TODAY, entries: 3 }, earlier }));
+    // A time not set aside is not asked for.
+    expect(requests.back("2020-01-01T00:00:00.000Z")).toBe(false);
+    expect(requests.back(earlier[0]!.at)).toBe(true);
+    expect(sent.at(-1)).toEqual({ type: "zoning.origin", requestId: "z1", action: "back", at: earlier[0]!.at });
+    requests.receive({ type: "zoning.switched", requestId: "z1", action: "back", entries: 2, origin: { plan: "own", setAside: { at: NOW_ISO, entries: 3 } } });
+    expect(notes.at(-1)!.text).toBe("Your zoning is back (2 entries); the one made since is set aside.");
+    // The city follows the repository, whose file changed: the note's two answers.
+    const changed: ZoningOrigin = { plan: "repository", repositoryEntries: 3, differs: true, repositoryChanged: TODAY };
+    requests.statusChanged(ready(changed));
+    expect(requests.later()).toBe(true);
+    expect(sent.at(-1)).toEqual({ type: "zoning.origin", requestId: "z2", action: "later" });
+    const before = switched();
+    requests.receive({ type: "zoning.switched", requestId: "z2", action: "later", entries: 4, origin: { plan: "repository", repositoryEntries: 3, differs: true } });
+    // Not now switched nothing: the steps of the build mode stay, nothing is said.
+    expect(switched()).toBe(before);
+    expect(notes.at(-1)).toBeUndefined();
+    expect(requests.current?.repositoryChanged).toBeUndefined();
+    expect(requests.later()).toBe(false);
+    requests.statusChanged(ready(changed));
+    expect(requests.adopt()).toBe(true);
+    requests.receive({ type: "zoning.switched", requestId: "z3", action: "adopt", entries: 3, origin: { plan: "repository", repositoryEntries: 3 } });
+    expect(notes.at(-1)!.text).toBe("The city follows the changed zoning of the repository (3 entries).");
+    expect(switched()).toBe(before + 1);
   });
 
   it("hears a switch of another window in the status, not the first status and not one while loading", () => {

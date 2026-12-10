@@ -116,10 +116,20 @@ async function serve(ws: ReturnType<typeof repository>, provider: Provider | nul
 }
 
 const revision = (app: CodeCivitasServer) => app.hub.modelStore?.model.source.revision;
+
+/**
+ * A saved change counted. Under load (the whole suite on three workers) the first look of the sources (a Git process
+ * for the repository, then `git status` and `git diff`) and the watcher's event take far longer than alone, so the
+ * sources are first followed, and the count then has a long bound. Polled every 20 ms: as quick as ever alone.
+ */
+async function counted(app: CodeCivitasServer, files = 1): Promise<void> {
+  await until(() => app.sources?.withGit !== undefined && app.sources.info !== null, "the sources to be followed", 45_000);
+  await until(() => (app.hub.status.freshness?.changedFiles ?? 0) === files, "the change to be counted", 45_000);
+}
 const INVOICE_CS = "src/Shop.Core/Billing/Invoice.cs";
 const edit = (ws: { dir: string }, path = INVOICE_CS, n = 60) => writeFileSync(join(ws.dir, path), lines(n));
 
-describe.skipIf(!hasGit)("way 2 stays current", { timeout: 60_000 }, () => {
+describe.skipIf(!hasGit)("way 2 stays current", { timeout: 120_000 }, () => {
   it("counts a saved change, says so in look and the status, and analyses again after a quiet time", async () => {
     const ws = repository();
     const provider = new Provider(ws.model);
@@ -130,7 +140,7 @@ describe.skipIf(!hasGit)("way 2 stays current", { timeout: 60_000 }, () => {
     expect(app.hub.status.freshness).toMatchObject({ changedFiles: 0, auto: true });
 
     edit(ws);
-    await until(() => (app.hub.status.freshness?.changedFiles ?? 0) === 1, "the change to be counted");
+    await counted(app);
     expect(app.hub.status.freshness!.examples).toEqual([INVOICE_CS]);
     expect(app.hub.status.freshness!.dueAt).toBeGreaterThan(Date.now() - 50);
     const look = (await app.look()).text;
@@ -154,7 +164,7 @@ describe.skipIf(!hasGit)("way 2 stays current", { timeout: 60_000 }, () => {
     await app.exportDone;
 
     edit(ws);
-    await until(() => (app.hub.status.freshness?.changedFiles ?? 0) === 1, "the change to be counted");
+    await counted(app);
     git(ws.dir, "commit", "-q", "-am", "work");
     const t0 = Date.now();
     await until(() => revision(app) === "r2", "the analysis after the commit");
@@ -190,20 +200,91 @@ describe.skipIf(!hasGit)("way 2 stays current", { timeout: 60_000 }, () => {
     edit(ws, "src/Shop.Core/Billing/IInvoiceStore.cs", 30);
     await new Promise((r) => setTimeout(r, 700));
     expect(provider.calls).toBe(2);
-    // The window's button is refused while it runs, and says why.
+    // The window's button while it runs: kept, nothing beside it, and the answer says that it follows.
     const view = await FakeView.connect(app.url);
     cleanup.push(() => view.close());
-    const refused = await view.request({ type: "reanalyze", requestId: "a" });
-    expect(refused).toMatchObject({ code: "busy", message: "A new analysis runs already; it has every change saved before it started." });
+    const kept = await view.request({ type: "reanalyze", requestId: "a" });
+    expect(kept).toEqual({ type: "reanalyze.queued", requestId: "a", after: "analysis", message: "An analysis runs already; the solution is analysed again when it ends." });
+    await new Promise((r) => setTimeout(r, 200));
+    expect(provider.calls).toBe(2);
 
     release();
-    await until(() => revision(app) === "r2", "the second analysis");
-    // What changed after its start is newer than it: exactly one more analysis follows.
+    // The one the button asked for starts as soon as the second is shown, so the third may follow within a poll.
+    await until(() => revision(app) === "r2" || revision(app) === "r3", "the second analysis");
+    // What changed after its start is newer than it, and the button asked: exactly one more analysis follows.
     await until(() => revision(app) === "r3", "the analysis of what changed meanwhile");
     await app.exportDone;
     await new Promise((r) => setTimeout(r, 500));
     expect(provider.calls).toBe(3);
     expect(provider.most).toBe(1);
+  });
+
+  it("keeps a new analysis asked for while one runs (layer rules, parts) and starts exactly one after it", async () => {
+    const ws = repository();
+    let release: () => void = () => {};
+    const provider = new Provider(ws.model, async (n) => {
+      if (n === 2) await new Promise<void>((r) => (release = r));
+    });
+    const { app, log } = await serve(ws, provider, { freshness: { quietMinMs: 60_000, quietMaxMs: 60_000 } });
+    await app.open(ws.slnPath);
+    await until(() => revision(app) === "r1", "the first analysis");
+    await app.exportDone;
+
+    expect(app.reanalyse("user")).toBeNull();
+    await until(() => provider.calls === 2, "the second analysis to start");
+    // Asked for again while it runs (a file the provider reads was written after its start): kept, and said so.
+    expect(app.reanalyse("user")).toBe("An analysis runs already; the solution is analysed again when it ends.");
+    expect(app.reanalyse("user")).toBe("An analysis runs already; the solution is analysed again when it ends.");
+    await new Promise((r) => setTimeout(r, 200));
+    expect(provider.calls).toBe(2);
+
+    release();
+    await until(() => revision(app) === "r3", "the analysis asked for meanwhile");
+    await app.exportDone;
+    await new Promise((r) => setTimeout(r, 300));
+    expect(provider.calls).toBe(3);
+    expect(provider.most).toBe(1);
+    expect(log.some((l) => l.startsWith("a new analysis was asked for meanwhile"))).toBe(true);
+  });
+
+  it("keeps a new analysis asked for while the city is built and starts it once the city is shown", async () => {
+    const ws = repository();
+    const provider = new Provider(ws.model);
+    const { app } = await serve(ws, provider, { lotWorker: true, buildWorker: 0, freshness: { quietMinMs: 60_000, quietMaxMs: 60_000 } });
+    await app.open(ws.slnPath);
+    await until(() => revision(app) === "r1", "the first analysis");
+    await app.exportDone;
+    await app.citySettled();
+
+    // The next city is held before it is shown.
+    let release: () => void = () => {};
+    const held = new Promise<void>((r) => (release = r));
+    const loader = (app as unknown as { loader: { watch: { path: string }; readyToShow(store: unknown, live: () => boolean): Promise<void> } }).loader;
+    const own = loader.readyToShow.bind(loader);
+    loader.readyToShow = async (store, live) => {
+      await held;
+      return own(store, live);
+    };
+    // A model file written by someone else: the watch builds its city.
+    writeFileSync(loader.watch.path, JSON.stringify({ ...ws.model, source: { ...ws.model.source, revision: "outside" } }));
+    await until(() => app.hub.status.state === "loading", "the city to be built");
+    // The window's button while the city is built: kept, and the answer says that it follows once the city is shown.
+    const view = await FakeView.connect(app.url);
+    cleanup.push(() => view.close());
+    expect(await view.request({ type: "reanalyze", requestId: "c" })).toEqual({
+      type: "reanalyze.queued",
+      requestId: "c",
+      after: "city",
+      message: "The city is still being built from the last analysis; the solution is analysed again once it is shown.",
+    });
+    expect(app.reanalyse("user")).toBe("The city is still being built from the last analysis; the solution is analysed again once it is shown.");
+    await new Promise((r) => setTimeout(r, 100));
+    expect(provider.calls).toBe(1);
+
+    release();
+    await until(() => revision(app) === "r2", "the analysis asked for while the city was built");
+    await app.exportDone;
+    expect(provider.calls).toBe(2);
   });
 
   it("names a failed analysis and does not repeat it until something changes", async () => {
@@ -267,7 +348,7 @@ describe.skipIf(!hasGit)("way 2 stays current", { timeout: 60_000 }, () => {
   });
 });
 
-describe.skipIf(!hasGit)("way 1: the agent analyses again", { timeout: 60_000 }, () => {
+describe.skipIf(!hasGit)("way 1: the agent analyses again", { timeout: 120_000 }, () => {
   it("says the analysis is older than the code and names the call; the window's button is refused", async () => {
     const ws = repository();
     const { app } = await serve(ws, null);
@@ -279,7 +360,7 @@ describe.skipIf(!hasGit)("way 1: the agent analyses again", { timeout: 60_000 },
     await until(() => app.hub.status.state === "ready", "the model");
     await new Promise((r) => setTimeout(r, 1700));
     edit(ws);
-    await until(() => (app.hub.status.freshness?.changedFiles ?? 0) === 1, "the change to be counted");
+    await counted(app);
     expect(app.hub.status.freshness).toMatchObject({ auto: false });
     expect(app.hub.status.freshness!.dueAt).toBeUndefined();
     const look = (await app.look()).text;
@@ -322,7 +403,7 @@ describe.skipIf(!hasGit)("way 1: the agent analyses again", { timeout: 60_000 },
     const { app } = await serve(ws, null, { chronicle: CHRONICLE });
     await app.open(modelPath);
     await until(() => app.hub.status.state === "ready", "the model");
-    await until(() => (app.hub.status.freshness?.changedFiles ?? 0) === 1, "the change to be counted");
+    await counted(app);
     const lines = (await app.openLines()).join("\n");
     expect(lines).toContain("The analysis is older than the code: 1 source file changed");
     expect(lines).not.toContain("nothing changed.");

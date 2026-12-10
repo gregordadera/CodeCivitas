@@ -30,6 +30,7 @@ import { ORIGINS, type Classified, type Model, type Origin, type Project, type T
 import { readLayerRule, readModelLayerRules, type LayerRule } from "./layer-rules.js";
 import { layerRankedAs } from "./model-facts.js";
 import type { LayerMetric } from "./scene.js";
+import { compareCollated } from "./text.js";
 
 /** Distinct colours of the palette; entries beyond them share `SLOT_OTHER`. */
 export const CLASS_SLOTS = 8;
@@ -267,7 +268,7 @@ function validClass(c: Classified | undefined): c is Classified {
  * slots. Roles: largest first, slots in that order. More than `CLASS_ENTRIES_MAX` values: the smallest share "other".
  */
 function entriesOf(tallies: Tally[], layers: boolean): { entries: CityClassEntry[]; rest: Set<string> } {
-  const bySize = [...tallies].sort((a, b) => b.count - a.count || a.value.localeCompare(b.value));
+  const bySize = [...tallies].sort((a, b) => b.count - a.count || compareCollated(a.value, b.value));
   const kept = bySize.length > CLASS_ENTRIES_MAX ? bySize.slice(0, CLASS_ENTRIES_MAX - 1) : bySize;
   const rest = new Set(bySize.slice(kept.length).map((t) => t.value));
   const slots = new Map<string, number>();
@@ -288,7 +289,7 @@ function entriesOf(tallies: Tally[], layers: boolean): { entries: CityClassEntry
     }
   } else kept.forEach((t, i) => slots.set(t.value, i < CLASS_SLOTS ? i : SLOT_OTHER));
   const rank = (t: Tally) => (t.count > 0 ? t.rankSum / t.count : 0);
-  const order = layers ? [...kept].sort((a, b) => rank(b) - rank(a) || slots.get(a.value)! - slots.get(b.value)! || a.value.localeCompare(b.value)) : kept;
+  const order = layers ? [...kept].sort((a, b) => rank(b) - rank(a) || slots.get(a.value)! - slots.get(b.value)! || compareCollated(a.value, b.value)) : kept;
   const entries: CityClassEntry[] = order.map((t) => ({
     value: t.value,
     slot: slots.get(t.value)!,
@@ -462,7 +463,7 @@ export function layersByCity(city: CityPackage, metric: LayerMetric): { dominant
   return { dominant, mixed };
 }
 
-/** Rows of the list: buildings with their entry, in legend order, then by label. Unknown and tests are left out. */
+/** Rows of the list: buildings with their entry, in legend order, then by label (`compareCollated`). Unknown and tests are left out. */
 export function layerRows(city: CityPackage, metric: LayerMetric): { node: number; index: number; certain: boolean; byNames: boolean }[] {
   const out: { node: number; index: number; certain: boolean; byNames: boolean; label: string }[] = [];
   for (let i = 0; i < city.nodeCount; i++) {
@@ -470,7 +471,7 @@ export function layerRows(city: CityPackage, metric: LayerMetric): { node: numbe
     const c = classOf(city, metric, i);
     if (c) out.push({ node: i, index: c.index, certain: c.certain, byNames: c.byNames, label: city.strings[city.labelRef[i]!]! });
   }
-  out.sort((a, b) => a.index - b.index || a.label.localeCompare(b.label) || a.node - b.node);
+  out.sort((a, b) => a.index - b.index || compareCollated(a.label, b.label) || a.node - b.node);
   return out.map(({ label: _, ...r }) => r);
 }
 

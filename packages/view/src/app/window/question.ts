@@ -48,8 +48,8 @@ export function setupQuestion(ctx: WindowContext): void {
   const questionStatus = $("question-status");
   const questionCancel = $<HTMLButtonElement>("question-cancel");
   const questionSend = $<HTMLButtonElement>("question-send");
-  const questionToken = new URLSearchParams(location.search).get("token");
-  const questionUrl = questionToken ? `/agent/question?token=${encodeURIComponent(questionToken)}` : null;
+  // The token of the window (`WindowOptions.token`), never the page address: that no longer holds it (`bridge/access.ts`).
+  const questionUrl = options.token ? `/agent/question?token=${encodeURIComponent(options.token)}` : null;
   let questionVersion = 0;
   let sendingQuestion = false;
   let submittedQuestion: string | null = null;

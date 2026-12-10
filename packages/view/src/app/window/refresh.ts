@@ -14,7 +14,7 @@ import { understoodRefusal, understoodSaid } from "../understood.js";
 import { factsNoteText } from "../facts-panel.js";
 import { refusedText } from "../domain-edit.js";
 import { exclusive } from "../../ui/cockpit.js";
-import { reanalyzeRefusedText } from "../../ui/analysis.js";
+import { reanalyzeQueuedText, reanalyzeRefusedText } from "../../ui/analysis.js";
 import { undoActionLabel } from "../city-actions.js";
 import { viewOf } from "../../ui/history.js";
 import { labelOf } from "../../ui/places.js";
@@ -197,8 +197,13 @@ export function setupRefresh(ctx: WindowContext): void {
         return playback.update(event.tour);
       }
       case "city": {
-        // A new analysis or surveying anew: done, undone, or refused.
+        // A new analysis or surveying anew: done, undone, kept until the running analysis or the city is done, or refused.
         const note = event.note;
+        // A city laid out anew by new layout rules: said once, nothing to undo.
+        if (note.kind === "newRules") {
+          say(note.text);
+          return refresh();
+        }
         if (note.kind === "surveyed" || note.kind === "undone") {
           // The steps of the build mode name lots of the city before: they cannot be taken back any more.
           app.build.history.clear();
@@ -206,13 +211,18 @@ export function setupRefresh(ctx: WindowContext): void {
           app.frameLand();
           if (note.kind === "surveyed" && note.info.moved > 0) say(note.text, { label: undoActionLabel(), run: undoSurvey });
           else say(note.text);
-        } else say(note.action === "reanalyze" ? reanalyzeRefusedText(note.code, note.message) : note.text);
+        } else if (note.kind === "queued") say(reanalyzeQueuedText(note.after, note.message));
+        else say(note.action === "reanalyze" ? reanalyzeRefusedText(note.code, note.message) : note.text);
         // A resurvey and its undo are also said in the bar of the build mode, until the next step there.
-        if (note.kind !== "refused" || note.action !== "reanalyze") ctx.surveyNote = { text: note.text, mark: app.build.history.nextUndo() ?? null };
+        if (note.kind === "surveyed" || note.kind === "undone" || note.action !== "reanalyze") ctx.surveyNote = { text: note.text, mark: app.build.history.nextUndo() ?? null };
         return refresh();
       }
       case "layerStyle":
         // The layer direction: taken, refused, or no answer from an older server.
+        say(event.note.text);
+        return refresh();
+      case "share":
+        // "Share with the team": written, up to date, or refused; the panel or the bar says it below its button too.
         say(event.note.text);
         return refresh();
       case "scenery":

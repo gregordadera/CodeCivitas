@@ -8,9 +8,9 @@
 import { existsSync, readFileSync } from "node:fs";
 import { open, readFile } from "node:fs/promises";
 import { basename } from "node:path";
-import type { CityPlan } from "@codecivitas/core";
+import { outdatedPlan, type CityPlan } from "@codecivitas/core";
 import { jsonSteps } from "../model-text.js";
-import { adoptLegacyPlan, isPlan, planPathFor, readPlan, samePlan, writePlan, writePlanText } from "../plans.js";
+import { adoptLegacyPlan, isPlan, planPathFor, readPlan, samePlan, writePlan, writePlanText, type OldRulesPlan } from "../plans.js";
 import { fileStamp } from "../home-file.js";
 import { backupPathsFor, copyPlanToBackup, planHash, readMeta, writeBackupPlan } from "../resurvey.js";
 import { nextTurn, runSteps, StepsStopped } from "../slices.js";
@@ -19,7 +19,7 @@ import type { ServerOptions } from "./options.js";
 import type { ServerHost } from "./host.js";
 
 /** What this part reads and calls of the server and its other parts (`host.ts`). */
-export type PlanKeeperHost = Pick<ServerHost, "closed" | "home" | "resurveying">;
+export type PlanKeeperHost = Pick<ServerHost, "closed" | "home" | "resurveying"> & Partial<Pick<ServerHost, "relaidByNewRules">>;
 
 export class PlanKeeper {
   constructor(private readonly host: PlanKeeperHost, private readonly options: ServerOptions) {}
@@ -188,19 +188,21 @@ export class PlanKeeper {
     const file = planPathFor(this.host.home, modelPath);
     // The text of a plan the model worker laid out is written without blocking, and so is every plan of that file while
     // one is written, so that they reach the file in their order.
-    if (text || this.planWrites.has(file)) return this.writePlanLater(file, plan, text);
+    if (text || this.planWrites.has(file)) return this.writePlanLater(modelPath, file, plan, text);
     // Compared without serializing (L: 44 → 6 ms); the plan is serialized once, and only when it is written.
     if (before && samePlan(before, plan)) {
       if (this.diskPlans.get(file) === before) this.diskPlans.set(file, plan);
       return;
     }
     // While `readAhead` reads the file, without blocking too.
-    if (this.openReads.has(file)) return this.writePlanLater(file, plan, null);
+    if (this.openReads.has(file)) return this.writePlanLater(modelPath, file, plan, null);
     try {
       this.noteOtherPlan(file);
-      writePlan(file, plan);
+      const was = this.diskPlans.get(file);
+      const kept = writePlan(file, plan);
       this.planStamps.set(file, fileStamp(file));
       this.diskPlans.set(file, plan);
+      if (kept) this.keptOldRules(modelPath, kept, was);
     } catch (e) {
       this.diskPlans.delete(file);
       this.options.log?.(`could not keep the city plan: ${(e as Error).message}`);
@@ -208,7 +210,7 @@ export class PlanKeeper {
   }
 
   /** Writes plans of one file one after the other without blocking; of those that wait, only the last is written. */
-  private writePlanLater(file: string, plan: CityPlan, text: Uint8Array | null): void {
+  private writePlanLater(modelPath: string, file: string, plan: CityPlan, text: Uint8Array | null): void {
     const waiting = this.planWrites.get(file);
     if (waiting) {
       waiting.next = { plan, text };
@@ -222,9 +224,11 @@ export class PlanKeeper {
         entry.next = null;
         try {
           this.noteOtherPlan(file);
-          await writePlanText(file, n.text ?? new TextEncoder().encode(JSON.stringify(n.plan)));
+          const was = this.diskPlans.get(file);
+          const kept = await writePlanText(file, n.text ?? new TextEncoder().encode(JSON.stringify(n.plan)));
           this.planStamps.set(file, fileStamp(file));
           this.diskPlans.set(file, n.plan);
+          if (kept) this.keptOldRules(modelPath, kept, was);
         } catch (e) {
           this.diskPlans.delete(file);
           this.options.log?.(`could not keep the city plan: ${(e as Error).message}`);
@@ -232,6 +236,18 @@ export class PlanKeeper {
       }
       this.planWrites.delete(file);
     })();
+  }
+
+  /**
+   * The plan file held a plan of other layout rules (an older or newer CodeCivitas) and was copied before the plan of
+   * this layout replaced it (`keepOldRulesPlan`): the log and the server hear of it, so the window and `look` say once
+   * that the city was laid out anew and where the old plan lies. `was`: the plan this run read from the file; the layout
+   * carried the arrangement of its buildings when it was a plan of other rules (`outdatedPlan`).
+   */
+  private keptOldRules(modelPath: string, kept: OldRulesPlan, was: CityPlan | undefined): void {
+    const rules = kept.metric !== undefined ? `metric ${kept.metric}` : kept.schema !== undefined ? `schema ${kept.schema}` : "no plan of this version";
+    this.options.log?.(`city plan: the plan file held a plan of other layout rules (${rules}); the city was laid out anew, the old plan is kept as ${basename(kept.path)}`);
+    this.host.relaidByNewRules?.(modelPath, kept, outdatedPlan(was) !== null);
   }
 
   /** Waits until every plan kept is in its file and no plan file is read ahead any more (tests, `close`). */

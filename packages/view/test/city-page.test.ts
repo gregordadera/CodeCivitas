@@ -6,11 +6,11 @@ import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
-import { TOUR_SCHEMA, type Model, type ServerMessage, type Tour, type ViewCapabilities } from "@codecivitas/core";
+import { jsonParts, TOUR_SCHEMA, type Model, type ServerMessage, type Tour, type ViewCapabilities } from "@codecivitas/core";
 import { withUncertainReasons } from "../../server/src/details-facts.js";
 import { searchMembers } from "../../server/src/member-search.js";
 import { CityBridge, noSourceText } from "../src/bridge/city.js";
-import { CITY_FILE_FORMAT, CityFileError, cityFiles, cityJson, readCityFile, type CityFile } from "../src/bridge/city-file.js";
+import { CITY_DATA_CLASS, CITY_FILE_FORMAT, CityFileError, cityFiles, cityPartJson, readCityFile, readCityParts, type CityFile } from "../src/bridge/city-file.js";
 import { DEMO_UNAVAILABLE } from "../src/bridge/demo.js";
 import { DEMO_TOUR_NAME } from "../src/bridge/demo-tour.js";
 import { setLocale } from "../src/i18n/i18n.js";
@@ -58,6 +58,9 @@ describe.skipIf(!existsSync(template))("the page template", () => {
     expect(page).not.toContain("architecture-worker");
     expect(page).toContain("new Worker(");
     expect(page.split(CITY_DATA_SLOT).length).toBe(2);
+    // The template itself holds no part of a city, and the parts the command puts there stand before the page's script.
+    expect(new RegExp(`<script[^>]*class="${CITY_DATA_CLASS}"`).test(page)).toBe(false);
+    expect(page.indexOf(CITY_DATA_SLOT)).toBeLessThan(page.indexOf('<script type="module">'));
     expect(page).toContain('<meta name="generator" content="CodeCivitas city export" />');
     // The licenses travel inside the page.
     expect(page).toContain("Apache License");
@@ -123,15 +126,42 @@ function smallCity(): CityFile {
   };
 }
 
+/** A part's JSON as the command packs it: gzip in base64. */
+const gzip = (json: string) => gzipSync(Buffer.from(json, "utf8")).toString("base64");
+
+/** A value as the command writes it into the page: in parts, each packed. */
+const packed = (value: unknown, size?: number) => jsonParts(value, size).map(gzip);
+
 describe("the data block", () => {
-  it("is read from gzip in base64, and the template's slot is no city", async () => {
+  it("is read from its parts in gzip in base64, and a page without parts holds no city", async () => {
     const city = smallCity();
-    const text = gzipSync(Buffer.from(JSON.stringify(city))).toString("base64");
-    expect(readCityFile(await cityJson(text))).toEqual(city);
-    for (const empty of [CITY_DATA_SLOT, "", "   "]) await expect(cityJson(empty)).rejects.toMatchObject({ empty: true });
-    await expect(cityJson("AAAA")).rejects.toThrow(/damaged/);
-    expect(() => readCityFile(JSON.stringify({ ...city, format: 99 }))).toThrow(CityFileError);
-    expect(() => readCityFile(JSON.stringify({ ...city, details: null }))).toThrow(/lacks its details/);
+    expect(await readCityParts(packed(city))).toEqual(city);
+    await expect(readCityParts([])).rejects.toMatchObject({ empty: true });
+    for (const empty of [CITY_DATA_SLOT, "", "   "]) await expect(cityPartJson(empty)).rejects.toMatchObject({ empty: true });
+    await expect(cityPartJson("AAAA")).rejects.toThrow(/damaged/);
+    await expect(readCityParts([gzip("{not json")])).rejects.toThrow(/damaged: a part of its data is not JSON/);
+    await expect(readCityParts([gzip('[["+",["a"],[1]]]')])).rejects.toThrow(/damaged: .*no object or array/);
+    expect(() => readCityFile(JSON.parse(JSON.stringify({ ...city, details: null })))).toThrow(/lacks its details/);
+  });
+
+  it("says when its city has another format: one object as format 1 wrote it, or parts of another", async () => {
+    const city = smallCity();
+    await expect(readCityParts([gzip(JSON.stringify({ ...city, format: 1 }))])).rejects.toThrow("The city in this page has format 1; this page reads format 2.");
+    // Known from the first part already: the rest is not read.
+    const other = packed({ ...city, format: 99 }, 200);
+    expect(other.length).toBeGreaterThan(2);
+    await expect(readCityParts([other[0]!, "not even base64!"])).rejects.toThrow(/has format 99/);
+    expect(() => readCityFile(JSON.parse(JSON.stringify({ ...city, format: 99 })))).toThrow(CityFileError);
+  });
+
+  it("reads a city written in many parts as the same city, no part longer than its size", async () => {
+    const city = smallCity();
+    for (const size of [200, 512, 2048]) {
+      const parts = jsonParts(city, size);
+      expect(parts.length).toBeGreaterThan(1);
+      for (const p of parts) expect(p.length).toBeLessThanOrEqual(size);
+      expect(await readCityParts(parts.map(gzip))).toEqual(city);
+    }
   });
 
   it("makes the files the demo bridge reads, with the tour told for this solution and without source text", () => {
@@ -177,10 +207,9 @@ describe("the bridge of the page", () => {
   it("lists the tour made from the city and the solution's own, and plays one of them by its name", async () => {
     const { bridge, heard } = await connected();
     const tours = heard.filter((m): m is Extract<ServerMessage, { type: "tours" }> => m.type === "tours").at(-1)!;
-    expect(tours.builtins.map((b) => [b.name, b.title])).toEqual([
-      [DEMO_TOUR_NAME, "Show me around"],
-      ["paying", "Paying"],
-    ]);
+    // The made one beside the built-in ones of a server, the solution's own as the user's tours.
+    expect(tours.builtins.map((b) => [b.name, b.title])).toEqual([[DEMO_TOUR_NAME, "Show me around"]]);
+    expect(tours.tours.map((t) => [t.name, t.title, t.origin])).toEqual([["paying", "Paying", "human"]]);
     bridge.send({ type: "tour.control", action: "start", file: "paying" });
     expect(heard.filter((m) => m.type === "scene").at(-1)).toMatchObject({ origin: "tour", scene: { select: ["t:Shop|Shop.Order"] } });
     const tour = (heard.filter((m) => m.type === "tour").at(-1) as Extract<ServerMessage, { type: "tour" }>).tour!;

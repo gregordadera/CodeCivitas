@@ -387,6 +387,16 @@ describe("find_usages on the model", () => {
       [M.count, "answer"],
       [undefined, "none"],
     ]);
+    expect(u.found).toBe(true);
+  });
+
+  it("marks a name AICB does not know, and an answer without a list of users, as not found: no count of nobody", () => {
+    const model = shop();
+    const read = (value: unknown) => readUsagesAnswer(value, new SymbolNames(model), new PlaceIndex(model, { solutionDir: SOLUTION_DIR }))!;
+    const unknown = read({ symbol: "Palette.Sise", resolvedKind: "not_found", nearest: "Palette.Size", usedBy: { items: [], count: 0, totalFound: 0, truncated: false } });
+    expect(unknown).toMatchObject({ found: false, total: 0, nearest: "Palette.Size" });
+    expect(read({ symbol: "Palette.Size", resolvedKind: "method" }).found).toBe(false);
+    expect(read({ symbol: "Palette.Size", resolvedKind: "method", usedBy: { items: [], count: 0, totalFound: 0, truncated: false } })).toMatchObject({ found: true, total: 0 });
   });
 });
 

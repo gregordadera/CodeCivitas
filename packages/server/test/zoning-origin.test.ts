@@ -14,7 +14,7 @@ import { reasonOf } from "../src/refusal.js";
 import { repositoryZoningReader, repositoryZoningSeed, writeZoningFile, zoningFileOf, zoningFileText } from "../src/zoning-file.js";
 import { planKey, samePlan, setAsidePathOf } from "../src/zoning-origin.js";
 import { zoningLook, zoningOriginLook } from "../src/zoning-look.js";
-import { readSetAside, zoningPathFor, ZoningStore, type ZoningEntry } from "../src/zoning.js";
+import { readSetAside, readSetAsides, zoningPathFor, ZoningStore, type ZoningEntry } from "../src/zoning.js";
 import { FakeView, shopWorkspace } from "./fixtures.js";
 
 /** Makes the rename of a staged set-aside file fail, as Windows may refuse it while a scanner holds the file. */
@@ -277,25 +277,101 @@ describe("the store: adopt the repository's plan and bring the own one back", ()
     expect(asideKey(z)).toBe(first);
   });
 
-  it("follows a change of the repository's file while the home follows the repository", async () => {
+  it("never takes a change of the repository's file on its own: it names it, applies it on request or puts it off", () => {
     const ws = shopWorkspace();
     const z = open(ws.home, ws.slnPath);
     expect(z.size).toBe(0);
-    // A pull brings a zoning: a clone opened anew would follow it, and so does the store.
+    const at = new Date("2026-12-09T18:00:00.000Z");
+    // A pull brings a zoning: the city keeps what it has, the origin asks.
     writeZoningFile(ws.dir, zoningFileText(repoEntries(), "Shop").text);
-    await new Promise((r) => setTimeout(r, 1_100));
+    expect(z.repositoryNews(at)).toBe(true);
+    expect(z.size).toBe(0);
+    expect(z.origin()).toEqual({ plan: "own", repositoryEntries: 4, differs: true, repositoryChanged: at.toISOString() });
+    // Heard once: asking again without a change of the file is no news.
+    expect(z.repositoryNews(at)).toBe(false);
+    // Applied: the clone's state, the repository's plan in memory, nothing in the home (there was nothing of the user's).
+    expect(z.adoptRepository()).toEqual({ entries: 4, setAside: null });
     expect(z.size).toBe(4);
+    expect(existsSync(zoningPathFor(ws.home, ws.slnPath))).toBe(false);
     expect(z.origin()).toEqual({ plan: "repository", repositoryEntries: 4 });
-    // Another pull changes it.
+    // Another pull changes it while the city follows the repository: still not taken on its own.
     writeZoningFile(ws.dir, zoningFileText(repoEntries().slice(0, 3), "Shop").text);
-    await new Promise((r) => setTimeout(r, 1_100));
+    z.repositoryNews(at);
+    expect(z.size).toBe(4);
+    expect(z.origin()).toEqual({ plan: "repository", repositoryEntries: 3, differs: true, repositoryChanged: at.toISOString() });
+    // Not now: the question goes, the city stays; the build mode still offers it (differs).
+    expect(z.laterRepository()).toBe(true);
+    expect(z.origin()).toEqual({ plan: "repository", repositoryEntries: 3, differs: true });
+    expect(z.laterRepository()).toBe(false);
+    // Applied later from the build mode: the changed plan, nothing set aside.
+    expect(z.adoptRepository()).toEqual({ entries: 3, setAside: null });
     expect(z.size).toBe(3);
-    // An own plan does not follow it.
+    expect(refusal(() => z.adoptRepository())).toMatchObject({ reason: "zoning-no-repository-plan" });
+    // An own plan: a change of the file asks too, and applying it sets the own plan aside.
     z.set(serviceTarget, { by: "user" }, { form: "fire" });
     writeZoningFile(ws.dir, zoningFileText(repoEntries(), "Shop").text);
-    await new Promise((r) => setTimeout(r, 1_100));
+    z.repositoryNews(at);
     expect(z.size).toBe(3);
-    expect(z.origin()).toEqual({ plan: "own", repositoryEntries: 4, differs: true });
+    expect(z.origin()).toMatchObject({ plan: "own", repositoryEntries: 4, differs: true, repositoryChanged: at.toISOString() });
+    expect(z.adoptRepository()).toEqual({ entries: 4, setAside: 3 });
+    expect(z.origin()).toMatchObject({ plan: "repository", repositoryEntries: 4, setAside: { entries: 3 } });
+    expect(z.origin()!.repositoryChanged).toBeUndefined();
+  });
+
+  it("asks nothing for a change that decides the city as before, or that brings what the city follows", () => {
+    const ws = workspace();
+    const z = open(ws.home, ws.slnPath);
+    // Other reasons and times only: the same plan, no question.
+    writeZoningFile(ws.dir, zoningFileText(repoEntries().map((e) => (e.user ? { ...e, user: { ...e.user, reason: "said otherwise", at: "2026-12-09T09:00:00.000Z" } } : e)), "Shop").text);
+    expect(z.repositoryNews()).toBe(true);
+    expect(z.origin()).toEqual({ plan: "repository", repositoryEntries: 4 });
+    // The own plan, shared by someone else: the file now brings what the city follows.
+    z.set(serviceTarget, { by: "user" }, { form: "fire" });
+    const mine = z.list();
+    writeZoningFile(ws.dir, zoningFileText(mine, "Shop").text);
+    z.repositoryNews();
+    expect(z.origin()).toEqual({ plan: "own", repositoryEntries: 4 });
+    // A file that goes or cannot be used: nothing to apply.
+    writeZoningFile(ws.dir, "{ broken");
+    z.repositoryNews();
+    expect(z.origin()).toBeNull();
+  });
+
+  it("keeps the last five plans set aside, newest first with their times, and brings back any of them", () => {
+    const ws = workspace();
+    const z = open(ws.home, ws.slnPath);
+    const forms = ["fire", "police", "customs", "warehouse", "hospital", "station"] as const;
+    const times = forms.map((_, k) => new Date(Date.UTC(2026, 11, 1 + k, 9)));
+    for (const [k, form] of forms.entries()) {
+      z.set(serviceTarget, { by: "user" }, { form });
+      z.adoptRepository(times[k]);
+    }
+    const aside = (z.origin()!);
+    // Six adoptions, five kept: the first (fire) went.
+    expect(aside.setAside).toEqual({ at: times[5]!.toISOString(), entries: 4 });
+    expect(aside.earlier!.map((p) => p.at)).toEqual([times[4], times[3], times[2], times[1]].map((t) => t!.toISOString()));
+    const formOf = (at: Date) => readSetAsides(setAsidePathOf(z.path)).find((p) => p.at === at.toISOString())!.entries.find((e) => e.target === SERVICE)!.user!.form;
+    expect(formOf(times[1]!)).toBe("police");
+    // An older CodeCivitas reads the newest.
+    expect(readSetAside(setAsidePathOf(z.path))!.at).toBe(times[5]!.toISOString());
+    // Back to one of the earlier ones (police): it leaves the list; the city followed the repository, nothing goes aside.
+    expect(z.bringBack(times[1]!.toISOString())).toEqual({ entries: 4, setAside: 4 });
+    expect(z.get(SERVICE)!.user!.form).toBe("police");
+    expect(readSetAsides(setAsidePathOf(z.path)).map((p) => p.at)).toEqual([times[5], times[4], times[3], times[2]].map((t) => t!.toISOString()));
+    // Back to another while the own plan stands: the own one goes aside as the newest, so five again.
+    expect(z.bringBack(times[3]!.toISOString(), new Date("2026-12-09T10:00:00.000Z"))).toEqual({ entries: 4, setAside: 4 });
+    expect(z.get(SERVICE)!.user!.form).toBe("warehouse");
+    expect(readSetAsides(setAsidePathOf(z.path)).map((p) => p.at)).toEqual(["2026-12-09T10:00:00.000Z", ...[times[5], times[4], times[2]].map((t) => t!.toISOString())]);
+    // A time not set aside is refused; nothing changes.
+    expect(refusal(() => z.bringBack("2020-01-01T00:00:00.000Z"))).toMatchObject({ reason: "zoning-nothing-set-aside" });
+    expect(z.get(SERVICE)!.user!.form).toBe("warehouse");
+    // The same plan set aside again is kept once, as the newest.
+    z.set(serviceTarget, { by: "user" }, { form: "station" });
+    z.adoptRepository(new Date("2026-12-09T11:00:00.000Z"));
+    const plans = readSetAsides(setAsidePathOf(z.path));
+    expect(plans).toHaveLength(4);
+    expect(plans[0]!.at).toBe("2026-12-09T11:00:00.000Z");
+    expect(leftovers(ws.home)).toEqual([]);
   });
 
   it("two CodeCivitas on one home: the other one follows the repository too, and its next change starts from it", () => {
@@ -347,6 +423,16 @@ describe("look", () => {
       "Zoning from the repository (.codecivitas/zoning.json, 4 entries); the first change makes it the user's own. A zoning of the user's is set aside since 2026-12-07 14:05 UTC (2 entries); the build mode brings it back.",
     );
     expect(zoningOriginLook({ plan: "own", setAside: { at: AT, entries: 1 } })).toBe("Zoning: the user's own. A zoning of the user's is set aside since 2026-12-03 10:00 UTC (1 entry); the build mode brings it back.");
+    // The last five set aside, and a change of the repository's file the window asks about.
+    expect(zoningOriginLook({ plan: "own", setAside: { at: AT, entries: 1 }, earlier: [{ at: AT, entries: 2 }, { at: AT, entries: 3 }] })).toBe(
+      "Zoning: the user's own. A zoning of the user's is set aside since 2026-12-03 10:00 UTC (1 entry), and 2 set aside before; the build mode brings it back.",
+    );
+    expect(zoningOriginLook({ plan: "own", repositoryEntries: 4, differs: true, repositoryChanged: "2026-12-09T18:00:00.000Z" })).toBe(
+      "Zoning: the user's own; the repository brings another (.codecivitas/zoning.json, 4 entries), which only the user adopts, in the build mode. The repository's zoning changed on disk at 2026-12-09 18:00 UTC (a pull?); the window asks the user whether to apply it.",
+    );
+    expect(zoningOriginLook({ plan: "repository", repositoryEntries: 3, differs: true, repositoryChanged: AT })).toBe(
+      "Zoning from the repository as it was when the solution opened; the file (.codecivitas/zoning.json, 3 entries) has changed since, which only the user applies.",
+    );
     // After the line about the entries, also when the zoning is empty.
     expect(zoningLook([], () => true, { plan: "own", repositoryEntries: 1, differs: true })).toHaveLength(1);
     expect(zoningLook(repoEntries(), () => true, { plan: "repository", repositoryEntries: 4 })[1]).toMatch(/^Zoning from the repository/);

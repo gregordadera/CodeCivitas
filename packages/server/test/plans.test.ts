@@ -3,12 +3,13 @@
  * answer as comparing its JSON, and the plan file is written only when the plan changed.
  */
 
-import { readFileSync, statSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, utimesSync, writeFileSync } from "node:fs";
+import { basename, dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { generateModel, PRESETS } from "@codecivitas/sample";
-import type { CityPlan } from "@codecivitas/core";
+import { LAYOUT_METRIC, swapLots, type CityPlan } from "@codecivitas/core";
 import { CodeCivitasServer } from "../src/app.js";
-import { planPathFor, readPlan, samePlan } from "../src/plans.js";
+import { keepOldRulesPlan, OLD_RULES_PLANS_MAX, oldRulesPlansOf, planFileRules, planPathFor, readPlan, samePlan, writePlan } from "../src/plans.js";
 import { shopWorkspace } from "./fixtures.js";
 
 const cleanup: (() => unknown)[] = [];
@@ -91,5 +92,114 @@ describe("keeping the plan of a layout", () => {
     await expect.poll(() => statSync(file).mtimeMs !== old, { timeout: 10_000 }).toBe(true);
     expect(readPlan(file)!.ids).toContain(`t:${service.project.slice(2)}|${service.ns}.InvoiceArchive`);
     expect(readFileSync(file, "utf8")).toBe(JSON.stringify(app.hub.modelStore!.plan));
+  });
+});
+
+describe("a plan file of other layout rules", () => {
+  /** Two buildings of one district and one footprint in a plan. */
+  function twins(plan: CityPlan): [string, string] {
+    const seen = new Map<string, string>();
+    const fields = new Set<number>();
+    for (let f = 0; f < plan.fields.length; f += 5) fields.add(plan.fields[f]!);
+    for (let i = 0; i < plan.ids.length; i++) {
+      const p = plan.parents[i]!;
+      if (!fields.has(p) || plan.ids[i]!.startsWith("~") || plan.parents.includes(i)) continue;
+      const key = `${p}|${plan.rects[i * 4 + 2]}|${plan.rects[i * 4 + 3]}`;
+      const other = seen.get(key);
+      if (other) return [other, plan.ids[i]!];
+      seen.set(key, plan.ids[i]!);
+    }
+    throw new Error("no two buildings of one footprint in one district");
+  }
+  const rectOf = (plan: CityPlan, id: string) => {
+    const i = plan.ids.indexOf(id);
+    return plan.rects.slice(i * 4, i * 4 + 4);
+  };
+
+  it("is copied beside the plan before the new layout replaces it, with the trades by hand carried over, and said once", async () => {
+    const ws = shopWorkspace();
+    const first = new CodeCivitasServer({ home: ws.home, openBrowser: false });
+    await first.open(ws.modelPath);
+    const fresh = first.hub.modelStore!.plan;
+    await first.close();
+    const file = planPathFor(ws.home, ws.modelPath);
+    expect(oldRulesPlansOf(file)).toEqual([]);
+
+    // The plan of an older CodeCivitas: another metric, and two buildings traded by hand.
+    const [a, b] = twins(fresh);
+    const traded = swapLots(fresh, a, b);
+    if (typeof traded === "string") throw new Error(traded);
+    const oldText = JSON.stringify({ ...traded, metric: "ccl-0" });
+    writeFileSync(file, oldText, "utf8");
+
+    const app = new CodeCivitasServer({ home: ws.home, openBrowser: false });
+    cleanup.push(() => app.close());
+    await app.open(ws.modelPath);
+    await expect.poll(() => readPlan(file)?.metric, { timeout: 10_000 }).toBe(LAYOUT_METRIC);
+    // The old plan lies beside the new one, byte for byte.
+    const copies = oldRulesPlansOf(file);
+    expect(copies).toHaveLength(1);
+    expect(basename(copies[0]!)).toMatch(/\.before-new-rules\.\d{4}-\d\d-\d\dT\d\d-\d\d-\d\dZ\.plan\.json$/);
+    expect(readFileSync(copies[0]!, "utf8")).toBe(oldText);
+    // The city is laid out anew, the trade kept: each of the two stands on the fresh lot of the other.
+    const now = readPlan(file)!;
+    expect(rectOf(now, a)).toEqual(rectOf(fresh, b));
+    expect(rectOf(now, b)).toEqual(rectOf(fresh, a));
+    expect(app.hub.modelStore!.layout.outdated).toMatchObject({ metric: "ccl-0", moved: 2 });
+    // The window hears it with the status, `look` once.
+    await expect.poll(() => app.hub.status.resurvey?.newRules, { timeout: 10_000 }).toEqual({ at: expect.any(String), backup: basename(copies[0]!), arranged: true });
+    const look = (await app.look()).text;
+    expect(look).toContain("The city was laid out anew once: its plan was made by another CodeCivitas under other layout rules (its plan: metric ccl-0;");
+    expect(look).toContain("trades made by hand included");
+    expect(look).toContain(copies[0]!);
+    expect((await app.look()).text).not.toContain("laid out anew once");
+    await app.close();
+
+    // A plan of the rules of now: nothing is copied, nothing said.
+    const again = new CodeCivitasServer({ home: ws.home, openBrowser: false });
+    cleanup.push(() => again.close());
+    await again.open(ws.modelPath);
+    await again.close();
+    expect(oldRulesPlansOf(file)).toEqual(copies);
+    expect(again.hub.status.resurvey?.newRules).toBeUndefined();
+    expect(readPlan(file)!.metric).toBe(LAYOUT_METRIC);
+  });
+
+  it("is told by the head of the file; anything else that is no plan of now is copied too, and only the last copies stay", () => {
+    const home = shopWorkspace().home;
+    const file = join(home, "plans", "Shop-0123456789.plan.json");
+    mkdirSync(dirname(file), { recursive: true });
+    const plan = (metric: string): CityPlan => ({ schema: "codecivitas.plan/0.1", metric, ids: ["~root"], parents: [-1], rects: [0, 0, 10, 10], fields: [] });
+    expect(planFileRules(file)).toEqual({ kind: "none" });
+    expect(keepOldRulesPlan(file)).toBeNull();
+    writePlan(file, plan(LAYOUT_METRIC));
+    expect(planFileRules(file)).toEqual({ kind: "current" });
+    expect(keepOldRulesPlan(file)).toBeNull();
+    // Written in another key order: read whole to tell.
+    writeFileSync(file, JSON.stringify({ metric: LAYOUT_METRIC, ...plan(LAYOUT_METRIC) }));
+    expect(planFileRules(file)).toEqual({ kind: "current" });
+    writeFileSync(file, JSON.stringify(plan("ccl-1")));
+    expect(planFileRules(file)).toEqual({ kind: "other", schema: "codecivitas.plan/0.1", metric: "ccl-1" });
+    writeFileSync(file, "not json");
+    expect(planFileRules(file)).toEqual({ kind: "other" });
+
+    const made: string[] = [];
+    for (let k = 0; k < OLD_RULES_PLANS_MAX + 2; k++) {
+      writeFileSync(file, JSON.stringify(plan(`ccl-${k}`)));
+      const kept = keepOldRulesPlan(file, new Date(Date.UTC(2020, 11, 10, 8, k)))!;
+      expect(kept).toMatchObject({ schema: "codecivitas.plan/0.1", metric: `ccl-${k}`, at: new Date(Date.UTC(2020, 11, 10, 8, k)).toISOString() });
+      made.push(kept.path);
+    }
+    // The oldest went; the newest stay, each a copy of its plan.
+    expect(oldRulesPlansOf(file)).toEqual(made.slice(-OLD_RULES_PLANS_MAX));
+    for (const gone of made.slice(0, 2)) expect(existsSync(gone)).toBe(false);
+    expect(readPlan(made.at(-1)!)!.metric).toBe(`ccl-${OLD_RULES_PLANS_MAX + 1}`);
+    // `writePlan` copies before it replaces, and says so; a plan of now it replaces without a copy.
+    writeFileSync(file, JSON.stringify(plan("ccl-9")));
+    const kept = writePlan(file, plan(LAYOUT_METRIC));
+    expect(kept?.metric).toBe("ccl-9");
+    expect(readPlan(kept!.path)!.metric).toBe("ccl-9");
+    expect(writePlan(file, plan(LAYOUT_METRIC))).toBeNull();
+    expect(readdirSync(dirname(file)).filter((n) => n.includes(".before-new-rules.")).length).toBe(OLD_RULES_PLANS_MAX);
   });
 });

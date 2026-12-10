@@ -288,4 +288,33 @@ describe("the renderer that switches to the map", () => {
     vi.advanceTimersByTime(CONTEXT_WAIT_MS + 100);
     expect(r.mode).toMatchObject({ mode: "2d", reason: "context-lost" });
   });
+
+  it("takes no notice of the context the 3D city gives back as it makes way for the map", () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
+    try {
+      const c = canvas();
+      const three = fake();
+      // Giving the context back: the canvas says it was lost, at once and again a moment later.
+      const dispose = () => {
+        c.dispatchEvent(new Event("webglcontextlost"));
+        setTimeout(() => c.dispatchEvent(new Event("webglcontextlost")), 0);
+      };
+      const made: string[] = [];
+      const r = new SwitchingRenderer({ setting: "auto", create3d: () => new Proxy(three, { get: (t, p) => (p === "dispose" ? dispose : Reflect.get(t, p)) }), create2d: (why) => (made.push(why), fake()) });
+      r.mount(c);
+      const modes: string[] = [];
+      r.onModeChange((m) => modes.push(`${m.mode}:${m.reason}`));
+      r.showFlat("software");
+      // Only the second report of the loss is due; no watch for the context's return.
+      expect(vi.getTimerCount()).toBe(1);
+      vi.advanceTimersByTime(CONTEXT_WAIT_MS * 2);
+      expect(made).toEqual(["software"]);
+      expect(modes).toEqual(["2d:software"]);
+      expect(r.mode).toMatchObject({ mode: "2d", reason: "software" });
+      // Nothing waits for the context to come back.
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

@@ -520,9 +520,12 @@ from another CodeCivitas on the port at once.
 
 ## Security
 
-Loopback only (127.0.0.1 and ::1), port 47800 or a random one, random token on every start in the URL for the page and the
-WebSocket, Host check against DNS rebinding, Origin check for WebSockets, source files restricted to the solution
-directory, no external requests from the page (Content Security Policy).
+Loopback only (127.0.0.1 and ::1), port 47800 or a random one, random token on every start for the WebSocket and every
+request with data, Host check against DNS rebinding, Origin check for WebSockets and `POST`, source files restricted to
+the solution directory, no external requests from the page (Content Security Policy). The page itself holds no data
+and is served without the token; it takes the token (or the one-time code the browser was started with, exchanged by
+`POST /launch`) out of its address at once and keeps it in the `sessionStorage` of its tab, so a reload works and the
+token stays out of the address bar and the browser history.
 
 ## Development harness
 
@@ -624,7 +627,7 @@ answered with `bad-message` or `internal` and never end the process (`security-v
 `lifecycle-close.test.ts`).
 
 The security tests also cover the address the browser is started with (`test/security-launch.test.ts`: a one-time
-code, never the token, exchanged once for the address with the token) and files as foreign data
+code, never the token, exchanged once for the token by `POST /launch`, never by a redirect) and files as foreign data
 (`test/security-files.test.ts`: messages that quote nothing of a file, the solution a model file opened on its own may
 name, snapshot keys, a folder swapped for a link while a source file is read). The race against a process that swaps
 a folder back and forth runs on Linux, where it must never serve the file outside; elsewhere

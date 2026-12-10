@@ -13,6 +13,7 @@ import {
   analysisDetails,
   dataState,
   freshnessSentences,
+  reanalyzeQueuedText,
   reanalyzeRefusedText,
   RELAYOUT_QUIET_MS,
   span,
@@ -168,5 +169,17 @@ describe("the details of the analysis", () => {
       expect(reanalyzeRefusedText("busy", "A new analysis runs already.")).toBe("Es läuft schon eine Analyse, oder die Stadt wird noch gebaut; versuch es gleich noch einmal.");
       expect(reanalyzeRefusedText("no-provider", "Only the agent …")).toBe("Nur dein Agent kann diese Solution neu analysieren: Er ruft export_model auf.");
     });
+  });
+
+  it("says a new analysis the server keeps as following, never as 'try again', in both languages", () => {
+    expect(reanalyzeQueuedText("analysis", "x")).toBe("An analysis is running; the solution is analysed again when it ends.");
+    expect(reanalyzeQueuedText("city", "x")).toBe("The city is still being built; the solution is analysed again once it is shown.");
+    // A reason of a newer server: its own sentence.
+    expect(reanalyzeQueuedText("later", "Analysed again tonight.")).toBe("Analysed again tonight.");
+    withLocale("de", () => {
+      expect(reanalyzeQueuedText("analysis", "x")).toBe("Es läuft schon eine Analyse; die Solution wird neu analysiert, sobald sie fertig ist.");
+      expect(reanalyzeQueuedText("city", "x")).toBe("Die Stadt wird noch gebaut; die Solution wird neu analysiert, sobald sie steht.");
+    });
+    for (const after of ["analysis", "city"]) expect(reanalyzeQueuedText(after, "")).not.toMatch(/try again/);
   });
 });

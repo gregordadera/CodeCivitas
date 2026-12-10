@@ -91,7 +91,7 @@ export function setupListPanel(ctx: WindowContext): void {
   let listKey = "";
   /** What the list shows, kept as long as the view did not change: the bar counts its rows on every refresh. */
   let listCache: { key: string; model: ListModel | null } | null = null;
-  const listViewKey = () => `${app.scene.select.join(",")}|${app.scene.lens}|${app.scene.lens === "unused" ? JSON.stringify(app.unusedFilter) + [...app.keptElsewhere.keys()].join(",") : ""}|${app.scene.lens === "changes" ? `${app.changesVersion}${JSON.stringify(app.changesFilter)}` : ""}|${app.arcs.length}|${JSON.stringify(app.scene.focus)}|${city()?.nodeCount}|${city()?.stage}|${app.memberFocusRelations?.id ?? ""}|${metricKey()}|${JSON.stringify(complexityList)}|${JSON.stringify(layersList)}|${JSON.stringify(hotspotsList)}`;
+  const listViewKey = () => `${app.scene.select.join(",")}|${app.scene.lens}|${app.scene.lens === "unused" ? JSON.stringify(app.unusedFilter) + [...app.keptElsewhere.keys()].join(",") : ""}|${app.scene.lens === "changes" ? `${app.changesVersion}${JSON.stringify(app.changesFilter)}` : ""}|${app.arcs.length}|${JSON.stringify(app.scene.focus)}|${app.cityNo}:${city()?.nodeCount}|${city()?.stage}|${app.memberFocusRelations?.id ?? ""}|${metricKey()}|${JSON.stringify(complexityList)}|${JSON.stringify(layersList)}|${JSON.stringify(hotspotsList)}`;
   const listModel = (): ListModel | null => {
     const key = listViewKey();
     if (listCache?.key === key) return listCache.model;

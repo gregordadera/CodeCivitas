@@ -114,6 +114,12 @@ export interface LiveDiagnosticsInfo {
   message?: string;
 }
 
+/**
+ * Complete: every diagnostic counted is listed, and the provider calls the answer reliable. Only then is a count exact
+ * and a building without an entry free of errors; the window and `look` both go by this.
+ */
+export const liveDiagnosticsComplete = (d: LiveDiagnosticsInfo): boolean => d.complete === true && d.reliable !== false && d.verdict !== "inconclusive";
+
 /** How a diagnostics answer laid onto the model goes to the windows. */
 export interface LiveInfoInput {
   onModel: DiagnosticsOnModel;
@@ -364,7 +370,8 @@ export type LiveAnswerInfo =
   | { kind: "explain"; id: string; name: string; markdown: string; clipped: boolean; ms: number; union?: "namesakes" | "overloads"; covers?: number }
   | { kind: "usages"; id: string; name: string; total: number; shown: number; truncated: boolean; ambiguous?: true; tour: boolean }
   | { kind: "done"; what: LiveCallKind; message?: string }
-  | { kind: "failed"; what: LiveCallKind; code: string; message: string };
+  /** `not-found` (callers): `name` is the name AICB was asked, `nearest` its nearest suggestion, for the window's words. */
+  | { kind: "failed"; what: LiveCallKind; code: string; message: string; name?: string; nearest?: string };
 
 /** The bytes of an explanation sent to a window at most (the provider cuts at 256 KB already). */
 export const EXPLAIN_VIEW_BYTES = 128 * 1024;

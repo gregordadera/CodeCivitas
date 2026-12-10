@@ -69,6 +69,14 @@ export function setupUpkeep(ctx: WindowContext): void {
     setPanel("upkeep");
   };
   const chronicleRow = (r: ChronicleRow): HTMLElement => {
+    const row = chronicleLine(r);
+    // The line under the name wraps to two lines at most (index.html, `.chronicle-row`); the whole of it as a tip.
+    row.classList.add("chronicle-row");
+    const sub = row.querySelector<HTMLElement>(".t span");
+    if (sub?.textContent) sub.title = sub.textContent;
+    return row;
+  };
+  const chronicleLine = (r: ChronicleRow): HTMLElement => {
     // A renamed group: the new name first, the old one under it (a long "from → to" would cut the new name off).
     if (r.now !== undefined && r.was !== undefined) r = { ...r, text: r.now, sub: r.sub ? `${w("was", { name: r.was })} · ${r.sub}` : w("was", { name: r.was }), title: r.title ?? `${r.was} → ${r.now}` };
     const i = r.go !== undefined ? app.indexOf(r.go) : undefined;

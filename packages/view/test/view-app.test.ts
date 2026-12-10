@@ -1017,6 +1017,22 @@ describe("ViewApp: opened building", () => {
     expect(s.bridge.all("member.relations.request")).toHaveLength(2);
   });
 
+  it("drops an answer about a member's relations that was asked of the city before", async () => {
+    const s = setup();
+    const events: string[] = [];
+    s.app.subscribe((e) => e.type === "memberRelations" && events.push(e.relations.id));
+    s.app.requestMemberRelations(ISSUE);
+    const late = s.bridge.last("member.relations.request")!;
+    // A new analysis arrives before the answer: the answer describes the old model.
+    s.bridge.receive({ type: "city", city: encodeCity(city) });
+    s.bridge.receive({ type: "member.relations", requestId: late.requestId, relations: issueRelations() });
+    expect(events).toEqual([]);
+    // The new city asks anew instead of handing out the stale answer.
+    s.app.requestMemberRelations(ISSUE);
+    expect(s.bridge.all("member.relations.request")).toHaveLength(2);
+    expect(s.bridge.last("member.relations.request")!.requestId).not.toBe(late.requestId);
+  });
+
   it("asks again for the details of the selection when a new city arrives", async () => {
     const s = setup();
     s.bridge.receive({ type: "scene", seq: 1, scene: { select: [SERVICE] }, origin: "llm", timeoutMs: 0 });
@@ -1055,8 +1071,8 @@ class FakeSocket implements SocketLike {
 }
 
 describe("WebSocketBridge", () => {
-  it("builds the address from the page address", () => {
-    expect(WebSocketBridge.urlFromLocation({ protocol: "http:", host: "127.0.0.1:4711", search: "?token=a b" })).toBe("ws://127.0.0.1:4711/ws?token=a%20b");
+  it("builds the address from the page address and the token of the window", () => {
+    expect(WebSocketBridge.urlFromLocation({ protocol: "http:", host: "127.0.0.1:4711" }, "a b")).toBe("ws://127.0.0.1:4711/ws?token=a%20b");
   });
 
   it("says hello on every connect and resumes its view ID after a drop", async () => {
@@ -1115,6 +1131,60 @@ describe("a server that is gone for more than a moment (final check before 0.1)"
     bridge.lost(null);
     bridge.connection(false);
     expect(app.serverLost).toBeNull();
+  });
+
+  /** The server's side of a view that comes back (`hub.attach`): its greeting, the city, and the scene it heard last. */
+  const resume = (bridge: FakeBridge, scene: Parameters<FakeBridge["receive"]>[0] & { type: "scene" }) => {
+    bridge.connection(true);
+    bridge.receive({ type: "hello", protocol: PROTOCOL, serverVersion: "test", viewId: "v2", generation: 2 });
+    bridge.receive({ type: "city", city: encodeCity(city) });
+    bridge.receive(scene);
+  };
+
+  it("keeps what the user did while the connection was down, and tells the server once it is back", async () => {
+    const { app, bridge, index } = setup();
+    bridge.connection(true);
+    app.select(index(SERVICE));
+    const heard = bridge.last("state")!.state.scene;
+    expect(heard.select).toEqual([SERVICE]);
+    const sent = bridge.all("state").length;
+    bridge.connection(false);
+    // The user goes on without the server: another lens, another building. Nothing is sent into the void.
+    app.setLens("complexity");
+    app.select(index(CONTROLLER));
+    expect(bridge.all("state")).toHaveLength(sent);
+    // Back: the server hears the user's view at its greeting, before its scene for synchronisation arrives.
+    resume(bridge, { type: "scene", seq: 3, scene: heard, origin: "server", timeoutMs: 0 });
+    await flush();
+    expect(bridge.all("state").length).toBeGreaterThan(sent);
+    expect(bridge.all("state")[sent]!.state.scene).toMatchObject({ lens: "complexity", select: [CONTROLLER] });
+    expect(app.scene.lens).toBe("complexity");
+    expect(app.scene.select).toEqual([CONTROLLER]);
+    // Only that one scene: the next scene of the server is applied as always.
+    bridge.receive({ type: "scene", seq: 4, scene: { select: [STORE] }, origin: "server", timeoutMs: 0 });
+    await flush();
+    expect(app.scene.select).toEqual([STORE]);
+  });
+
+  it("takes the server's scene after a drop in which the user did nothing", async () => {
+    const { app, bridge } = setup();
+    bridge.connection(true);
+    bridge.connection(false);
+    // Meanwhile the agent showed another building: the server's scene brings it.
+    resume(bridge, { type: "scene", seq: 3, scene: { select: [STORE], lens: "relations" }, origin: "server", timeoutMs: 0 });
+    await flush();
+    expect(app.scene.select).toEqual([STORE]);
+    expect(app.scene.lens).toBe("relations");
+  });
+
+  it("plays a tour's station that arrives first after a drop, though the user changed the view meanwhile", async () => {
+    const { app, bridge, index } = setup();
+    bridge.connection(true);
+    bridge.connection(false);
+    app.select(index(CONTROLLER));
+    resume(bridge, { type: "scene", seq: 3, scene: { select: [STORE] }, origin: "tour", timeoutMs: 4000, tour: { id: 1, index: 0 } });
+    await flush();
+    expect(app.scene.select).toEqual([STORE]);
   });
 });
 
@@ -2658,6 +2728,14 @@ describe("ViewApp: analysis, surveying anew and the state of the lens Relations"
     bridge.receive({ type: "error", requestId: again.requestId!, code: "no-provider", message: "Only the agent can analyse this solution again." });
     expect(events.filter((e) => e.type === "error")).toHaveLength(0);
     expect(events.at(-2)).toMatchObject({ type: "city", note: { kind: "refused", action: "reanalyze", code: "no-provider" } });
+    // A new analysis the server keeps (one runs): a note, not an error and not ignored.
+    app.cityActions.reanalyze();
+    const kept = bridge.last("reanalyze")!;
+    expect(kept.requestId).not.toBe(again.requestId);
+    bridge.receive({ type: "reanalyze.queued", requestId: kept.requestId!, after: "analysis", message: "An analysis runs already; the solution is analysed again when it ends." });
+    expect(events.filter((e) => e.type === "error")).toHaveLength(0);
+    expect(events.filter((e) => e.type === "city").at(-1)).toMatchObject({ type: "city", note: { kind: "queued", action: "reanalyze", after: "analysis" } });
+    expect(app.cityActions.asking("reanalyze")).toBe(false);
   });
 });
 

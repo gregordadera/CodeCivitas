@@ -9,21 +9,27 @@ import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readd
 import { homedir, tmpdir, userInfo } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { gunzipSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 import { TOUR_SCHEMA, type Model, type ServerMessage, type Tour, type ViewCapabilities } from "@codecivitas/core";
 import { parseArgs } from "../src/args.js";
 import { collectCity, exportHome, resolveTour } from "../src/city-data.js";
 import {
   CITY_DATA_SLOT,
+  CITY_EXPORT_FORMAT,
   CITY_PAGE_MARK,
+  CITY_PART_SIZE,
   cityExportText,
   cityOfPage,
   cityPage,
+  cityPartsOfPage,
   defaultCityFile,
   findTraces,
   isCityPage,
   isPageName,
+  LARGE_PAGE_BYTES,
   machineNames,
+  pageBytes,
   withoutComments,
 } from "../src/city-export.js";
 import { ensureSample } from "../src/sample.js";
@@ -35,7 +41,8 @@ import { helpText } from "../src/text.js";
 import { withUncertainReasons } from "../../server/src/details-facts.js";
 import { searchMembers } from "../../server/src/member-search.js";
 import { CityBridge } from "../../view/src/bridge/city.js";
-import { cityFiles, readCityFile } from "../../view/src/bridge/city-file.js";
+import { CITY_FILE_FORMAT, cityFiles, readCityParts } from "../../view/src/bridge/city-file.js";
+import { generateModel, PRESETS } from "../../sample/src/generator.js";
 
 const pkgDir = fileURLToPath(new URL("..", import.meta.url));
 const built = existsSync(join(pkgDir, "dist", "cli.js")) && existsSync(join(pkgDir, "dist", "city.html"));
@@ -122,17 +129,49 @@ describe("codecivitas city export: what goes into the page", () => {
     expect(findTraces({ a: "src/Shop/Order.cs", b: user }, names)).toEqual([]);
   });
 
-  it("puts the city into the template once, packed, and reads it back", () => {
-    const template = `<head>${CITY_PAGE_MARK}</head><script type="application/gzip" id="codecivitas-city" data-encoding="base64">${CITY_DATA_SLOT}</script>`;
-    const city = { solution: "Shop.sln", text: "</script><!-- <script>" };
-    const page = cityPage(template, city);
+  const template = `<head>${CITY_PAGE_MARK}</head><body>${CITY_DATA_SLOT}<script type="module">run()</script></body>`;
+
+  it("puts the city into the template once, packed, and reads it back", async () => {
+    const city = { format: CITY_EXPORT_FORMAT, solution: "Shop.sln", text: "</script><!-- <script>" };
+    const pieces = cityPage(template, city);
+    expect(pieces).toHaveLength(3);
+    const page = pieces.join("");
+    expect(pageBytes(pieces)).toBe(Buffer.byteLength(page));
     expect(page).not.toContain(CITY_DATA_SLOT);
     expect(page).not.toContain("</script><!--");
+    expect(page).toMatch(/<body><script type="application\/gzip" class="codecivitas-city" data-encoding="base64">[A-Za-z0-9+/=]+<\/script><script type="module">/);
     expect(cityOfPage(page)).toEqual(city);
+    expect(await readCityParts(cityPartsOfPage(page)).catch((e: Error) => e.message)).toMatch(/lacks its messages/);
     expect(() => cityPage(template.replace(CITY_DATA_SLOT, ""), city)).toThrow(/damaged/);
     expect(() => cityPage(template + CITY_DATA_SLOT, city)).toThrow(/damaged/);
     expect(cityOfPage("<html></html>")).toBeNull();
+    expect(CITY_EXPORT_FORMAT).toBe(CITY_FILE_FORMAT);
   });
+
+  it("writes the city in parts no longer than their size, an element each, and reads them back as the city", async () => {
+    const city = { format: CITY_EXPORT_FORMAT, solution: "Shop.sln", model: { types: Array.from({ length: 200 }, (_, i) => ({ id: `t:Shop|Shop.T${i}`, files: [{ path: `T${i}.cs` }] })) }, details: {}, messages: [], facts: {}, files: {}, tours: [] };
+    for (const size of [256, 1024, 4096]) {
+      const pieces = cityPage(template, city, size);
+      const parts = cityPartsOfPage(pieces.join(""));
+      expect(parts.length).toBe(pieces.length - 2);
+      expect(parts.length).toBeGreaterThan(1);
+      for (const p of parts) expect(gunzipSync(Buffer.from(p, "base64")).toString("utf8").length).toBeLessThanOrEqual(size);
+      expect(cityOfPage(pieces.join(""))).toEqual(city);
+      expect(await readCityParts(parts)).toEqual(city);
+    }
+  });
+
+  it("splits the page of a large generated model at the part size and reads it back equal", async () => {
+    const model = generateModel({ ...PRESETS.M, seed: 3 });
+    const city = { format: CITY_EXPORT_FORMAT, solution: "Sample.slnx", messages: [], facts: {}, files: {}, model, details: {}, tours: [] };
+    const pieces = cityPage(template, city);
+    const page = pieces.join("");
+    const parts = cityPartsOfPage(page);
+    expect(parts.length).toBeGreaterThan(3);
+    const json = parts.map((p) => gunzipSync(Buffer.from(p, "base64")).toString("utf8"));
+    for (const j of json) expect(j.length).toBeLessThanOrEqual(CITY_PART_SIZE);
+    expect(JSON.stringify(((await readCityParts(parts)) as unknown as { model: unknown }).model)).toBe(JSON.stringify(model));
+  }, 120_000);
 
   it("says that names from the code are inside and the source code is not", () => {
     const lines = cityExportText({ file: "Shop.city.html", bytes: 4.2 * 1024 * 1024, solution: "Shop.sln", types: 1234, projects: 12, tours: ["Paying"], example: false, left: { summaries: 3, notes: 1, tags: 0, attributeArguments: 0, responsibilities: 0, contexts: 0 }, plan: false });
@@ -141,6 +180,23 @@ describe("codecivitas city export: what goes into the page", () => {
     expect(lines.join("\n")).toMatch(/It contains no source code and no comments \(left out: 3 documentation summaries, 1 reason of a code note\)\./);
     expect(lines.join("\n")).toMatch(/city plan was not found/);
     expect(lines.at(-1)).toMatch(/straight from disk/);
+    // Not large: no word about the size beyond the first line.
+    expect(lines.join("\n")).not.toMatch(/large file/);
+  });
+
+  it("says when the file is large, with its size, and writes it all the same", () => {
+    expect(LARGE_PAGE_BYTES).toBe(20 * 1024 * 1024);
+    const of = (bytes: number) => cityExportText({ file: "Big.city.html", bytes, solution: "Big.sln", types: 5388, projects: 13, tours: [], example: false, left: { summaries: 0, notes: 0, tags: 0, attributeArguments: 0, responsibilities: 0, contexts: 0 }, plan: true });
+    const big = of(26.1 * 1024 * 1024);
+    expect(big[0]).toMatch(/^Wrote Big\.city\.html \(26\.1 MB\)/);
+    expect(big).toContain("  It is a large file (26.1 MB): a browser takes a while to open it, and mail or chat may refuse it; share it as a file (a drive or a share).");
+    expect(big.at(-1)).toMatch(/straight from disk/);
+    expect(of(LARGE_PAGE_BYTES).join("\n")).not.toMatch(/large file/);
+    expect(of(LARGE_PAGE_BYTES + 1).join("\n")).toMatch(/large file \(20\.0 MB\)/);
+  });
+
+  it("says in the help that zoning reasons and tour texts go into the page", () => {
+    expect(helpText("1.0.0", { platform: "linux", viaNpx: false })).toContain("The page also holds your zoning reasons and the texts of the tours.");
   });
 
   it("resolves a tour's refs to IDs, leaves out what is gone, and frames instead of opening the code", () => {
@@ -207,7 +263,12 @@ describe("codecivitas city export: the city from a server", () => {
     expect(city.tours[0]!.tour.stations[0]!.scene.select).toEqual([typed.id]);
 
     // The page reads it as it is written, and its bridge answers from it without a server.
-    const files = cityFiles(readCityFile(JSON.stringify(city)));
+    // Written in parts of 64 kB here, so in several.
+    const parts = cityPartsOfPage(cityPage(`<head>${CITY_PAGE_MARK}</head>${CITY_DATA_SLOT}`, city, 64 * 1024).join(""));
+    expect(parts.length).toBeGreaterThan(1);
+    const read = await readCityParts(parts);
+    expect(read).toEqual(JSON.parse(json));
+    const files = cityFiles(read);
     const heard: ServerMessage[] = [];
     const capabilities: ViewCapabilities = { host: "widget", webgl: true, toolCalls: false, speech: false, tours: true };
     const bridge = new CityBridge({ capabilities, load: async (path) => files.get(path), logic: { searchMembers, withUncertainReasons } });

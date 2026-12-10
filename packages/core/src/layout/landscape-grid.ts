@@ -22,13 +22,44 @@ export const GRID_GREED = 1.2;
  * The arrays per state of `gridRoute` (cost of the move out of a point in a direction, cost so far, where a state came
  * from), kept from one search to the next instead of allocated and filled for each: a search sees only the entries
  * stamped with its own number. A layout runs tens of searches over up to some ten thousand states, of which a search
- * reaches a few thousand. Grown as needed; one search at a time (`gridRoute` does not nest).
+ * reaches a few thousand. Grown as needed; one search at a time (`gridRoute` does not nest). Arrays for more than
+ * `GRID_SCRATCH_KEPT` states are let go once the work that searched is done (the layout runs at a stretch, and its
+ * searches share them): a large solution's grids would otherwise hold some hundred MB for as long as the process runs.
+ * Letting them go after each search made such a layout a third slower.
  */
 const scratch = { size: 0, stamp: 0, move: new Float64Array(0), moveStamp: new Uint32Array(0), cost: new Float64Array(0), costStamp: new Uint32Array(0), from: new Int32Array(0) };
+let releasing = false;
+
+/** States whose arrays are kept from one layout to the next (about 28 MB). */
+export const GRID_SCRATCH_KEPT = 1 << 20;
+
+// Available in browsers and Node; declared here because core uses no DOM or Node typings.
+declare const queueMicrotask: (task: () => void) => void;
+
+/** The number of states the kept arrays hold (tests). */
+export const gridScratchSize = (): number => scratch.size;
+
+/** Lets the arrays go when they are larger than kept; a later search makes them anew. */
+function releaseGridScratch(): void {
+  releasing = false;
+  if (scratch.size <= GRID_SCRATCH_KEPT) return;
+  scratch.size = 0;
+  scratch.stamp = 0;
+  scratch.move = new Float64Array(0);
+  scratch.moveStamp = new Uint32Array(0);
+  scratch.cost = new Float64Array(0);
+  scratch.costStamp = new Uint32Array(0);
+  scratch.from = new Int32Array(0);
+}
 
 function gridScratch(states: number): typeof scratch {
   if (states > scratch.size) {
     const size = Math.max(states, 2 * scratch.size);
+    if (size > GRID_SCRATCH_KEPT && !releasing) {
+      // After the work at hand: its later searches still use them.
+      releasing = true;
+      queueMicrotask(releaseGridScratch);
+    }
     scratch.size = size;
     scratch.move = new Float64Array(size);
     scratch.moveStamp = new Uint32Array(size);

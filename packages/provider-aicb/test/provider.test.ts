@@ -484,6 +484,36 @@ describe("AICB 0.5.530.210 and .211", () => {
     expect((await p.exportModel({ solution, outputPath: out })).unchanged).toBe(true);
   });
 
+  it("exports again after a map written while an export ran, though AICB says nothing changed", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "codecivitas-aicb-"));
+    const solution = join(dir, "Shop.unchanged.sln");
+    const out = join(dir, "a.model.json");
+    const p = await AicbProvider.start(launch({ FAKE_AICB_VERSION: "0.5.530.211", FAKE_AICB_REVISION: "1", FAKE_AICB_EXPORT_DELAY_MS: "400" }), { exportOnly: false });
+    providers.push(p);
+    await p.exportModel({ solution, outputPath: out });
+    await p.applyDomainRules(solution, "[]");
+    // The export after the first map runs; a second map is written while it runs, after it read the first.
+    let writing: Promise<unknown> | null = null;
+    let written = false;
+    await p.exportModel(
+      { solution, outputPath: out },
+      {
+        onProgress: () => {
+          writing ??= p.applyDomainRules(solution, RULES).then(() => (written = true));
+        },
+      },
+    );
+    expect(written).toBe(true);
+    await writing;
+    expect(model(out).export).toBe(2);
+    // The second map is not in the file yet: the next export writes it again.
+    const after = await p.exportModel({ solution, outputPath: out });
+    expect(after.unchanged).toBeUndefined();
+    expect(model(out).export).toBe(3);
+    expect((JSON.parse(readFileSync(out, "utf8")) as { domainRules: unknown[] }).domainRules).toHaveLength(1);
+    expect((await p.exportModel({ solution, outputPath: out })).unchanged).toBe(true);
+  });
+
   it("refuses a map that is no array and an AICB before 0.5.530.210", async () => {
     const p = await start({ FAKE_AICB_VERSION: "0.5.530.211" });
     await expect(p.applyDomainRules("Shop.sln", '{"domain":"x"}')).rejects.toMatchObject({ code: "config-failed" });

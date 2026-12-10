@@ -28,7 +28,7 @@ import {
   type TrailPlacer,
 } from "@codecivitas/core";
 import { TrailFolder } from "./trail-folder.js";
-import type { SiblingFilter } from "./trail-siblings.js";
+import { SiblingReaders, type SiblingFilter } from "./trail-siblings.js";
 
 export const TIMELINE_PUBLISH_MS = 250;
 /** Raw lines kept to build the timeline anew (when the server's own AICB is known later). */
@@ -89,6 +89,8 @@ export class ServerTimeline {
   private folder: TrailFolder<TimelineReadLine> | null = null;
   /** The folders of other copies of the solution (`trail-siblings.ts`), and what of them belongs to this one. */
   private siblings = new Map<string, TrailFolder<TimelineReadLine>>();
+  /** Their readers, kept while what they read is still shown; made with the folder followed. */
+  private siblingReaders: SiblingReaders<TrailFolder<TimelineReadLine>> | null = null;
   private siblingFilter: SiblingFilter | null = null;
   private timeline = new AgentTimeline();
   private raw: Raw[] = [];
@@ -116,6 +118,7 @@ export class ServerTimeline {
     if (this.closed) return;
     this.folder = folder === null ? null : new TrailFolder(folder, { list: sortTimelineFiles, reader: new TimelineReader(), firstWithinMs: this.horizon });
     this.siblings = new Map();
+    this.siblingReaders = new SiblingReaders((path) => new TrailFolder(path, { list: sortTimelineFiles, reader: new TimelineReader(), firstWithinMs: this.horizon }, false), this.horizon);
     this.siblingFilter = null;
     this.watching = folder !== null;
     this.timeline = new AgentTimeline();
@@ -132,11 +135,9 @@ export class ServerTimeline {
 
   /** The folders of other copies of the solution to read too (the trail looks for them), with what of them is taken. */
   siblingFolders(paths: readonly string[], filter: SiblingFilter): void {
-    if (this.closed || !this.folder) return;
+    if (this.closed || !this.folder || !this.siblingReaders) return;
     this.siblingFilter = filter;
-    const next = new Map<string, TrailFolder<TimelineReadLine>>();
-    for (const path of paths) next.set(path, this.siblings.get(path) ?? new TrailFolder(path, { list: sortTimelineFiles, reader: new TimelineReader(), firstWithinMs: this.horizon }, false));
-    this.siblings = next;
+    this.siblings = this.siblingReaders.update(paths, this.options.now());
   }
 
   /** Reads what the event files gained; true when more bytes wait. */
@@ -184,7 +185,8 @@ export class ServerTimeline {
         : !this.options.isOwn({ ...(r.line.client !== undefined ? { client: r.line.client } : {}), session: r.line.session, track: r.track }),
     );
     if (this.raw.length === before) return;
-    this.timeline = new AgentTimeline();
+    // The processes seen gone stay gone in the timeline built anew.
+    this.timeline = new AgentTimeline(this.timeline.endedTracks());
     for (const r of this.raw) {
       if (r.kind === "event") this.timeline.addEvent(r.read);
       else this.timeline.addFootprint({ line: r.line, track: r.track });

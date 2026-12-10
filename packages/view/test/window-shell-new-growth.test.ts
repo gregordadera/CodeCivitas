@@ -185,6 +185,10 @@ describe("grown anew in the window", () => {
   it("has a button in the tab Chronicle", async () => {
     await palette("What changed since your last visit");
     await until(() => $("panel-body").textContent?.includes("Let the new buildings grow"), "the tab Chronicle");
+    // The line under a name wraps to two lines at most in the narrow panel; its whole text is its tip.
+    const subs = [...$("panel-body").querySelectorAll<HTMLElement>(".item.chronicle-row .t span")];
+    expect(subs.length).toBeGreaterThan(0);
+    for (const s of subs) expect(s.title).toBe(s.textContent);
     const b = buttonIn($("panel-body"), "Let the new buildings grow");
     expect(b.title).toMatch(/^The 4 buildings that are new since your last visit \(.+\) sink and grow again; the others stand$/);
     grows.length = 0;

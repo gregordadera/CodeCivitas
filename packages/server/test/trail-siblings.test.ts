@@ -1,13 +1,14 @@
 // Footprints and events of another copy of the same solution: an agent that works in a git worktree opens the window on
 // the worktree's copy, while its AICB writes into the trail folder of the main checkout its entry names. Real files in
 // a temp home: a repository with a worktree nested in it, as the Claude desktop app makes them.
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { Model, TimelineLine, TrailLine, TypeNode } from "@codecivitas/core";
+import { ServerTimeline } from "../src/timeline.js";
 import { ServerTrail, trailFolderFor } from "../src/trail.js";
-import { repositoryOf, SiblingFilter, siblingTrailFolders } from "../src/trail-siblings.js";
+import { repositoryOf, SiblingFilter, SiblingReaders, siblingTrailFolders, TRAIL_SIBLINGS_KEPT } from "../src/trail-siblings.js";
 
 const closers: (() => unknown)[] = [];
 afterEach(async () => {
@@ -78,6 +79,58 @@ describe("the trail folders of other copies of a solution", () => {
     const inMain = new SiblingFilter(main);
     expect(inMain.event(agent(repo), "agent:x")).toBe(true);
     expect(inMain.event(agent(wt), "agent:x")).toBe(false);
+  });
+
+  it("reads a sibling that dropped out of the newest and came back from where it was, never again from its start", () => {
+    const home = temp();
+    const own = join(home, "own");
+    const sibling = join(home, "sibling");
+    mkdirSync(own);
+    mkdirSync(sibling);
+    const solution = join(home, "src", "App.sln");
+    const now = Date.now();
+    const at = (ms: number) => new Date(now - 60_000 + ms).toISOString();
+    const a = { source: "aicb", session: "aaaaaaaaaaaaaaaa", pid: 4242, client: "claude-code", solution: slash(solution), tool: "find_symbol", asked: ["Mixer"] };
+    const call = (id: string, from: number) => lines([
+      { ev: 1, t: at(from), kind: "start", call: id, ...a },
+      { ev: 1, t: at(from + 50), kind: "end", call: id, ...a, ok: true, ms: 50 },
+    ]);
+    const file = join(sibling, `${stemOf(4242, now - 61_000)}.events.ndjson`);
+    writeFileSync(file, call("1", 0));
+    const timeline = new ServerTimeline({ publish: () => {}, now: () => Date.now(), alive: () => false, isOwn: () => false, placer: () => null, publishMs: 0 });
+    closers.push(() => timeline.close());
+    timeline.watch(own);
+    const filter = new SiblingFilter(solution);
+    const calls = () => {
+      timeline.flush();
+      return timeline.message().timeline!.entries.map((e) => e.id.split("|").pop());
+    };
+    timeline.siblingFolders([sibling], filter);
+    expect(calls()).toEqual(["1"]);
+    // Sixteen siblings changed later: this one is not among the newest for a while, and then again.
+    timeline.siblingFolders([], filter);
+    calls();
+    appendFileSync(file, call("2", 100));
+    timeline.siblingFolders([sibling], filter);
+    expect(calls()).toEqual(["2", "1"]);
+  });
+
+  it("keeps the reader of a sibling out of the newest while what it read is shown, and a bounded number of them", () => {
+    let made = 0;
+    const readers = new SiblingReaders((path) => ({ path, n: ++made }), 1000);
+    const first = readers.update(["a", "b"], 0).get("a");
+    expect(readers.update(["b"], 500).get("a")).toBeUndefined();
+    expect(readers.update(["a", "b"], 900).get("a")).toBe(first);
+    // Not among the siblings for longer than kept: made anew.
+    readers.update(["b"], 1000);
+    readers.update(["b"], 2001);
+    expect(readers.update(["a"], 2002).get("a")).not.toBe(first);
+    // At most TRAIL_SIBLINGS_KEPT: the ones seen longest ago go.
+    const many = Array.from({ length: TRAIL_SIBLINGS_KEPT + 1 }, (_, i) => `s${i}`);
+    const kept = readers.update([many[0]!], 3000).get(many[0]!);
+    for (const path of many.slice(1)) readers.update([path], 3001);
+    expect(readers.update([many[0]!], 3002).get(many[0]!)).not.toBe(kept);
+    expect(readers.update([many.at(-1)!], 3003).get(many.at(-1)!)!.n).toBe(made - 1);
   });
 
   it("shows in the worktree's window what its agent did, though its AICB writes into the main checkout's folder", async () => {

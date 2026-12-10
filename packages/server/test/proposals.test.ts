@@ -33,10 +33,13 @@ describe("proposal store", () => {
     const a = store.create({ ...RENAME, origin: "user" }, shop(), { by: "agent", agent: "  Codex\n" });
     expect(a.proposal.origin).toBe("agent");
     expect(a.agent).toBe("Codex");
+    expect(a.replaced).toBeUndefined();
     const b = store.create(RENAME, shop(), { by: "agent", agent: "Codex" });
     expect(store.list().map((x) => x.id)).toEqual([b.id]);
+    // The draft it replaced is named, so what was said of it (a provider check) goes with it.
+    expect(b.replaced).toBe(a.id);
     // The user's own draft with the same steps is a draft of its own.
-    store.create(RENAME, shop(), { by: "user" });
+    expect(store.create(RENAME, shop(), { by: "user" }).replaced).toBeUndefined();
     expect(store.list()).toHaveLength(2);
   });
 

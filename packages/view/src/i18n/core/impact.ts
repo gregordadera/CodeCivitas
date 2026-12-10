@@ -167,7 +167,7 @@ export function impactTestsOutside(city: CityPackage, r: ImpactResult, tests: Im
   }
   if (!tests || tests.outside.length === 0) return null;
   const items = impactOutsideItems(city, tests).map((x) =>
-    x.kind === "method" ? x.label : `${x.count === 1 ? "eine Testmethode" : x.count > 1 ? `${fmt(x.count)} Testmethoden` : "Testmethoden"} von ${x.label}`,
+    x.kind === "method" ? x.label : `${x.atLeast ? `mindestens ${fmt(x.count)} ${x.count === 1 ? "Testmethode" : "Testmethoden"}` : x.count === 1 ? "eine Testmethode" : x.count > 1 ? `${fmt(x.count)} Testmethoden` : "Testmethoden"} von ${x.label}`,
   );
   const list = namesWithMoreDe(items, items.length, 3, { case: "acc", gender: "f" });
   const one = tests.outside.length === 1;
@@ -180,7 +180,7 @@ export function impactTestsOutside(city: CityPackage, r: ImpactResult, tests: Im
   return `Das Analysewerkzeug ordnet der Auswahl ${list} zu; ${where}${unlistedDe(tests)}`;
 }
 
-/** Core's `impactUnlistedText` in German: the list of mapped tests is capped. */
+/** Core's `impactUnlistedText` in German: the model does not name every mapped test class. */
 function unlistedDe(tests: ImpactTestTypes): string {
   if (tests.unlisted <= 0) return "";
   return `; das Modell nennt nur einen Teil der zugeordneten Tests (${tests.unlisted === 1 ? "1 weiterer ist" : `${fmt(tests.unlisted)} weitere sind`} nicht genannt)`;

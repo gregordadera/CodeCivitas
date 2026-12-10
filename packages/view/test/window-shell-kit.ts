@@ -53,6 +53,11 @@ export class HubBridge implements Bridge {
     return () => this.connectionHandlers.delete(handler);
   }
 
+  /** A message as if the server sent it, at once (a city the server never had, say). */
+  receive(message: ServerMessage): void {
+    this.messageHandlers.forEach((h) => h(message));
+  }
+
   close(): void {
     if (this.viewId) this.server.hub.detach(this.viewId);
     this.viewId = null;

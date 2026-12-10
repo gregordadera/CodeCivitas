@@ -208,17 +208,21 @@ export function setupToursPanel(ctx: WindowContext): void {
           body.append(h(doc, "div", { cls: "row-item" }, item(title, known ? w(known[1]) : "", () => startTour(b.name), { hint: w("playFromStart", { title }), pressed: running })));
         }
       }
-      // The curated tours of the solution (`.codecivitas/tours/`), read and checked by the server.
-      section(body, w("savedTours"));
+      // The curated tours of the solution (`.codecivitas/tours/`), read and checked by the server. A page that cannot
+      // save (a city as one HTML file) carries them to play only: the user's own tours, without the note and the pencil.
       const rows = tourFileRows(app.tourFiles);
-      if (lacks("save")) body.append(para(bridge.limits!.note("save"), "muted"));
+      const carried = lacks("save") && rows.length > 0;
+      section(body, carried ? w("ownTours") : w("savedTours"));
+      if (lacks("save")) {
+        if (!carried) body.append(para(bridge.limits!.note("save"), "muted"));
+      }
       // "New tour" above offers the request for the agent and composing one.
       else if (rows.length === 0) body.append(para(nw("noSaved")));
       rows.forEach((r, i) => {
         const running = tour?.file === r.name && tour.state !== "ended";
         const play = item(`${r.agent ? "✦ " : ""}${r.title}`, r.detail, () => startTour(r.name), { hint: w("playFromStart", { title: r.title }), pressed: running });
-        const edit = button(doc, "✎", () => editTourFile(r.name), { cls: "remove", title: ew("editFile", { title: r.title }), attrs: { "aria-label": ew("editFile", { title: r.title }) } });
-        body.append(h(doc, "div", { cls: "row-item" }, play, edit));
+        const edit = carried ? null : button(doc, "✎", () => editTourFile(r.name), { cls: "remove", title: ew("editFile", { title: r.title }), attrs: { "aria-label": ew("editFile", { title: r.title }) } });
+        body.append(edit ? h(doc, "div", { cls: "row-item" }, play, edit) : h(doc, "div", { cls: "row-item" }, play));
         // The check of the file, as `codecivitas tours check` prints it.
         for (const warning of [...r.warnings, ...fileCheckLines(app.tourFiles[i]!)]) body.append(para(warning, "note warn"));
       });

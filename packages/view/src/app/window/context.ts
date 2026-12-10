@@ -65,7 +65,7 @@ export interface WindowContext {
   // window.ts
   readonly doc: Document;
   /** What the parts read of the `WindowOptions` of `startWindow`. */
-  readonly options: { readonly guide?: PracticeStart };
+  readonly options: { readonly guide?: PracticeStart; readonly token?: string };
   readonly $: <T extends HTMLElement>(id: string) => T;
   readonly canvas: HTMLCanvasElement;
   readonly overlay: HTMLElement;

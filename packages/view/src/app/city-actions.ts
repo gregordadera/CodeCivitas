@@ -9,7 +9,9 @@
  *
  * - **One request of a kind at a time.** A second press while one is on its way does nothing; the button shows that
  *   it waits. A new analysis counts as answered once the status says it runs (`freshness.running`), or after
- *   `ASK_TIMEOUT_MS` when nothing came, so the button never stays locked.
+ *   `ASK_TIMEOUT_MS` when nothing came, so the button never stays locked. While one runs or a city is built, the
+ *   server keeps the ask (`reanalyze.queued`) and the window says that the new analysis follows; older servers refuse
+ *   it as `busy`.
  * - **Surveying asks first, its undo does not.** Surveying anew moves every building once (the user's picture of the
  *   city changes); its undo only puts back what the user had a moment ago.
  * - **What the city was laid out from is the server's.** Whether undo is still possible, whether a fresh layout would
@@ -18,7 +20,7 @@
  *   `no-model`); `failed` and unknown codes add the server's own reason.
  */
 
-import type { LandSize, ModelStatus, ResurveyInfo, ServerMessage, ViewMessage } from "@codecivitas/core";
+import type { LandSize, ModelStatus, NewRulesInfo, ResurveyInfo, ServerMessage, ViewMessage } from "@codecivitas/core";
 import { formatTime, messages } from "../i18n/i18n.js";
 import { resurveyFresh } from "./status-fields.js";
 
@@ -92,6 +94,14 @@ const m = messages("city.actions", {
   noModel: { en: "There is no city to survey yet.", de: "Es gibt noch keine Stadt zum Vermessen." },
   failed: { en: "Surveying anew failed; the city stays as it was. ({message})", de: "Neu vermessen ist gescheitert; die Stadt bleibt, wie sie war. ({message})" },
   undoFailed: { en: "Undoing the survey failed; the city stays as it is. ({message})", de: "Rückgängig ist gescheitert; die Stadt bleibt, wie sie ist. ({message})" },
+  newRules: {
+    en: "This version of CodeCivitas lays out cities by new rules, so the city was laid out anew. Zoning, bookmarks, tours, the to-do list and notes stay, and the buildings keep their order in each district, trades by hand included; a building moved onto free land by hand stands among its neighbours again. The old city plan is kept as {file} in plans/ of your CodeCivitas home.",
+    de: "Diese Version von CodeCivitas legt Städte nach neuen Regeln an, deshalb wurde die Stadt neu angelegt. Zonierung, Lesezeichen, Touren, Merkliste und Vermerke bleiben, und die Gebäude behalten ihre Reihenfolge im Viertel, auch von Hand getauschte; ein von Hand auf freies Land gerücktes Gebäude steht wieder zwischen seinen Nachbarn. Der alte Stadtplan liegt als {file} in plans/ deines CodeCivitas-Home.",
+  },
+  newRulesUnread: {
+    en: "This version of CodeCivitas lays out cities by new rules and could not read the old city plan, so the city was laid out anew, as at its first analysis. Zoning, bookmarks, tours, the to-do list and notes stay. The old city plan is kept as {file} in plans/ of your CodeCivitas home.",
+    de: "Diese Version von CodeCivitas legt Städte nach neuen Regeln an und konnte den alten Stadtplan nicht lesen, deshalb wurde die Stadt neu angelegt wie bei ihrer ersten Analyse. Zonierung, Lesezeichen, Touren, Merkliste und Vermerke bleiben. Der alte Stadtplan liegt als {file} in plans/ deines CodeCivitas-Home.",
+  },
 });
 
 /** A request of the window that got no answer for this long counts as answered (the button is free again). */
@@ -109,7 +119,11 @@ export type CityActionKind = "reanalyze" | "resurvey" | "undo";
 export type CityActionNote =
   | { kind: "surveyed"; info: ResurveyInfo; text: string }
   | { kind: "undone"; info: ResurveyInfo; text: string }
-  | { kind: "refused"; action: CityActionKind; code: string; message: string; text: string };
+  | { kind: "refused"; action: CityActionKind; code: string; message: string; text: string }
+  /** The new analysis follows once the running one ends (`after: "analysis"`) or the city is shown (`"city"`). */
+  | { kind: "queued"; action: "reanalyze"; after: string; message: string; text: string }
+  /** The city was laid out anew because its plan was made under other layout rules (`status.resurvey.newRules`); said once. */
+  | { kind: "newRules"; info: NewRulesInfo; text: string };
 
 export class CityActions {
   private readonly pending = new Map<string, { kind: CityActionKind; at: number }>();
@@ -120,6 +134,8 @@ export class CityActions {
   private readonly answered = new Map<string, number>();
   /** Resurveys and undos asked longer than `ASK_TIMEOUT_MS` ago without an answer: still heard (`LATE_ANSWER_MS`). */
   private readonly late = new Map<string, { kind: CityActionKind; at: number }>();
+  /** When the city was laid out anew by new layout rules, as this window said it (`status.resurvey.newRules.at`). */
+  private newRulesSaid: string | null = null;
 
   constructor(
     private readonly send: (m: ViewMessage) => void,
@@ -174,8 +190,16 @@ export class CityActions {
     return this.ask("undo", { type: "resurveyUndo" });
   }
 
-  /** A new status: a new analysis that runs answers "Analyse again". */
+  /**
+   * A new status: a new analysis that runs answers "Analyse again"; a city laid out anew by new layout rules is said
+   * once (`resurvey.newRules`).
+   */
   statusChanged(status: ModelStatus): void {
+    const relaid = status.state === "ready" ? status.resurvey?.newRules : undefined;
+    if (relaid && typeof relaid.at === "string" && relaid.at !== this.newRulesSaid) {
+      this.newRulesSaid = relaid.at;
+      this.changed({ kind: "newRules", info: relaid, text: newRulesText(relaid) });
+    }
     if (!status.freshness?.running && status.state === "ready") return;
     let any = false;
     const now = this.now();
@@ -191,7 +215,15 @@ export class CityActions {
 
   /** Takes the answers of the server to these requests; true if `m` was one. */
   receive(m: ServerMessage): boolean {
-    if ((m.type !== "resurveyed" && m.type !== "error") || m.requestId === undefined) return false;
+    if ((m.type !== "resurveyed" && m.type !== "error" && m.type !== "reanalyze.queued") || m.requestId === undefined) return false;
+    if (m.type === "reanalyze.queued") {
+      // Kept on the server: news also after a status that said one runs (that one has not the changes since).
+      const ours = this.answered.delete(m.requestId) || this.pending.get(m.requestId)?.kind === "reanalyze";
+      if (!ours) return false;
+      this.pending.delete(m.requestId);
+      this.changed({ kind: "queued", action: "reanalyze", after: m.after, message: m.message, text: m.message });
+      return true;
+    }
     if (this.answered.delete(m.requestId)) return true;
     const p = this.pending.get(m.requestId) ?? this.late.get(m.requestId);
     if (!p) return false;
@@ -226,6 +258,11 @@ export function surveyedText(info: ResurveyInfo): string {
   const head = info.moved === 0 ? (groups > 0 ? m("groupsOnly", { count: groups }) : ways > 0 ? null : m("nothingMoved")) : m("done", { count: info.moved, buildings: info.buildings });
   const parts = [head, info.moved > 0 && groups > 0 ? m("groupsMoved", { count: groups }) : null, ways > 0 ? m("waysMoved", { count: ways }) : null];
   return parts.filter((p): p is string => p !== null).join(" ");
+}
+
+/** The city laid out anew by new layout rules: what stayed and where the old city plan lies. */
+export function newRulesText(info: NewRulesInfo): string {
+  return m(info.arranged === true ? "newRules" : "newRulesUnread", { file: info.backup });
 }
 
 /** "Survey undone: the city stands as before (5,089 buildings moved back)." */

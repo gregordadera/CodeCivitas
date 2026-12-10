@@ -35,6 +35,7 @@ import {
   overlayLine,
   parseUnifiedDiff,
   PlaceIndex,
+  plainLine,
   proposalChangeSet,
   readChangeSetAnswer,
   readReviewAnswer,
@@ -122,13 +123,19 @@ class LiveError extends Error {
   constructor(
     readonly code: string,
     message: string,
+    /** For the window's own words (`not-found`): the name asked and AICB's nearest suggestion. */
+    readonly about?: { name: string; nearest?: string },
   ) {
     super(message);
   }
 }
 
 const TOOL_OF: Record<LiveCallKind, string> = { diagnostics: "get_diagnostics", explain: "explain_symbol", review: "review_context", usages: "find_usages", evaluate: "evaluate_change_set" };
-const fail = (e: unknown): { code: string; message: string } => ({ code: (e as { code?: string }).code ?? "failed", message: (e as Error).message });
+const fail = (e: unknown): { code: string; message: string; name?: string; nearest?: string } => ({
+  code: (e as { code?: string }).code ?? "failed",
+  message: (e as Error).message,
+  ...(e instanceof LiveError && e.about ? { name: e.about.name, ...(e.about.nearest ? { nearest: e.about.nearest } : {}) } : {}),
+});
 
 /** Per model: the names and places, built once. */
 const namesCache = new WeakMap<Model, SymbolNames>();
@@ -320,12 +327,19 @@ export class LiveCalls {
 
   /** A review and the checks answer for the code as it was: marked so. */
   private markOld(): boolean {
+    const review = this.markReviewOld();
+    return this.markChecksOld() || review;
+  }
+
+  private markReviewOld(): boolean {
+    if (!this.review || this.review.outdated) return false;
+    this.review = { ...this.review, outdated: true };
+    this.host.reviewChanged();
+    return true;
+  }
+
+  private markChecksOld(): boolean {
     let changed = false;
-    if (this.review && !this.review.outdated) {
-      this.review = { ...this.review, outdated: true };
-      changed = true;
-      this.host.reviewChanged();
-    }
     for (const [id, e] of this.evaluations) {
       if (e.outdated) continue;
       this.evaluations.set(id, { ...e, outdated: true });
@@ -367,8 +381,18 @@ export class LiveCalls {
     const store = this.host.store();
     if (!store) return;
     if (this.diagnostics && this.lastAnswer) this.diagnostics = { ...this.diagnostics, ...this.placeDiagnostics(this.lastAnswer, store) };
-    if (newAnalysis && this.review && this.reviewModel !== (store.model.source.revision ?? "")) this.markOld();
+    // A check answers for the code and the model it was made on: a new analysis makes it outdated in any case. A review
+    // of the same revision still names the same changed places.
+    if (newAnalysis) {
+      this.markChecksOld();
+      if (this.reviewModel !== (store.model.source.revision ?? "")) this.markReviewOld();
+    }
     this.publish();
+  }
+
+  /** Another model is shown than the one a call took its names from (a new analysis came while it waited or ran). */
+  private modelChanged(store: LiveStore): boolean {
+    return this.host.store()?.model !== store.model;
   }
 
   // --- running a call --------------------------------------------------------------------------------------------
@@ -570,9 +594,17 @@ export class LiveCalls {
         ask = names.askName(id, { declarations: provider.selectsDeclarations === true })!;
         answer = await usagesOf(ask.name);
       }
+      // A new analysis was shown while the call waited or ran: names, places and IDs below are of the old one.
+      if (this.modelChanged(store)) throw new LiveError("outdated", "A new analysis was shown while the analysis provider answered: ask again.");
       const index = new PlaceIndex(store.model, store.solutionDir ? { solutionDir: store.solutionDir } : {});
       const read = readUsagesAnswer(answer.value, names, index);
       if (!read) throw new LiveError("call-failed", "The answer of find_usages could not be read.");
+      // A name AICB does not know (still, by the plain name too) has no users to count: never "nobody uses it".
+      if (!read.found) {
+        const about = { name: plainLine(ask.name, 160), ...(read.nearest ? { nearest: plainLine(read.nearest, 160) } : {}) };
+        const nearest = about.nearest ? ` (the nearest it knows: ${about.nearest})` : "";
+        throw new LiveError("not-found", `The analysis provider does not know ${about.name}${nearest}, so it cannot say who uses it. A new analysis may help.`, about);
+      }
       const member = names.members.byId.get(id);
       const typeId = member ? member.type : id;
       const label = (t: string, m?: string) => {
@@ -656,9 +688,9 @@ export class LiveCalls {
           for (const id of asked) {
             const row = places.get(id);
             if (!row) continue;
-            done.add(id);
             const fallback = missed && !plain.has(name) && name.includes("(") ? names.askName(id, { declarations: asking.declarations }) : null;
             if (fallback) {
+              // Not done yet: only the answer to the plain name answers the row (a cancel before it leaves it unanswered).
               let list = request.idsByName[fallback.name];
               if (!list || !plain.has(fallback.name)) {
                 plain.add(fallback.name);
@@ -668,8 +700,10 @@ export class LiveCalls {
                 else batches.push([fallback.name]);
               }
               list.push(id);
-              delete row.notAnswered;
-            } else if (missed) row.notAnswered = true;
+              continue;
+            }
+            done.add(id);
+            if (missed) row.notAnswered = true;
             else {
               delete row.notAnswered;
               applyEntry(row, entry!, store);
@@ -682,7 +716,8 @@ export class LiveCalls {
       for (const row of review.rows) if (!done.has(row.memberId ?? row.typeId)) row.notAnswered = true;
       if (cancelled) review.partial = true;
       review.rows = orderReview(review.rows).slice(0, REVIEW_ROWS_MAX);
-      if (saved !== this.saves) review.outdated = true;
+      // A save, or a new analysis shown while it ran (the rows name places of the model it started with).
+      if (saved !== this.saves || this.modelChanged(store)) review.outdated = true;
       if (this.solution !== solution) return { kind: "done", what: "review" };
       this.review = review;
       this.reviewModel = store.model.source.revision ?? "";
@@ -870,7 +905,7 @@ export class LiveCalls {
       }
       // A file of the change set saved while the call ran: the verdict is about the text read before.
       const changedNow = set.changes.some((c) => texts.has(slash(c.filePath)) && read(c.filePath) !== texts.get(slash(c.filePath)));
-      if (saved !== this.saves || changedNow) out.outdated = true;
+      if (saved !== this.saves || changedNow || this.modelChanged(store)) out.outdated = true;
       keep(out);
       this.host.log?.(`proposal #${proposalId} checked: ${out.resultText}${out.compile ? `, ${out.compile.introducedCount} new compile errors` : ""} in ${answer.ms} ms`);
       return { kind: "done", what: "evaluate" };

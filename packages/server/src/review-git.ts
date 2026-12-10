@@ -11,10 +11,11 @@
  *   uncommitted work counts (`uncommitted`), said as such.
  * - **The working tree, not HEAD**: saved but uncommitted work is in the analysis too, so it is in the diff; untracked
  *   source files count whole.
- * - **Bounded**: the diff is read up to `REVIEW_DIFF_BYTES`; more is cut and said.
+ * - **Bounded**: the diff is read up to `REVIEW_DIFF_BYTES`; more is cut at the end of the last whole file block, Git
+ *   is stopped there, and it is said (`BoundedDiff`).
  */
 
-import { gitChanges, openRepo, recheckRepo, runGit, type GitRepo } from "./source-git.js";
+import { gitChanges, openRepo, recheckRepo, runGit, type GitRepo, type GitRun } from "./source-git.js";
 
 export const REVIEW_DIFF_BYTES = 16 * 1024 * 1024;
 const BASES = ["origin/main", "main", "origin/master", "master", "origin/develop", "develop", "origin/dev", "dev"];
@@ -35,7 +36,38 @@ export interface ReviewDiff {
 
 export class ReviewGitError extends Error {}
 
-async function call(repo: GitRepo, args: string[], timeoutMs: number, onChunk?: (s: string) => void): Promise<{ code: number | null; stdout: string }> {
+/** How Git begins the block of a file in a diff. */
+const BLOCK_START = "diff --git ";
+
+/**
+ * A diff read in chunks up to a limit. The first chunk that does not fit ends it: the text is cut back to the end of
+ * the last whole file block (`diff --git`), so no half block is read and no later hunk is credited to the file before
+ * the gap; nothing after it is taken, and `add` answers false so Git can be stopped.
+ */
+export class BoundedDiff {
+  text = "";
+  truncated = false;
+
+  constructor(private readonly limit: number) {}
+
+  /** Takes a chunk; false once the limit was reached (this chunk and all after it are left out). */
+  add(chunk: string): boolean {
+    if (this.truncated) return false;
+    if (this.text.length + chunk.length <= this.limit) {
+      this.text += chunk;
+      return true;
+    }
+    this.truncated = true;
+    // The block that crosses the limit is incomplete: the text ends before it, on the newline that ends the last whole
+    // one (a block whose newline is the last character within the limit is whole).
+    const head = (this.text + chunk).slice(0, this.limit + BLOCK_START.length);
+    const cut = head.lastIndexOf(`\n${BLOCK_START}`);
+    this.text = cut < 0 ? "" : head.slice(0, cut + 1);
+    return false;
+  }
+}
+
+async function call(repo: GitRepo, args: string[], timeoutMs: number, onChunk?: (s: string) => void | "stop"): Promise<GitRun> {
   const refused = await recheckRepo(repo);
   if (refused) throw new ReviewGitError("Git is not used in this repository any more (its settings changed).");
   return runGit(repo.git, repo.cwd, args, timeoutMs, onChunk);
@@ -74,18 +106,16 @@ export async function reviewDiff(git: string, solutionDir: string, scope: Review
   if (!head || !HASH.test(head)) throw new ReviewGitError("Git could not name the last commit.");
   const branch = scope === "branch" ? await branchBase(repo, head, timeoutMs) : null;
   const commit = branch?.commit ?? head;
-  let text = "";
-  let truncated = false;
+  const diff = new BoundedDiff(REVIEW_DIFF_BYTES);
   const r = await call(
     repo,
     ["--literal-pathspecs", "diff", "--no-color", "--no-ext-diff", "--no-textconv", "--ignore-submodules=all", ...(repo.promisor ? ["--no-renames"] : []), "-U0", "--relative", "--src-prefix=a/", "--dst-prefix=b/", commit, "--", "."],
     timeoutMs,
-    (s) => {
-      if (text.length + s.length <= REVIEW_DIFF_BYTES) text += s;
-      else truncated = true;
-    },
+    (s) => (diff.add(s) ? undefined : "stop"),
   );
-  if (r.code !== 0) throw new ReviewGitError(`git diff failed (${r.code}).`);
+  // Stopped because the diff was full: Git's exit code is that of a killed process.
+  if (r.code !== 0 && !r.stopped) throw new ReviewGitError(`git diff failed (${r.code}).`);
+  const { text, truncated } = diff;
   const { status } = await gitChanges(repo, null, timeoutMs);
   // Build output that a repository without an ignore file shows as untracked is no work of the branch.
   const untracked = [...status].filter(([path, change]) => change === "added" && /\.cs$/i.test(path) && !/(^|\/)(bin|obj)\//i.test(path) && !text.includes(` b/${path}\n`)).map(([path]) => path);

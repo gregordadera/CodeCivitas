@@ -208,8 +208,8 @@ export class FlatCityRenderer implements CityRenderer {
     return this.motion.flying;
   }
 
-  grow(starts: Float32Array | null, riseSeconds = 0.8): Promise<void> {
-    return this.city.grow(starts, riseSeconds);
+  grow(starts: Float32Array | null, riseSeconds = 0.8, sinkSeconds = 0): Promise<void> {
+    return this.city.grow(starts, riseSeconds, sinkSeconds);
   }
 
   orbit(secondsPerTurn: number | null): Promise<OrbitEnd> {

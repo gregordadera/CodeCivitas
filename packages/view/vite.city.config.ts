@@ -8,7 +8,7 @@ import { thirdPartyLicenses } from "./third-party-licenses.ts";
 // The page of a city exported as one file (`codecivitas city export`): the window page with the entry `demo/city.ts`,
 // built into ONE html file that runs where it is opened, also straight from disk (`file://`), where a browser loads no
 // module and no data from beside the page. So everything is inline: the script, the worker of the lens Architecture,
-// the license texts, and a data block the command fills with a city. `pnpm build` writes the template to
+// the license texts, and a slot the command fills with the data of a city. `pnpm build` writes the template to
 // `dist/city/city.html`; the CLI bundle carries it.
 const source = (path: string) => fileURLToPath(new URL(path, import.meta.url));
 
@@ -16,13 +16,13 @@ const source = (path: string) => fileURLToPath(new URL(path, import.meta.url));
 export const CITY_PAGE = "city.html";
 
 /**
- * The data block's content in the template: the command replaces it, its only occurrence in the page, by the city as
- * gzip in base64 (a sixth of its JSON; `city-file.ts` reads it).
+ * Where the city goes in the template: the command replaces it, its only occurrence in the page, by the city's data
+ * elements, a part of its JSON in gzip in base64 each (a sixth of the JSON; `city-file.ts` reads them). A comment, so
+ * the template itself holds no element of a city.
  */
-export const CITY_DATA_SLOT = "@@CODECIVITAS_CITY_DATA@@";
+export const CITY_DATA_SLOT = "<!--@@CODECIVITAS_CITY_DATA@@-->";
 
-/** The `id`s of the data block (`city-file.ts`) and of the license texts (`demo/city.ts`). */
-const DATA_ID = "codecivitas-city";
+/** The `id` of the license texts (`demo/city.ts`). */
 const LICENSES_ID = "codecivitas-licenses";
 
 /**
@@ -127,7 +127,7 @@ function cityPage(): Plugin[] {
       },
     },
     {
-      // After the files are written: the one script goes into the page, with the data block and the licenses, and
+      // After the files are written: the one script goes into the page, with the city's slot and the licenses, and
       // every other file goes.
       name: "codecivitas-city-one-file",
       apply: "build",
@@ -150,7 +150,7 @@ function cityPage(): Plugin[] {
           "THIRD_PARTY_LICENSES.txt": read(join(dir, "THIRD_PARTY_LICENSES.txt")),
         };
         const body = [
-          `<script type="application/gzip" id="${DATA_ID}" data-encoding="base64">${CITY_DATA_SLOT}</script>`,
+          CITY_DATA_SLOT,
           `<script type="application/json" id="${LICENSES_ID}">${jsonBlock(licenses)}</script>`,
           `<script type="module">${inlineScript(chunk.code)}</script>`,
         ].join("\n    ");

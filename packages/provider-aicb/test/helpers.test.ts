@@ -13,6 +13,7 @@ import {
   EXPORT_ONLY_TOOLS,
   LIVE_NAME_MAX,
   aicbCodeOf,
+  batchCommandLine,
   findExecutable,
   probeVersion,
   sidecarPathOf,
@@ -74,6 +75,25 @@ describe("asking AICB for its version", () => {
     const slow = join(dir, "slow.mjs");
     writeFileSync(slow, "setTimeout(() => console.log('1.2.3'), 10000);\n");
     await expect(probeVersion(process.execPath, [slow], 300)).resolves.toBeNull();
+  });
+
+  it("quotes the command line of a .cmd or .bat file for cmd.exe, each part whole", () => {
+    expect(batchCommandLine("C:\\Program Files\\x\\aicb.cmd", ["--version"])).toBe('C:\\Program^ Files\\x\\aicb.cmd ^^^"--version^^^"');
+    // A quote, a trailing backslash and the characters of cmd.exe stay the argument's own.
+    expect(batchCommandLine("aicb.cmd", ['say "hi"', "dir\\", "a&b|c"])).toBe(
+      'aicb.cmd ^^^"say^^^ \\^^^"hi\\^^^"^^^" ^^^"dir\\\\^^^" ^^^"a^^^&b^^^|c^^^"',
+    );
+  });
+
+  it.runIf(process.platform === "win32")("asks a .cmd in a folder with a space in its path, its arguments whole", async () => {
+    const dir = join(mkdtempSync(join(tmpdir(), "codecivitas-probe-")), "with space & more");
+    mkdirSync(dir);
+    const expected = ["C:\\some dir\\", 'say "hi"', "a&b|c", "50%", "(x)", "--version"];
+    const script = join(dir, "answer.mjs");
+    writeFileSync(script, `console.log(JSON.stringify(process.argv.slice(2)) === ${JSON.stringify(JSON.stringify(expected))} ? "0.5.600.41+abc" : "wrong: " + JSON.stringify(process.argv.slice(2)));\n`);
+    const shim = join(dir, "aicb.cmd");
+    writeFileSync(shim, `@echo off\r\n"${process.execPath}" "${script}" %*\r\n`);
+    await expect(probeVersion(shim, ["C:\\some dir\\", 'say "hi"', "a&b|c", "50%", "(x)", "mcp"], 10_000)).resolves.toBe("0.5.600.41");
   });
 });
 

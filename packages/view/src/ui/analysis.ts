@@ -158,9 +158,18 @@ const m = messages("analysis", {
   },
   reanalyzeRunning: { en: "A new analysis is running.", de: "Eine neue Analyse läuft." },
   reanalyzeAsked: { en: "Starting …", de: "Wird gestartet …" },
+  // Older servers refuse while one runs; newer ones keep the ask (`reanalyzeQueued…`).
   reanalyzeBusy: {
     en: "An analysis runs already, or the city is still being built; try again in a moment.",
     de: "Es läuft schon eine Analyse, oder die Stadt wird noch gebaut; versuch es gleich noch einmal.",
+  },
+  reanalyzeQueuedAnalysis: {
+    en: "An analysis is running; the solution is analysed again when it ends.",
+    de: "Es läuft schon eine Analyse; die Solution wird neu analysiert, sobald sie fertig ist.",
+  },
+  reanalyzeQueuedCity: {
+    en: "The city is still being built; the solution is analysed again once it is shown.",
+    de: "Die Stadt wird noch gebaut; die Solution wird neu analysiert, sobald sie steht.",
   },
   reanalyzeNoProvider: {
     en: "Only your agent can analyse this solution again: it calls export_model.",
@@ -508,4 +517,12 @@ export function analysisCard(status: ModelStatus, city: CityPackage | null, sinc
 export function reanalyzeRefusedText(code: string, message: string): string {
   if (locale() === "en" && message) return message;
   return code === "no-provider" ? m("reanalyzeNoProvider") : code === "busy" ? m("reanalyzeBusy") : message;
+}
+
+/**
+ * What the window says when the server keeps `reanalyze` (`reanalyze.queued`): the new analysis follows when the
+ * running one ends, or once the city being built is shown. A reason this window does not know: the server's sentence.
+ */
+export function reanalyzeQueuedText(after: string, message: string): string {
+  return after === "analysis" ? m("reanalyzeQueuedAnalysis") : after === "city" ? m("reanalyzeQueuedCity") : message;
 }

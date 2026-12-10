@@ -8,6 +8,12 @@
 
 const INF = 1e20;
 
+/**
+ * Most label texts whose width is kept. Every name of every city loaded would stay otherwise; a full cache starts
+ * again, which changes no width (the glyphs and their advances stay).
+ */
+export const MEASURED_MAX = 50_000;
+
 export interface Glyph {
   /** Texture coordinates of the glyph cell. */
   u0: number;
@@ -35,6 +41,7 @@ export class GlyphAtlas {
   private readonly cutoff = 0.25;
   private readonly cell = this.fontSize + 2 * this.buffer + 8;
   private readonly glyphs = new Map<string, Glyph>();
+  /** Widths of measured texts, for the city loaded (`forgetWidths`) and at most `MEASURED_MAX` of them. */
   private readonly widths = new Map<string, number>();
   private readonly ctx: CanvasRenderingContext2D;
   private readonly gridOuter: Float64Array;
@@ -71,9 +78,20 @@ export class GlyphAtlas {
     if (w === undefined) {
       w = 0;
       for (const ch of text) w += this.glyph(ch).advance;
+      if (this.widths.size >= MEASURED_MAX) this.widths.clear();
       this.widths.set(text, w);
     }
     return w;
+  }
+
+  /** Drops the widths of the texts measured so far: a new city names other things. The glyphs stay. */
+  forgetWidths(): void {
+    this.widths.clear();
+  }
+
+  /** How many text widths are kept; for tests. */
+  get measuredCount(): number {
+    return this.widths.size;
   }
 
   glyph(ch: string): Glyph {

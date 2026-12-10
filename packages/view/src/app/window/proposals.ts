@@ -318,14 +318,19 @@ export function setupProposals(ctx: WindowContext): void {
   const renderPins = () => {
     const c = city();
     const pins = c?.stage === "full" ? todoPins(app.todos).filter((pin) => app.indexOf(pin.target) !== undefined) : [];
-    const key = `${c?.nodeCount}|${JSON.stringify(pins)}|${localeVersion()}`;
+    const key = `${app.cityNo}:${c?.nodeCount}|${JSON.stringify(pins)}|${localeVersion()}`;
     if (key !== pinKey) {
       pinKey = key;
       pinLayer.textContent = "";
       pinEls.clear();
       for (const pin of pins) {
         const i = app.indexOf(pin.target)!;
-        const el = button(doc, "", () => go(i), { cls: "todo-pin", title: `${app.labelOf(i)}\n${pin.lines.join("\n")}`, attrs: { tabindex: "-1", "aria-hidden": "true" } });
+        // The index at the click: the pin may have been drawn before the city changed under it.
+        const goPin = () => {
+          const now = app.indexOf(pin.target);
+          if (now !== undefined) go(now);
+        };
+        const el = button(doc, "", goPin, { cls: "todo-pin", title: `${app.labelOf(i)}\n${pin.lines.join("\n")}`, attrs: { tabindex: "-1", "aria-hidden": "true" } });
         for (const k of pin.kinds) {
           const flag = h(doc, "span", { text: pinLetter(k) });
           flag.style.background = TODO_COLORS[k];

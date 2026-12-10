@@ -38,7 +38,7 @@ import { checkCardLines, diagnosticsCardLines, reviewCardLines, usagesCardLine }
 import { liveCardElements, liveTools } from "../../ui/live-blocks.js";
 import { coverageCardLine, coverageDot } from "../coverage-lens.js";
 import { analysisCycleCard } from "../cycles-facts.js";
-import { entrancesView, kindsLine, testsLoadText, testsMoreText, testsView } from "../card-facts.js";
+import { entrancesView, kindsLine, testClassesLine, testClassShortName, testsLoadText, testsMoreText, testsView } from "../card-facts.js";
 import { togetherButton, togetherCard, togetherHostLine } from "../together.js";
 import { understoodCard, understoodWords, type UnderstoodAction } from "../understood.js";
 import { domainEditWords, domainEditor, draftPicks, draftsLine, refusedText } from "../domain-edit.js";
@@ -189,11 +189,12 @@ export function setupCard(ctx: WindowContext): void {
         card.append(line);
       });
     }
-    // The tests that reach it ("10 of 37 tests"); without the part an offer to load them.
-    const listed = testsView(d, (id) => {
+    // The tests that reach it ("10 of 37 tests") and their classes; without the part an offer to load them.
+    const testClassName = (id: string) => {
       const v = app.indexOf(id);
-      return v === undefined ? id.slice(id.lastIndexOf(".") + 1) : app.labelOf(v);
-    });
+      return v === undefined ? testClassShortName(id) : app.labelOf(v);
+    };
+    const listed = testsView(d, testClassName);
     if (listed && listed.rows.length > 0) {
       const box = h(doc, "details", { cls: "tests-by more" }, h(doc, "summary", { text: listed.summary, title: listed.title }));
       for (const r of listed.rows) {
@@ -202,6 +203,8 @@ export function setupCard(ctx: WindowContext): void {
       }
       if (listed.more > 0) box.append(h(doc, "div", { cls: "muted", text: testsMoreText(listed.more) }));
       card.append(box);
+      const classes = testClassesLine(d.tests, testClassName);
+      if (classes) card.append(h(doc, "div", { cls: "muted more tests test-classes", text: classes.text, title: classes.title }));
     } else if (listed) card.append(h(doc, "div", { cls: "muted more tests", text: listed.summary, title: listed.title }));
     else if (app.status.exportParts && !app.status.exportParts.testedBy && app.status.way === "provider") {
       const t = testsLoadText();

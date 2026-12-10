@@ -45,6 +45,10 @@ Every file names its format and version in the field `schema`, for example `"sch
 - Within a version, fields are only **added**. Readers ignore fields they do not know, and so should yours.
 - A change that an existing reader would notice gets a **new version** in the `schema` field, and the release notes
   name it.
+- The city plan in your CodeCivitas home (`plans/`, where every building stands) is internal. A version that lays out
+  cities by other rules lays your city out anew once: zoning, bookmarks, tours, the to-do list and notes stay, the
+  buildings keep their order in each district, and the old plan is kept beside the new one
+  (`<name>.before-new-rules.<time>.plan.json`, the last three). The window says so once.
 - Open lists (kinds of relations, kinds of notes, reasons, roots) may grow. A reader treats an unknown value as the
   description says (for example, an unknown relation kind is read like `use`) or skips it.
 
@@ -106,11 +110,16 @@ A team can keep three kinds of files in the repository, in a folder `.codecivita
   PNG, 1600 × 900, only the image chunks (no text, no time). Names: the tour's file name reduced to `a–z 0–9 . _ -`,
   lower case, with `-2`, `-3` where two tours would share a name, and a two-digit station number. `npx codecivitas
   tours pdf` prints the same document as a PDF, the pictures as JPEG inside the file.
-- **City plan:** `.codecivitas/zoning.json`, written by `npx codecivitas zoning export`. It holds names, never paths,
-  so that a clone opens with the city already planned.
-- **Bookmarks:** `.codecivitas/bookmarks.json`, written by `npx codecivitas bookmarks export`. Saved views of the city
-  (selection, lens, focus, what is framed) for the whole team; everyone who opens the solution finds them beside their
-  own, read-only. It holds names and IDs, never paths.
+- **City plan:** `.codecivitas/zoning.json`, written by `npx codecivitas zoning export` or by "Share with the team" in
+  the build mode of the window (the same file). It holds names, never paths, so that a clone opens with the city
+  already planned. After a pull the window asks before it lays the city out with a changed plan; the user's own plan
+  is set aside first (the CodeCivitas home keeps the last five, each with its date).
+- **Bookmarks:** `.codecivitas/bookmarks.json`, written by `npx codecivitas bookmarks export` or by "Share with the
+  team" in the panel Places (the same file). Saved views of the city (selection, lens, focus, what is framed) for the
+  whole team; everyone who opens the solution finds them beside their own, read-only, also right after a pull. It
+  holds names and IDs, never paths.
+
+Neither the commands nor the window run Git: they write the file, and you commit it.
 
 CodeCivitas reads them as foreign data: unknown fields are dropped, sizes are limited, links are not followed, and
 what it could not use is reported (by `tours check` for tours, in the log for the city plan and the bookmarks). Files are written with a fixed field order, so that

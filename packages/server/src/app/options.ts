@@ -7,6 +7,7 @@ import type { FreshnessOptions } from "../freshness.js";
 import type { ChurnOptions } from "../churn.js";
 import type { CoverageOptions } from "../coverage.js";
 import type { ServerTrailOptions } from "../trail.js";
+import type { RepositoryFilesWatchOptions } from "../share-files.js";
 import type { ModelProvider } from "@codecivitas/provider-aicb";
 
 export interface ServerOptions extends HttpOptions {
@@ -33,6 +34,11 @@ export interface ServerOptions extends HttpOptions {
   orderWaitMs?: number;
   /** How often the files of open orders are looked at. Default 1 s. */
   orderPollMs?: number;
+  /**
+   * The watch of the repository's shared files (`.codecivitas/bookmarks.json`, `zoning.json`) while a solution is open
+   * (`RepositoryFilesWatch`): its times (tests), or false for none.
+   */
+  repositoryWatch?: RepositoryFilesWatchOptions | false;
   /**
    * The smallest model (types, the larger of the two) whose comparison after the load runs in the model worker, which
    * then holds every model of this size from its load on; false: always in the main thread. Default

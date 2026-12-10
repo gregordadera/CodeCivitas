@@ -165,7 +165,7 @@ void main() {
       float w = max(0.03, 0.4 * metresPerPixel);
       float ring = smoothstep(0.86 - w, 0.9, r) * (1.0 - smoothstep(0.96, 1.0 + w, r));
       float stop = (1.0 - smoothstep(0.12 - aa, 0.12 + aa, abs(along - uPad.y))) * step(abs(across), 1.0);
-      color = mix(color, uTaxiLine, max(0.45 * ring, stop) * 0.8 * paint);
+      color = mix(color, uTaxiLine, max(0.32 * ring, stop) * 0.8 * paint);
       color = mix(color, uWork, glow * (0.85 * ring + 0.16 * (1.0 - smoothstep(0.5, 0.9, r))));
     }
   }

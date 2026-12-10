@@ -61,6 +61,11 @@ export class ExportRunner {
   exportSolution: string | null = null;
   /** The export of `open` runs while the model on disk is shown: the chronicle waits for its analysis. */
   openExport = false;
+  /**
+   * A new analysis asked for while one ran or while the city of the last one was built (`reanalyse`), with why: it
+   * starts once that ends (`startWanted`). Any export started after the ask has what it was for, so a start clears it.
+   */
+  private wanted: DueReason | "user" | null = null;
   /** The warnings of the last export per model file: AICB says them only in the export's answer. */
   private readonly exportNotes = new Map<string, { revision?: string; warnings: string[] }>();
 
@@ -116,6 +121,7 @@ export class ExportRunner {
     const run = new AbortController();
     this.exportRun = run;
     this.exportSolution = solution;
+    this.wanted = null;
     const startedAt = Date.now();
     this.exportClock = { path: modelPath, startedAt };
     this.host.freshness?.started(startedAt);
@@ -253,24 +259,54 @@ export class ExportRunner {
     // The freshness sends the status with it; without one, the start check is sent by itself.
     if (this.host.freshness) this.host.freshness.ended(how, message);
     else if (how === "shown" || how === "unchanged") this.host.startChanged();
+    // A new analysis asked for while this one ran (layer rules written, a part switched on): it starts now.
+    this.startWanted();
   }
 
   /**
    * Way 2: a new analysis now, because the code changed (`freshness.ts`) or the user asked for it. One at a time: while
-   * one runs, nothing is started (it has every change up to its start; what comes after plans the next one).
-   * Returns why not, or null when it started.
+   * one runs, or while the city of the last one is built, nothing is started beside it. The running one has every
+   * change saved up to its start, but not a file the provider reads that was written after it (layer rules, the domain
+   * map) nor a part switched on since, and the freshness follows the source files only: so the ask is kept
+   * and one more analysis starts when the running one ends or its city is shown (`startWanted`); the window's button
+   * too. Returns why it did not start now, or null when it started.
    */
   reanalyse(why: DueReason | "user"): string | null {
-    if (this.host.closed) return "The server is closing.";
+    const asked = this.ask(why);
+    return asked.kind === "started" ? null : asked.message;
+  }
+
+  /** `reanalyse`, with what became of the ask: started, kept until the running analysis or the city is done, refused. */
+  private ask(why: DueReason | "user"): { kind: "started" } | { kind: "queued"; after: "analysis" | "city"; message: string } | { kind: "refused"; code: "busy" | "no-provider"; message: string } {
+    if (this.host.closed) return { kind: "refused", code: "busy", message: "The server is closing." };
     const solution = this.host.solution?.path;
     if (!this.options.modelProvider || !solution || this.host.watch?.path !== this.host.modelPathFor(solution)) {
-      return `Only the agent can analyse this solution again: it calls ${EXPORT_TOOL} with its provider.`;
+      return { kind: "refused", code: "no-provider", message: `Only the agent can analyse this solution again: it calls ${EXPORT_TOOL} with its provider.` };
     }
-    if (this.exportRun) return "A new analysis runs already; it has every change saved before it started.";
-    if (this.host.building || this.hub.status.state === "loading") return "The city is still being built from the last analysis.";
-    this.options.log?.(`analysing again (${why === "commit" ? "after a commit" : why === "quiet" ? "the code changed, then a quiet time" : why === "waited" ? "the code keeps changing" : "asked for in the window"})`);
+    if (this.exportRun) {
+      this.wanted = why;
+      return { kind: "queued", after: "analysis", message: "An analysis runs already; the solution is analysed again when it ends." };
+    }
+    if (this.host.building || this.hub.status.state === "loading") {
+      this.wanted = why;
+      return { kind: "queued", after: "city", message: "The city is still being built from the last analysis; the solution is analysed again once it is shown." };
+    }
+    this.options.log?.(`analysing again (${whyText(why)})`);
     this.startExport(solution, this.host.modelPathFor(solution), this.hub.modelStore !== null);
-    return null;
+    return { kind: "started" };
+  }
+
+  /**
+   * Starts the analysis asked for while one ran or a city was built (`reanalyse`), if one was: called when
+   * an export ends and when a city was built. Still busy then (the city of the export that ended is built): kept again.
+   */
+  startWanted(): void {
+    const why = this.wanted;
+    if (why === null) return;
+    this.wanted = null;
+    if (this.host.closed) return;
+    this.options.log?.(`a new analysis was asked for meanwhile (${whyText(why)})`);
+    this.reanalyse(why);
   }
 
   /**
@@ -290,12 +326,15 @@ export class ExportRunner {
     return this.options.modelProvider !== undefined && this.host.solution !== null && path === this.host.modelPathFor(this.host.solution.path);
   }
 
-  /** The window's "Analyse again" (`reanalyze`). */
+  /**
+   * The window's "Analyse again" (`reanalyze`): started (the status says so), kept while one runs or a city is built
+   * (`reanalyze.queued`), or refused.
+   */
   reanalyzeRequest(requestId: string | undefined, reply: (m: ServerMessage) => void): void {
-    const refused = this.reanalyse("user");
-    if (refused === null) return;
-    const code = !this.options.modelProvider || !this.host.solution ? "no-provider" : "busy";
-    reply({ type: "error", ...(requestId !== undefined ? { requestId } : {}), code, message: refused });
+    const asked = this.ask("user");
+    const id = requestId !== undefined ? { requestId } : {};
+    if (asked.kind === "queued") reply({ type: "reanalyze.queued", ...id, after: asked.after, message: asked.message });
+    else if (asked.kind === "refused") reply({ type: "error", ...id, code: asked.code, message: asked.message });
   }
   /** The warnings of an export, kept for its model file; an `unchanged` answer without any keeps the ones before. */
   private keepExportNotes(modelPath: string, result: { warnings: string[]; revision?: string; unchanged?: true }): void {
@@ -337,6 +376,11 @@ export function exportLogLine(result: { counts: { types: number; edges: number }
   if (result.countsUnknown) return `model exported (${ms} ms), counts not given`;
   if (result.unchanged) return `model file current: ${result.counts.types} types, ${result.counts.edges} relations (${ms} ms)`;
   return `model exported: ${result.counts.types} types, ${result.counts.edges} relations (${ms} ms)`;
+}
+
+/** Why a new analysis starts, for the log. */
+function whyText(why: DueReason | "user"): string {
+  return why === "commit" ? "after a commit" : why === "quiet" ? "the code changed, then a quiet time" : why === "waited" ? "the code keeps changing" : "asked for in the window";
 }
 
 /** "Analyzing documents: 3 / 20" as the provider says it, else a plain statement. */

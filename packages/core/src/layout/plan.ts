@@ -39,7 +39,8 @@
  * they do not follow their cities when those grow or are laid out anew.
  *
  * Without a plan, or with a plan made under another `metric`, the city is laid out from scratch
- * ("survey again", rule 7). Same model and same plan always give the same city.
+ * ("survey again", rule 7); from a plan of another metric or schema the buildings keep their arrangement in their
+ * districts (`plan-carry.ts`). Same model and same plan always give the same city.
  *
  * Storing the plan is the server's business; it is plain JSON. The layout itself takes a renamed type
  * for a removed and a new one; `followPlan` rewrites the plan with a comparison of the two models first, so a
@@ -318,7 +319,10 @@ export interface PlanIndex {
   ways?: PlannedWays;
 }
 
-/** Returns `null` for a missing plan, another schema or metric, or inconsistent arrays. */
+/**
+ * Returns `null` for a missing plan, another schema or metric, or inconsistent arrays. `layoutCity` carries what a plan of
+ * another schema or metric says beyond its lots (`outdatedPlan`, `carryArrangement`).
+ */
 export function indexPlan(plan: CityPlan | null | undefined): PlanIndex | null {
   if (!plan || plan.schema !== PLAN_SCHEMA || plan.metric !== LAYOUT_METRIC) return null;
   const n = plan.ids.length;

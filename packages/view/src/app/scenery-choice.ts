@@ -14,8 +14,8 @@
  * - **Where nothing is saved** (the demo in the browser, the practice city) the choice is a setting of this browser,
  *   kept in a cookie like the appearance, and applies at once.
  * - **Nobody chose yet:** the default scenery shows, and a note offers the others once the city stands. Any answer,
- *   also "keep it", is a choice, so the note never comes back for that solution. Not answered, it steps aside for
- *   this window and comes again with the next one.
+ *   also "keep it", is a choice. The note shows once per browser (`SCENERY_NOTICE_KEY`, like the note about motion):
+ *   not again in a later window, for no solution; a solution that has a choice counts as seen.
  * - **Only the picture changes.** The window tells the renderer and draws its legend, key and mini map again. No
  *   message asks for a layout, and none comes back.
  */
@@ -55,7 +55,7 @@ const m = messages("scenery", {
   },
   noticeWhere: { en: "You can change it any time under Settings.", de: "Unter Einstellungen lässt es sich jederzeit ändern." },
   keep: { en: "Keep {name}", de: "{name} behalten" },
-  keepHint: { en: "The landscape stays as it is; this note does not come back for this solution.", de: "Die Landschaft bleibt, wie sie ist; dieser Hinweis kommt für diese Solution nicht wieder." },
+  keepHint: { en: "The landscape of this solution stays as it is; this note does not come back in this browser.", de: "Die Landschaft dieser Solution bleibt, wie sie ist; dieser Hinweis kommt in diesem Browser nicht wieder." },
   keepHintLocal: { en: "The landscape stays as it is; this note does not come back in this browser.", de: "Die Landschaft bleibt, wie sie ist; dieser Hinweis kommt in diesem Browser nicht wieder." },
   pickHint: { en: "{name}: {line}", de: "{name}: {line}" },
 });
@@ -238,8 +238,12 @@ export class SceneryChoice {
 }
 
 function read(storage: SceneryStorage | null): string | null {
+  return readKey(storage, SCENERY_COOKIE);
+}
+
+function readKey(storage: SceneryStorage | null, key: string): string | null {
   try {
-    return storage?.getItem(SCENERY_COOKIE) ?? null;
+    return storage?.getItem(key) ?? null;
   } catch {
     return null;
   }
@@ -293,16 +297,29 @@ export function sceneryNoticeView(current: Scenery, local = false): SceneryNotic
   };
 }
 
+/** Set once the note that offers the choice has been shown, or a solution with a choice was seen; it does not come back. */
+export const SCENERY_NOTICE_KEY = "codecivitas_scenery_notice";
+
 /**
  * Whether the note shows that offers the choice. It is due while a choice can be made and nobody made one. `update`
  * takes whether something else has the stage (the first flight, the card after it, a tour, another note): the note
  * waits for it and steps aside for it later. `dismiss` puts it away for this window without a choice.
+ *
+ * Once per browser, like the note about motion: the first time it is due and nothing stands in front, it opens and is
+ * remembered in `storage` (`SCENERY_NOTICE_KEY`), so no later window offers it again, for no solution; in this window
+ * it stays until it is answered. A solution that has a choice counts as seen too: whoever answered the note for it
+ * does not get it again for the next one. Without `storage` it is due in every window, as long as nobody chose.
  */
 export class SceneryNotice {
+  private opened = false;
   private closed = false;
   private visible = false;
+  private remembered = false;
 
-  constructor(private readonly choice: Pick<SceneryChoice, "chosen" | "offerable" | "asking">) {}
+  constructor(
+    private readonly choice: Pick<SceneryChoice, "chosen" | "offerable" | "asking">,
+    private readonly storage: SceneryStorage | null = null,
+  ) {}
 
   get shown(): boolean {
     return this.visible;
@@ -310,9 +327,27 @@ export class SceneryNotice {
 
   /** Returns whether the note shows now. */
   update(blocked: boolean): boolean {
+    if (this.choice.offerable && this.choice.chosen) this.remember();
     const due = this.choice.offerable && !this.choice.chosen && !this.closed;
-    this.visible = due && !blocked;
+    if (due && !this.opened && !blocked) {
+      if (this.storage && readKey(this.storage, SCENERY_NOTICE_KEY)) this.closed = true;
+      else {
+        this.opened = true;
+        this.remember();
+      }
+    }
+    this.visible = due && !this.closed && !blocked;
     return this.visible;
+  }
+
+  private remember(): void {
+    if (this.remembered || !this.storage) return;
+    this.remembered = true;
+    try {
+      this.storage.setItem(SCENERY_NOTICE_KEY, "1");
+    } catch {
+      // Storage blocked: the note shows once for this window.
+    }
   }
 
   dismiss(): void {

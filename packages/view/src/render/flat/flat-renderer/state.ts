@@ -101,6 +101,11 @@ export class MapState {
    */
   growNodes: { nodes: Int32Array; starts: Float32Array } | null = null;
   growRise = 0.8;
+  /**
+   * Seconds at the start of a build-up during which what will rise first goes away ("grown anew", `sinkPlan`): a
+   * rising building shrinks back to the middle of its lot, a growing tile fades out. 0: gone at once, as before.
+   */
+  growSink = 0;
   frameTimes: number[] = [];
   fills = 0;
   readonly handlers = new Set<() => void>();

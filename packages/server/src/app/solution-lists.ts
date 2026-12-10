@@ -35,8 +35,8 @@ export class SolutionLists {
 
   /**
    * The bookmarks belong to the solution; a model file opened on its own uses the solution it names. Those the
-   * repository shares (`.codecivitas/bookmarks.json`) are listed beside them, read when the solution opens and again
-   * with every model shown (after a pull, the next analysis brings the new ones).
+   * repository shares (`.codecivitas/bookmarks.json`) are listed beside them, read when the solution opens, with every
+   * model shown, and after a pull (`ShareDesk` watches the file).
    */
   useBookmarks(solution: string | null): void {
     this.useNotes(solution);

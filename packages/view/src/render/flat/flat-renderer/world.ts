@@ -6,6 +6,7 @@
  */
 
 import { Surface } from "../../airport.js";
+import { sinkClock } from "../../growth.js";
 import { THEME } from "../../theme-data.js";
 import { townColor, townRgb } from "../../town-colors.js";
 import { NodeState } from "../../types.js";
@@ -233,7 +234,9 @@ export class FlatWorld {
           if (!visible[t]) continue;
           let alpha = 1;
           if (growing) {
-            alpha = Math.min(1, Math.max(0, (grownFor - growing[t]!) / this.map.growRise));
+            // While it sinks the whole tile fades out; then it fades in at its start.
+            if (grownFor < this.map.growSink) alpha = sinkClock(grownFor, this.map.growSink, 1);
+            else alpha = Math.min(1, Math.max(0, (grownFor - growing[t]!) / this.map.growRise));
             if (alpha <= 0) continue;
           }
           did++;
@@ -376,7 +379,8 @@ export class FlatWorld {
   /**
    * The buildings that rise while the others stand (`MapState.growNodes`): each grows from the middle of its lot to
    * its whole lot over the rise, eased as in the city, in the colour its tile gives it; a lit one up to the least size
-   * of lit buildings. They are out of their tiles meanwhile, with their landmark band and spire.
+   * of lit buildings. They are out of their tiles meanwhile, with their landmark band and spire. Asked to sink first
+   * (`MapState.growSink`), they shrink the same way back into the middle of their lots before that, all at once.
    */
   private paintRising(ctx: CanvasRenderingContext2D, scale: number): void {
     const rising = this.map.growNodes;
@@ -390,9 +394,10 @@ export class FlatWorld {
     const elsewhere = this.map.shown?.hidden ?? [];
     const tallest = Math.max(1e-3, city.bounds.maxHeight || index.subtreeHeight[0] || 1);
     const t = (performance.now() - this.map.growStart) / 1000;
+    const sinking = t < this.map.growSink;
     for (let k = 0; k < rising.nodes.length; k++) {
       const i = rising.nodes[k]!;
-      const p = Math.min(1, Math.max(0, (t - rising.starts[k]!) / this.map.growRise));
+      const p = sinking ? sinkClock(t, this.map.growSink, 1) : Math.min(1, Math.max(0, (t - rising.starts[k]!) / this.map.growRise));
       if (p <= 0) continue;
       const state = states ? states[i]! : 0;
       // What the lens hides, or a preview moves elsewhere, does not rise here either.
