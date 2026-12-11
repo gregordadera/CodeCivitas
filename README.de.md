@@ -11,7 +11,7 @@
 
 [English](README.md) · Deutsch
 
-https://github.com/user-attachments/assets/49f6c511-8cf9-4a43-8887-af5a8bcedd6c
+https://github.com/user-attachments/assets/0ed725cf-7ea1-43be-bd3d-28f9a3d4b807
 
 ---
 
