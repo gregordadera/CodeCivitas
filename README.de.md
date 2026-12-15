@@ -190,8 +190,20 @@ zeigt ihm, was wirklich da ist.
 Heute gibt es ein solches Werkzeug: **[AICB](https://github.com/gregordadera/aicb-roslyn-mcp)** (AIContextBuilder), das **C# / .NET**-Solutions
 liest. Darum zeigt CodeCivitas vorerst C#-Code. Eine Beispielstadt, die sonst nichts braucht, ist dabei, sodass du dich sofort umsehen kannst.
 
+Weitere Analysewerkzeuge sind in Arbeit. Jedes ist ein eigener lokaler MCP-Server und schreibt dasselbe offene
+Modell, damit die Stadt mehr Sprachen zeigen kann:
+
+| Werkzeug | Sprachen | Quelltext | Stand |
+|---|---|---|---|
+| [AICB](https://github.com/gregordadera/aicb-roslyn-mcp) | C# / .NET | geschlossen | verfügbar |
+| [EcmaScope](https://github.com/gregordadera/EcmaScope) | TypeScript, JavaScript | offen (Apache-2.0) | in Arbeit |
+| [SerpentScope](https://github.com/gregordadera/SerpentScope) | Python | offen (Apache-2.0) | in Arbeit |
+| [IslandScope](https://github.com/gregordadera/IslandScope) | Java, Kotlin | geschlossen | in Arbeit |
+| [GopherScope](https://github.com/gregordadera/GopherScope) | Go | offen (Apache-2.0) | in Arbeit |
+| [ElephantScope](https://github.com/gregordadera/ElephantScope) | PHP | offen (Apache-2.0) | in Arbeit |
+
 Der Stadt selbst ist egal, welche Sprache sie zeigt. **Du bist eingeladen, CodeCivitas zu forken** und ein
-Analysewerkzeug für Java, TypeScript, Python oder jede andere Sprache anzuschließen. Wir würden es gern sehen. Das
+Analysewerkzeug für jede andere Sprache anzuschließen. Wir würden es gern sehen. Das
 Modell, das sie liest, ist ein offenes Format, ebenso Touren und Szenen: siehe
 [Formate und Schnittstellen](docs/formats.md) (auf Englisch).
 

@@ -186,8 +186,20 @@ the code the way the compiler does.
 Today there is one such analyzer: **[AICB](https://github.com/gregordadera/aicb-roslyn-mcp)** (AIContextBuilder), which reads **C# / .NET** solutions. So
 for now, CodeCivitas shows C# code. A sample city that needs nothing else comes with it, so you can look around right away.
 
+More analyzers are being built. Each is a local MCP server of its own and writes the same open model, so the city
+can show more languages:
+
+| Analyzer | Languages | Source code | Status |
+|---|---|---|---|
+| [AICB](https://github.com/gregordadera/aicb-roslyn-mcp) | C# / .NET | closed | available |
+| [EcmaScope](https://github.com/gregordadera/EcmaScope) | TypeScript, JavaScript | open (Apache-2.0) | in development |
+| [SerpentScope](https://github.com/gregordadera/SerpentScope) | Python | open (Apache-2.0) | in development |
+| [IslandScope](https://github.com/gregordadera/IslandScope) | Java, Kotlin | closed | in development |
+| [GopherScope](https://github.com/gregordadera/GopherScope) | Go | open (Apache-2.0) | in development |
+| [ElephantScope](https://github.com/gregordadera/ElephantScope) | PHP | open (Apache-2.0) | in development |
+
 The city itself does not care which language it shows. **You are welcome to fork CodeCivitas** and connect an
-analyzer for Java, TypeScript, Python or any other language. We would love to see it. The model it reads is an open
+analyzer for any other language. We would love to see it. The model it reads is an open
 format, and so are tours and scenes: see [Formats and interfaces](docs/formats.md).
 
 ## Try it on the example
