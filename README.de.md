@@ -199,7 +199,7 @@ Modell, damit die Stadt mehr Sprachen zeigen kann:
 | [EcmaScope](https://github.com/gregordadera/EcmaScope) | TypeScript, JavaScript | offen (Apache-2.0) | in Arbeit |
 | [SerpentScope](https://github.com/gregordadera/SerpentScope) | Python | offen (Apache-2.0) | in Arbeit |
 | [IslandScope](https://github.com/gregordadera/IslandScope) | Java, Kotlin | geschlossen | in Arbeit |
-| [GopherScope](https://github.com/gregordadera/GopherScope) | Go | offen (Apache-2.0) | in Arbeit |
+| [BurrowScope](https://github.com/gregordadera/BurrowScope) | Go | offen (Apache-2.0) | in Arbeit |
 | [ElephantScope](https://github.com/gregordadera/ElephantScope) | PHP | offen (Apache-2.0) | in Arbeit |
 
 Der Stadt selbst ist egal, welche Sprache sie zeigt. **Du bist eingeladen, CodeCivitas zu forken** und ein

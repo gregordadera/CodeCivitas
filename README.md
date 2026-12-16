@@ -195,7 +195,7 @@ can show more languages:
 | [EcmaScope](https://github.com/gregordadera/EcmaScope) | TypeScript, JavaScript | open (Apache-2.0) | in development |
 | [SerpentScope](https://github.com/gregordadera/SerpentScope) | Python | open (Apache-2.0) | in development |
 | [IslandScope](https://github.com/gregordadera/IslandScope) | Java, Kotlin | closed | in development |
-| [GopherScope](https://github.com/gregordadera/GopherScope) | Go | open (Apache-2.0) | in development |
+| [BurrowScope](https://github.com/gregordadera/BurrowScope) | Go | open (Apache-2.0) | in development |
 | [ElephantScope](https://github.com/gregordadera/ElephantScope) | PHP | open (Apache-2.0) | in development |
 
 The city itself does not care which language it shows. **You are welcome to fork CodeCivitas** and connect an
