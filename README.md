@@ -195,6 +195,7 @@ can show more languages:
 | [EcmaScope](https://github.com/gregordadera/EcmaScope) | TypeScript, JavaScript | open (Apache-2.0) | in development |
 | [SerpentScope](https://github.com/gregordadera/SerpentScope) | Python | open (Apache-2.0) | in development |
 | [AICB for Java and Kotlin](https://github.com/gregordadera/aicb-jvm-mcp) | Java, Kotlin | closed | in development |
+| [AICB for C and C++](https://github.com/gregordadera/aicb-cpp-mcp) | C, C++ | closed | in development |
 | [BurrowScope](https://github.com/gregordadera/BurrowScope) | Go | open (Apache-2.0) | in development |
 | [ElephantScope](https://github.com/gregordadera/ElephantScope) | PHP | open (Apache-2.0) | in development |
 

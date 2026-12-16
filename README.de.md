@@ -199,6 +199,7 @@ Modell, damit die Stadt mehr Sprachen zeigen kann:
 | [EcmaScope](https://github.com/gregordadera/EcmaScope) | TypeScript, JavaScript | offen (Apache-2.0) | in Arbeit |
 | [SerpentScope](https://github.com/gregordadera/SerpentScope) | Python | offen (Apache-2.0) | in Arbeit |
 | [AICB for Java and Kotlin](https://github.com/gregordadera/aicb-jvm-mcp) | Java, Kotlin | geschlossen | in Arbeit |
+| [AICB for C and C++](https://github.com/gregordadera/aicb-cpp-mcp) | C, C++ | geschlossen | in Arbeit |
 | [BurrowScope](https://github.com/gregordadera/BurrowScope) | Go | offen (Apache-2.0) | in Arbeit |
 | [ElephantScope](https://github.com/gregordadera/ElephantScope) | PHP | offen (Apache-2.0) | in Arbeit |
 
