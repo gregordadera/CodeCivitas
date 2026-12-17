@@ -202,4 +202,15 @@ describe("what the renderer gets for the floors", () => {
     expect(floorTitle(stack, 1, "T", { relations: r, typeId: "t:T" })).toBe("Hidden · private method · 30 lines · used by the chosen member 3×");
     expect(floorTitle(stack, 9, "T")).toBe("");
   });
+
+  it("names the template of a component by its own word and its file, never as a destructor", () => {
+    const component = layoutFloors([
+      member("open", 11, 3),
+      member("~template", 1, 8, { nativeKind: "template", file: 1 }),
+    ]);
+    const files = ["src/app/orders/order-list.component.ts", "src/app/orders/order-list.component.html"];
+    const slab = component.slabs.findIndex((s) => s.members[0]!.name === "~template");
+    expect(floorTitle(component, slab, "OrderListComponent", { files, shownFile: 0 })).toBe("~template · public template · 8 lines · in order-list.component.html");
+    expect(floorTitle(component, slab, "OrderListComponent", { files, shownFile: 1 })).toBe("~template · public template · 8 lines");
+  });
 });

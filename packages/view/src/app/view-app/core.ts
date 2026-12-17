@@ -5,7 +5,7 @@
  * here (`loadCity`): what every other part holds of the city before is reset or carried over from here, through the host.
  */
 
-import { EMPTY_SCENE, type CityPackage, type Map2dReason, type ResolvedScene } from "@codecivitas/core";
+import { EMPTY_SCENE, nodeIdIndex, type CityPackage, type Map2dReason, type ResolvedScene } from "@codecivitas/core";
 import type { Bridge, Unsubscribe } from "../../bridge/types.js";
 import { timeOfDay, type Appearance } from "../../render/daylight.js";
 import type { CityRenderer } from "../../render/types.js";
@@ -272,8 +272,9 @@ export class ViewCore {
     if (previous && this.host.local.active) this.host.local.clear();
     this.city = city;
     this.cityNo++;
-    this.byId = new Map();
-    for (let i = 0; i < city.nodeCount; i++) this.byId.set(city.strings[city.idRef[i]!]!, i);
+    // A folded type (`CityPackage.folded`) is found at the building it is folded into: a selection, a tour or a
+    // bookmark that names it shows that building, and keeps its ID.
+    this.byId = nodeIdIndex(city);
     // Renamed types, districts and projects: what the view holds by ID takes the new ID, and what the new city no
     // longer has leaves the selection, so no empty card stays. Only a full city decides what is gone.
     const scene = this.current;

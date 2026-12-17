@@ -86,6 +86,13 @@ export function insightsOf(node: { insights?: unknown; insightsTotal?: unknown }
 export interface InsightsLens {
   /** `read`, `notRead`, or as written; null when the model does not say. */
   triage: string | null;
+  /**
+   * With a triage that was read: whether it knows the solution. `false`: it holds nothing for this solution, so every
+   * line is open for that reason. Null when the model does not say.
+   */
+  solutionKnown: boolean | null;
+  /** Producers that failed in the provider's run: their findings are missing, which is not "no findings". */
+  degradedProducers: string[];
   /** Per type and member ID with lines. */
   byType: Record<string, NodeInsights>;
   byMember: Record<string, NodeInsights>;
@@ -109,6 +116,8 @@ export function insightsLens(model: Pick<Model, "types" | "members" | "analyses"
   if (!isObject(a) || !isCount(a.version) || a.version < 1) return null;
   const out: InsightsLens = {
     triage: typeof a.triage === "string" && WORD.test(a.triage) ? a.triage : null,
+    solutionKnown: typeof a.solutionKnown === "boolean" ? a.solutionKnown : null,
+    degradedProducers: Array.isArray(a.degradedProducers) ? a.degradedProducers.filter((p): p is string => typeof p === "string" && p !== "").slice(0, 100) : [],
     byType: {},
     byMember: {},
     byProducer: {},

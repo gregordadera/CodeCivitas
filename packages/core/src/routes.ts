@@ -1,7 +1,8 @@
 /**
- * Readers and lens data for HTTP routes (`include: ["routes"]`, AICB 0.5.530.215): controller actions and minimal-API
- * Map calls with verbs, template, the member and type they lead to, and the
- * authorization stated at the route.
+ * Readers and lens data for HTTP routes (`include: ["routes"]`, AICB 0.5.530.215): the addresses a service answers
+ * at (controller actions, minimal-API Map calls, the route handlers of other frameworks) with verbs, template, the
+ * member and type they lead to, and the authorization stated at the route. The calls that reach them from other code
+ * are `http-calls.ts`; the two are linked in `http-links.ts`.
  *
  * Reader rules:
  * - an absent `authorization` is not stated, which does not mean open (a fallback policy, a filter or a base class are
@@ -9,7 +10,9 @@
  * - without `template` the route's text is the source expression (`templateExpression`); `prefixKnown: false` says a
  *   group prefix may be missing;
  * - a minimal-API route with a lambda handler names no member and no type: it stands by its file and line;
- * - sources, handlers and authorization sources a reader does not know are kept as written.
+ * - sources, handlers and authorization sources a reader does not know are kept as written;
+ * - `operationId` is the ID of the route in the API description, `name` the name the framework gives it: only the
+ *   first is ever compared with a call.
  * Pure functions; the model is never changed.
  */
 
@@ -36,7 +39,7 @@ export function readRoute(raw: unknown): Route | null {
     const verbs = raw.verbs.filter(isText);
     if (verbs.length > 0) r.verbs = verbs;
   }
-  for (const k of ["template", "templateExpression", "member", "type", "file"] as const) if (isText(raw[k])) r[k] = raw[k];
+  for (const k of ["template", "templateExpression", "operationId", "name", "member", "type", "file"] as const) if (isText(raw[k])) r[k] = raw[k];
   if (typeof raw.prefixKnown === "boolean") r.prefixKnown = raw.prefixKnown;
   if (isCount(raw.line) && raw.line >= 1) r.line = raw.line;
   if (typeof raw.handler === "string" && WORD.test(raw.handler)) r.handler = raw.handler;

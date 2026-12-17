@@ -16,6 +16,11 @@
  */
 
 import {
+  CAMERA_DISTANCES,
+  CAMERA_TRANSITIONS,
+  FOCUS_DEPTH_MAX,
+  FOCUS_DIRECTIONS,
+  FOCUS_RESTS,
   HEALTH_VIEWS,
   LENS_METRICS,
   LENSES,
@@ -24,6 +29,7 @@ import {
   PATH_MODES,
   type Camera,
   type CameraDistance,
+  type CameraTransition,
   type Focus,
   type HealthView,
   type Lens,
@@ -36,8 +42,12 @@ import {
   sceneRefs,
 } from "./scene.js";
 import { EDGE_KINDS, type KnownEdgeKind, type Model } from "./model.js";
+import { pathMemberRef } from "./path-ids.js";
 
 export const TOUR_SCHEMA = "codecivitas.tour/0.1" as const;
+
+/** A list of values as a message names them: "in", "out", "both". */
+const quoted = (values: readonly string[]): string => values.map((value) => `"${value}"`).join(", ");
 
 /** Explanation levels: the level changes the words, never the facts or the interface. */
 export const TOUR_LEVELS = ["beginner", "developer", "architect"] as const;
@@ -125,6 +135,14 @@ export interface Tour {
   /** The level the texts are written for (the audience). */
   level: TourLevel;
   origin: TourOrigin;
+  /**
+   * The land the tour is for, by the name of its entry (world contract B-1, 3.4): a solution's file name without its
+   * ending (`Shop`), any other entry's file name with it (`shop.model.json`, `package.json`), `.` for a folder. A tour
+   * with it is listed only for the land of that name (case does not matter); one without it for every land of the
+   * folder, as before. CodeCivitas writes it whenever it saves a tour of a land it knows. Absent from older files; a
+   * reader that does not know it leaves it out.
+   */
+  solutionName?: string;
   /** Who wrote it: the agent's name or a person, plain text. With `origin: "reviewed"`: the person who reviewed it. */
   author?: string;
   /**
@@ -148,6 +166,7 @@ export interface Tour {
 /** The tour with its fields in the order a file shows them (title and origin first, the stations last). */
 export function orderedTour(tour: Tour): Tour {
   const out: Partial<Tour> = { schema: tour.schema, title: tour.title, lang: tour.lang, level: tour.level, origin: tour.origin };
+  if (tour.solutionName !== undefined) out.solutionName = tour.solutionName;
   if (tour.titles !== undefined) out.titles = tour.titles;
   if (tour.author !== undefined) out.author = tour.author;
   if (tour.draftedBy !== undefined) out.draftedBy = tour.draftedBy;
@@ -161,6 +180,18 @@ export function orderedTour(tour: Tour): Tour {
 // Reading foreign data
 
 const LANG = /^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8}){0,3}$/;
+
+/**
+ * The name of an entry as a tour names its land (`Tour.solutionName`): a file name or `.`, at most 255 characters, no
+ * folder separator, no control character, not `..`.
+ */
+// eslint-disable-next-line no-control-regex
+export const isTourLandName = (v: unknown): v is string => typeof v === "string" && v.length > 0 && v.length <= 255 && v.trim() === v && v !== ".." && !/[\\/\u0000-\u001f\u007f]/.test(v);
+
+/** Is a tour for the land of this name (`Tour.solutionName`)? Without either name: yes, as before. */
+export function tourIsForLand(tour: Pick<Tour, "solutionName">, land: string | null | undefined): boolean {
+  return tour.solutionName === undefined || land === null || land === undefined || tour.solutionName.toLowerCase() === land.toLowerCase();
+}
 
 /** A BCP 47 language tag as a tour takes it ("de", "en-GB"). */
 export const isTourLang = (v: unknown): v is string => typeof v === "string" && LANG.test(v);
@@ -265,10 +296,10 @@ export function readTourScene(data: unknown, problems: string[] = [], quote: Tou
   }
   const focus = data.focus;
   if (focus !== undefined && focus !== null) {
-    if (!isObject(focus) || !["in", "out", "both"].includes(focus.direction as string) || !["dim", "isolate"].includes(focus.rest as string)) {
-      problems.push('scene.focus needs direction ("in", "out", "both"), depth (1 to 5) and rest ("dim", "isolate").');
+    if (!isObject(focus) || !(FOCUS_DIRECTIONS as readonly unknown[]).includes(focus.direction) || !(FOCUS_RESTS as readonly unknown[]).includes(focus.rest)) {
+      problems.push(`scene.focus needs direction (${quoted(FOCUS_DIRECTIONS)}), depth (1 to ${FOCUS_DEPTH_MAX}) and rest (${quoted(FOCUS_RESTS)}).`);
     } else {
-      const depth = Number.isInteger(focus.depth) ? Math.min(5, Math.max(1, focus.depth as number)) : 1;
+      const depth = Number.isInteger(focus.depth) ? Math.min(FOCUS_DEPTH_MAX, Math.max(1, focus.depth as number)) : 1;
       const f: Focus = { direction: focus.direction as Focus["direction"], depth, rest: focus.rest as Focus["rest"] };
       if (Array.isArray(focus.kinds)) {
         const kinds = focus.kinds.filter((k): k is KnownEdgeKind => (EDGE_KINDS as readonly unknown[]).includes(k));
@@ -283,10 +314,10 @@ export function readTourScene(data: unknown, problems: string[] = [], quote: Tou
     else {
       const c: Camera = { frame: refList(camera.frame ?? [], TOUR_LIMITS.select, "scene.camera.frame", problems) ?? [] };
       if (camera.distance !== undefined) {
-        if (["land", "city", "district", "building", "close"].includes(camera.distance as string)) c.distance = camera.distance as CameraDistance;
+        if ((CAMERA_DISTANCES as readonly unknown[]).includes(camera.distance)) c.distance = camera.distance as CameraDistance;
         else problems.push(`scene.camera.distance${quote(camera.distance)} is unknown.`);
       }
-      if (camera.transition === "fly" || camera.transition === "cut") c.transition = camera.transition;
+      if ((CAMERA_TRANSITIONS as readonly unknown[]).includes(camera.transition)) c.transition = camera.transition as CameraTransition;
       problems.push(...unknownFields("scene.camera", Object.keys(camera).filter((key) => !["frame", "distance", "transition"].includes(key)), quote, " (the camera is semantic, never coordinates)"));
       scene.camera = c;
     }
@@ -390,6 +421,10 @@ export function readTour(data: unknown, quote: TourQuote = QUOTE_NOTHING): { tou
     }
     if (titles.length > 0) tour.titles = titles;
   }
+  if (data.solutionName !== undefined) {
+    if (isTourLandName(data.solutionName)) tour.solutionName = data.solutionName;
+    else problems.push("solutionName is not the name of an entry (a file name, or . for a folder); the tour is listed for every land of the folder.");
+  }
   if (typeof data.author === "string" && data.author.trim() !== "") tour.author = cleanLine(data.author, TOUR_LIMITS.author);
   if (typeof data.draftedBy === "string" && data.draftedBy.trim() !== "") tour.draftedBy = cleanLine(data.draftedBy, TOUR_LIMITS.author);
   if (typeof data.createdAt === "string" && !Number.isNaN(Date.parse(data.createdAt))) tour.createdAt = data.createdAt;
@@ -466,6 +501,9 @@ export function hasMemberData(model: Pick<Model, "members" | "types"> & { source
 export function memberRefOwner(ref: SymbolRef, type: (nameOrId: string) => string | null): string | null {
   if (typeof ref !== "string") return null;
   const id = ref.startsWith("m:");
+  // An ID or name in path form ("m:<package>|<module>#<Type>.<name>"): split at its "#", never inside the module path.
+  const path = pathMemberRef(ref);
+  if (path) return type(id ? `t:${path.owner}` : path.owner);
   const bare = (id ? ref.slice(2) : ref).replace(/\(.*$/, "");
   const dot = bare.lastIndexOf(".");
   if (dot <= 0 || dot === bare.length - 1) return null;

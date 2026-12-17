@@ -22,7 +22,7 @@ describe("what look says about the analyses of AICB 0.5.530.211", () => {
       "Method kinds by name (a hint, not read from the body): 2 command, 2 query, 1 predicate of 5 methods with a kind.",
       "Entrances: 3 controller actions; 1 requires authorization, 1 allows anonymous callers, 1 unknown (no attribute says; a base class or a global policy may still require it).",
       "Tests per building: 2 tests reach 1 type and 1 member (at most 2 listed each); from recorded calls, no test was run.",
-      "Refactor list: 3 complex methods no test aims at, by complexity (3 down to 2); first Pay (it runs under tests that do not aim at it).",
+      "Refactor list: 2 complex methods no test aims at, by complexity (3 down to 2); first Pay (it runs under tests that do not aim at it).",
       "Compiler (in memory, no build): 2 errors, 1 warning, 0 infos: 2 on 1 type, 1 on no type.",
       "Vulnerable packages: 2 (worst severity: 1 critical, 1 high), direct and transitive; 1 project not audited.",
       expect.stringMatching(/^Domain map: 2 rules give 3 of 5 types a domain\. To change it, call apply_solution_config with sessionId \(the solution\) and domainRulesJson/),

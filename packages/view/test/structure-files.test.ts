@@ -247,6 +247,21 @@ describe("the folder source", () => {
     expect(src.firstTypeIn(FOLDER_ROOT)).toBeNull();
   });
 
+  it("opens a component's code from its .ts and its template from the .html nested under it", () => {
+    const dir = "apps/admin/src/app/orders";
+    const component = type("Shop", "OrderListComponent", [
+      { path: `${dir}/order-list.component.ts`, start: 4, end: 14 },
+      { path: `${dir}/order-list.component.html`, start: 1, end: 8 },
+    ]);
+    const m: Model = { schema: MODEL_SCHEMA, source: { provider: "test", solution: "ng" }, projects: [{ id: "p:Shop", name: "Shop", path: "apps/admin/package.json", folder: null, isTest: false, analyzed: true }], types: [component], edges: [] };
+    const src = sourceOf(m);
+    const all = [...src.all()];
+    const ts = all.find((k) => src.entry(k)?.label === "order-list.component.ts")!;
+    const html = all.find((k) => src.entry(k)?.label === "order-list.component.html")!;
+    expect(src.firstTypeIn(ts)).toEqual({ target: component.id, file: 0 });
+    expect(src.firstTypeIn(html)).toEqual({ target: component.id, file: 1 });
+  });
+
   it("builds the tree of preset L (100,000 types) in a moment and reveals deep entries at once", () => {
     const m = generateModel({ ...PRESETS.L, seed: 7, members: false });
     const files = buildFileTree(m);

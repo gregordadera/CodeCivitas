@@ -8,6 +8,7 @@
  * and its floor, the pointer lights up the building.
  */
 
+import { shortNameOfId } from "@codecivitas/core";
 import type { TypeDetails } from "@codecivitas/core";
 import { memberLabel } from "./code.js";
 import { memberLook } from "./structure-look.js";
@@ -42,6 +43,8 @@ export function membersIn(details: TypeDetails, file?: number, loose = false): T
 
 /** The short name of a type for constructor rows: "Invoice" of "Shop.Billing.Invoice<T>". */
 function simpleName(details: TypeDetails): string {
+  const path = shortNameOfId(details.id);
+  if (path !== null) return path;
   const q = details.qualifiedName.replace(/<.*$/, "");
   return q.slice(q.lastIndexOf(".") + 1);
 }

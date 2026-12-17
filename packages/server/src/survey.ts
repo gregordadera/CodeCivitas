@@ -25,6 +25,7 @@ import {
   formIsFixed,
   isUiProject,
   NodeKind,
+  staticForForm,
   type FormResult,
   type Model,
   type Project,
@@ -115,7 +116,7 @@ export function ruleOf(t: TypeNode, project: Project | undefined): FormResult {
     kind: t.kind,
     name: t.name,
     role: t.role ? { value: t.role.value, source: t.role.source } : undefined,
-    isStatic: t.modifiers?.includes("static") === true,
+    isStatic: staticForForm(t),
     inTest: project?.isTest === true,
     inUi: project ? isUiProject(project.name) : false,
   });

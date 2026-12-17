@@ -1,6 +1,6 @@
 /**
  * The head of a model file: `schema` and the scalar fields of `source` (revision, parts, refactorLimit, buildInputs,
- * ...), read from the start of the text in pieces without parsing the file. A provider uses it
+ * mappingVersion, ...), read from the start of the text in pieces without parsing the file. A provider uses it
  * after a restart to ask whether the file is still current (`unlessRevision`) without reading a file of a large
  * solution (hundreds of MB) whole.
  *
@@ -25,6 +25,8 @@ export interface ModelHead {
     parts?: string[];
     refactorLimit?: number;
     buildInputs?: string;
+    /** The version of the provider's mapping rules (`ModelSource.mappingVersion`). */
+    mappingVersion?: number;
   };
 }
 
@@ -183,7 +185,7 @@ export class ModelHeadReader {
   /** Whether the value of the current key is kept. */
   private wanted(): boolean {
     if (this.where === "root") return this.key === "schema";
-    return (SOURCE_STRINGS as readonly string[]).includes(this.key) || this.key === "parts" || this.key === "refactorLimit";
+    return (SOURCE_STRINGS as readonly string[]).includes(this.key) || this.key === "parts" || this.key === "refactorLimit" || this.key === "mappingVersion";
   }
 
   private keep(ch: string): void {
@@ -214,6 +216,8 @@ export class ModelHeadReader {
       if (Array.isArray(value) && value.every((p) => typeof p === "string" && p !== "")) this.source.parts = value as string[];
     } else if (this.key === "refactorLimit") {
       if (typeof value === "number" && Number.isInteger(value) && value >= 0) this.source.refactorLimit = value;
+    } else if (this.key === "mappingVersion") {
+      if (typeof value === "number" && Number.isInteger(value) && value >= 1) this.source.mappingVersion = value;
     }
   }
 

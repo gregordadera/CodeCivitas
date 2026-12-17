@@ -145,6 +145,12 @@ export interface ModelStatus {
    */
   scenery?: Scenery;
   /**
+   * Pure data types of a land of modules (`fold.ts`, `konzept/19`): how many the city can fold into the building of
+   * their file, and whether it does (the user's choice for the solution, folded while nobody chose). Absent when the
+   * model has none (every C# solution): then there is nothing to choose. Set with `ready`; views must work without it.
+   */
+  dataTypes?: { count: number; folded: boolean };
+  /**
    * Where the zoning plan of the solution comes from (`ZoningOrigin`): the repository's `.codecivitas/zoning.json` or
    * the user's own in the CodeCivitas home, whether the repository brings another one, and the own plan an adoption set
    * aside. Set with `ready` while a solution is open and there is something to say: absent when the plan is the user's,
@@ -534,6 +540,12 @@ export interface TypeDetails {
   /** "<version>:<hash>" of the provider's fingerprint of the type, absent without one: a window tells by it that the code of the type it shows moved. */
   fingerprint?: string;
   kind: TypeKind;
+  /**
+   * The language's own word for the type as the provider wrote it (`model.types[].nativeKind`: `module`, `type alias`,
+   * `namespace` …), beside `kind`, which is the nearest word of the format. Absent when the model has none (AICB writes
+   * none). Optional, added later.
+   */
+  nativeKind?: string;
   access: Access;
   modifiers: string[];
   files: { path: string; start: number; end: number }[];
@@ -551,7 +563,7 @@ export interface TypeDetails {
    * part in relations, without one request per member. `complexity`: cyclomatic complexity of the member, when the
    * model gives it; the lens Complexity colours the floors by it (`memberComplexityTier`). Absent means not known.
    */
-  members: ({ id: string; name: string; kind: MemberKind; access: Access; file: number | null; start: number; end: number; loc: number; callers?: number; callees?: number; complexity?: number } & MemberDetailFacts)[];
+  members: ({ id: string; name: string; kind: MemberKind; nativeKind?: string; access: Access; file: number | null; start: number; end: number; loc: number; callers?: number; callees?: number; complexity?: number } & MemberDetailFacts)[];
   /**
    * `incoming` and `outgoing`: relations of the model (one per other type and kind), tests included. `dependents`
    * (optional): the distinct buildings that refer to this one, counted as the lens Impact counts its
@@ -907,6 +919,8 @@ export interface MemberRef {
   owner: string;
   name: string;
   kind: MemberKind;
+  /** The language's own word for the member as the provider wrote it (`function`, `constant`); absent from C#. */
+  nativeKind?: string;
 }
 
 /**
@@ -1074,6 +1088,8 @@ export interface MemberHit {
   type: string;
   name: string;
   kind: MemberKind;
+  /** The language's own word for the member as the provider wrote it (`function`, `constant`); absent from C#. */
+  nativeKind?: string;
   access: Access;
   /** Index into the files of the type, `null` if unknown. */
   file: number | null;
@@ -1093,17 +1109,57 @@ export interface MemberRelation extends MemberHit {
 }
 
 /**
- * Who calls or uses a member, and what it calls or uses, most frequent first. `known` is false when the model
- * has no relations between members (a provider without `memberEdges`); the lists are empty then.
+ * The groups member relations are told apart by, in the order they are shown: calls, uses (a field or property, and
+ * any other kind) and event subscriptions. "Calls 4" never counts a use.
+ */
+export const MEMBER_RELATION_GROUPS = ["call", "use", "event"] as const;
+export type MemberRelationGroup = (typeof MEMBER_RELATION_GROUPS)[number];
+
+/** The group of a member relation by its edge kind: any kind but call and event counts as a use. */
+export function memberRelationGroup(edge: string): MemberRelationGroup {
+  return edge === "call" ? "call" : edge === "event" ? "event" : "use";
+}
+
+/** How many relations of each group lie beyond the limit; a group without any is absent. */
+export type MemberRelationsMore = Partial<Record<MemberRelationGroup, number>>;
+
+/**
+ * Who calls or uses a member, and what it calls or uses, most frequent first. The limit applies to each group of each
+ * side (`MEMBER_RELATION_GROUPS`), so many uses never crowd out the calls. `known` is false when the model has no
+ * relations between members (a provider without `memberEdges`); the lists are empty then.
  */
 export interface MemberRelations {
   id: string;
   known: boolean;
   callers: MemberRelation[];
   callees: MemberRelation[];
-  /** How many more there are beyond the limit. */
+  /** How many more there are beyond the limit, all groups together. */
   moreCallers: number;
   moreCallees: number;
+  /** How many more there are beyond the limit, per group. */
+  moreByGroup: { callers: MemberRelationsMore; callees: MemberRelationsMore };
+}
+
+/**
+ * Cuts relations sorted most frequent first to at most `limit` per group, keeping their order, and counts the rest
+ * per group. The server and the demo answer `member.relations.request` with it.
+ */
+export function limitMemberRelations(sorted: readonly MemberRelation[], limit: number): { shown: MemberRelation[]; more: number; byGroup: MemberRelationsMore } {
+  const taken: Record<MemberRelationGroup, number> = { call: 0, use: 0, event: 0 };
+  const shown: MemberRelation[] = [];
+  const byGroup: MemberRelationsMore = {};
+  let more = 0;
+  for (const r of sorted) {
+    const g = memberRelationGroup(r.edge);
+    if (taken[g] < limit) {
+      taken[g]++;
+      shown.push(r);
+    } else {
+      byGroup[g] = (byGroup[g] ?? 0) + 1;
+      more++;
+    }
+  }
+  return { shown, more, byGroup };
 }
 
 /**
@@ -1988,6 +2044,12 @@ export type ViewMessage =
    * out again. Refused with `error`: `invalid` (not a scenery), `no-model`.
    */
   | { type: "scenery"; requestId?: string; scenery: Scenery }
+  /**
+   * The user chooses whether the city folds its pure data types into the building of their file (`ModelStatus.dataTypes`).
+   * The server keeps it per solution, lays the city out again (each state with its own plan) and answers with a
+   * `model.status`. Refused with `error`: `invalid`, `no-model`, `nothing` (no data types to fold), `failed`.
+   */
+  | { type: "fold"; requestId?: string; fold: boolean }
   /** Asks for the lens data of the model shown (`codeFacts`); the answer carries the same ID. */
   | { type: "codeFacts.request"; requestId: string }
   /**

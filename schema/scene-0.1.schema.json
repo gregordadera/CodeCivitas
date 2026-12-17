@@ -8,8 +8,8 @@
   "additionalProperties": false,
   "properties": {
     "schema": { "const": "codecivitas.scene/0.1" },
-    "select": { "type": "array", "items": { "$ref": "#/$defs/ref" }, "maxItems": 50 },
-    "lens": { "enum": ["overview", "relations", "unused", "complexity", "layers", "changes", "impact", "architecture", "path", "hotspots", "domain", "security", "health", "effects", "wiring"] },
+    "select": { "type": "array", "items": { "$ref": "#/$defs/ref" }, "maxItems": 50, "description": "The selected symbols: what the scene is about. Several are one selection, each of them selected alike; the order matters only where a lens says so (the lens path with two: from the first to the second). An empty list clears the selection. Selecting and framing are two things: what must be in view is said by camera.frame." },
+    "lens": { "enum": ["overview", "relations", "unused", "complexity", "layers", "changes", "impact", "architecture", "path", "hotspots", "domain", "security", "health", "effects", "wiring"], "description": "The question the view answers about the model. overview: none, the plain view; relations: the relations around the selection; unused: code no root reaches, as the provider's analysis of use judged it; changes: what changed since the previous analysis; complexity: where it is complicated; layers: layers and roles; impact: what depends on the selection, by distance; architecture: cycles and relations against the layers; path: how one symbol reaches another; hotspots: complicated and changed often; domain: business areas; security: entrances and their access; health: compiler findings, refactor candidates, coverage, findings; effects: side effects; wiring: who creates and injects what. A lens needs its data in the model; a view that lacks the data or does not draw a lens says so and shows the overview instead of guessing." },
     "metric": {
       "description": "What the colours of the lens show. complexity: complexity, cognitive, complexityMax, lines, members, fanIn, fanOut; layers: layer, role; hotspots: complexity, cognitive, complexityMax, lines (weighed against the changes from Git); effects: effects (every token) or one token (database, network, io, messaging, cache, serialization, logging = the street lamps, unclassified); wiring: made (who builds it), container (registrations of the container); security: entrances, routes (the HTTP routes as signs). A metric of another lens has no effect; null goes back to the default of the lens.",
       "oneOf": [{ "type": "null" }, { "enum": ["complexity", "cognitive", "complexityMax", "lines", "members", "fanIn", "fanOut", "layer", "role", "effects", "database", "network", "io", "messaging", "cache", "serialization", "logging", "unclassified", "made", "container", "entrances", "routes"] }]
@@ -23,6 +23,7 @@
       "enum": ["compiler", "refactor", "coverage", "findings"]
     },
     "focus": {
+      "description": "The relations around the selection that are shown. Without a selection a focus has nothing to follow. null: no focus.",
       "oneOf": [
         { "type": "null" },
         {
@@ -30,15 +31,16 @@
           "additionalProperties": false,
           "required": ["direction", "depth", "rest"],
           "properties": {
-            "direction": { "enum": ["in", "out", "both"] },
-            "depth": { "type": "integer", "minimum": 1, "maximum": 5 },
-            "kinds": { "type": "array", "items": { "enum": ["call", "inherit", "use", "inject", "event"] }, "uniqueItems": true },
-            "rest": { "enum": ["dim", "isolate"] }
+            "direction": { "enum": ["in", "out", "both"], "description": "Which relations are followed from the selection. out: what the selection depends on (relations that start at it); in: what depends on the selection (relations that end at it); both: the two searches side by side, each on its own. It is not an undirected search: something that merely shares a dependency with the selection is not reached." },
+            "depth": { "type": "integer", "minimum": 1, "maximum": 5, "description": "How many relations in a row are followed. 1: the direct neighbours; n: everything reached in at most n steps, each step in the same direction." },
+            "kinds": { "type": "array", "items": { "enum": ["call", "inherit", "use", "inject", "event"] }, "uniqueItems": true, "description": "The kinds of relations that are followed. Absent or empty: all kinds, also kinds a provider added (they count as use)." },
+            "rest": { "enum": ["dim", "isolate"], "description": "What happens to everything the focus does not reach. dim: it stays visible, faded; isolate: it is hidden. Nothing changes its place either way." }
           }
         }
       ]
     },
     "camera": {
+      "description": "What must be in view. This is the only part of a scene about presentation alone: it changes what is seen, never what is selected or asked. A view without a camera (a list, a diagram, a text) may ignore it. null: the view keeps its own camera.",
       "oneOf": [
         { "type": "null" },
         {
@@ -46,14 +48,15 @@
           "additionalProperties": false,
           "required": ["frame"],
           "properties": {
-            "frame": { "type": "array", "items": { "$ref": "#/$defs/ref" }, "maxItems": 50 },
-            "distance": { "enum": ["land", "city", "district", "building", "close"] },
-            "transition": { "enum": ["fly", "cut"] }
+            "frame": { "type": "array", "items": { "$ref": "#/$defs/ref" }, "maxItems": 50, "description": "The symbols that must all be in view. Empty: the whole model. It is independent of select: a scene may select one symbol and frame its surroundings." },
+            "distance": { "enum": ["land", "city", "district", "building", "close"], "description": "How much surrounding is seen with the frame: the framed symbols are widened to the level of the model's containment named here. land = everything (the solution); city = the projects of the framed symbols; district = their namespaces; building = the types themselves; close = a type near enough to tell its members apart. Absent: the level of the framed symbols themselves. The words are the city's; the levels are the model's." },
+            "transition": { "enum": ["fly", "cut"], "description": "How the view gets there: fly (default) moves, cut jumps. A hint; a view may ignore it." }
           }
         }
       ]
     },
     "open": {
+      "description": "The source code shown beside the view. null closes it.",
       "oneOf": [
         { "type": "null" },
         {
@@ -61,13 +64,14 @@
           "additionalProperties": false,
           "required": ["symbol"],
           "properties": {
-            "symbol": { "$ref": "#/$defs/ref" },
-            "line": { "type": "integer", "minimum": 1 }
+            "symbol": { "$ref": "#/$defs/ref", "description": "The type or member whose code is shown." },
+            "line": { "type": "integer", "minimum": 1, "description": "The line to show, counted from 1 in the file of the symbol. Absent: where the symbol starts." }
           }
         }
       ]
     },
     "marks": {
+      "description": "Short notes pinned to symbols, shown as coming from the author of the scene. The list replaces the marks there are; an empty list removes them.",
       "type": "array",
       "maxItems": 20,
       "items": {
@@ -82,6 +86,6 @@
     }
   },
   "$defs": {
-    "ref": { "type": "string", "minLength": 1, "maxLength": 500 }
+    "ref": { "type": "string", "minLength": 1, "maxLength": 500, "description": "A symbol of the model: an ID, or a name. A name is looked up in this order: qualified name, project name, namespace, simple name (first with, then without regard to case), the end of a qualified name. Type parameters may be left out. A name several symbols carry is an error that lists the candidates, never a guess. A name nothing carries is an error too: CodeCivitas refuses such a scene as a whole and names what it did not find, and reports a tour station with one as outdated." }
   }
 }

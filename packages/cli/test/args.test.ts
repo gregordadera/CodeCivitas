@@ -50,6 +50,19 @@ describe("parseArgs", () => {
     expect(parseArgs(["--open", "a.model.json"], terminal)).toMatchObject({ kind: "open", target: "a.model.json" });
   });
 
+  it("takes the source folder of a model file with --source, and of nothing else", () => {
+    const options = { browser: true, aicb: true, verbose: false, newWindow: false };
+    expect(parseArgs(["shop.model.json", "--source", "../shop"], terminal)).toEqual({ kind: "open", target: "shop.model.json", source: "../shop", options });
+    expect(parseArgs(["--source=C:/work/shop", "--open", "shop.model.json"], terminal)).toMatchObject({ kind: "open", target: "shop.model.json", source: "C:/work/shop" });
+    expect(parseArgs(["shop.model.json"], terminal)).not.toHaveProperty("source");
+    for (const argv of [["--source", "x"], ["Shop.sln", "--source", "x"], ["shop", "--source", "x"], ["--sample", "--source", "x"], ["mcp", "--source", "x"], ["validate", "shop.model.json", "--source", "x"], ["city", "export", "Shop.sln", "--source", "x"]]) {
+      expect(parseArgs(argv, terminal), argv.join(" ")).toMatchObject({ kind: "error", message: expect.stringContaining("--source") });
+    }
+    expect(parseArgs(["shop.model.json", "--source"], terminal)).toMatchObject({ kind: "error", message: "--source needs a value." });
+    // The export of a model file takes the folder it was opened with, as that window (city-export.test.ts).
+    expect(parseArgs(["city", "export", "shop.model.json", "--source", "x"], terminal)).toMatchObject({ kind: "city-export", source: "x" });
+  });
+
   it("opens the sample city, alone", () => {
     expect(parseArgs(["--sample", "--port", "4881"], terminal)).toMatchObject({ kind: "sample", options: { port: 4881 } });
     expect(parseArgs(["--sample", "Shop.sln"], terminal).kind).toBe("error");

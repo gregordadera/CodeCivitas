@@ -360,6 +360,17 @@ function readShape(value: unknown, problems: ProposalProblem[]): Proposal | null
   return problems.length === before ? (value as unknown as Proposal) : null;
 }
 
+/**
+ * The shape of a proposal alone, without a model: the fields of the format, and per step the fields its operation
+ * needs and takes (what the flat schema cannot say: it lists the fields of every operation in one step). For a tool
+ * that checks a proposal file where no model is at hand; `checkProposal` checks the same first, then the targets.
+ */
+export function checkProposalShape(value: unknown): ProposalProblem[] {
+  const problems: ProposalProblem[] = [];
+  readShape(value, problems);
+  return problems;
+}
+
 /** What `checkProposal` looks up in a model: types and projects by ID, the symbol index and members, the last two on first use. */
 interface ModelLookups {
   /** The lists the lookups were built from and their lengths (`lookupShape`). */

@@ -11,6 +11,9 @@
  *   (case-insensitive, numbers by value: "Item2" before "Item10").
  * - A markup file (`markupFile`: XAML, Razor, `.cshtml`) is a file of its own; its code-behind file
  *   (`Main.xaml.cs` beside `Main.xaml`) stands under it, as Visual Studio nests it.
+ * - The template of a component (`order-list.component.html`, a second file of its type) stands under the code file
+ *   of that type in the same folder (`order-list.component.ts`), as editors nest an Angular component: the code is
+ *   the main file. A template shared by types of different code files, or in another folder, stays where it lies.
  * - Files outside the project's folder (linked files, a package's file) stand in one group per project, by their
  *   folder relative to the solution directory, in one row each ("../Shared/Common").
  * - Types without any source file stay visible in one group per project instead of being lost.
@@ -22,6 +25,7 @@
  */
 
 import type { Model, TypeNode } from "./model.js";
+import { isTemplatePath } from "./source-language.js";
 
 /** What a row of the file tree is. */
 export const FileTreeKind = {
@@ -113,7 +117,7 @@ interface Item {
   line: number;
   /** File rows: their types by model ID, for nesting. */
   typesById?: Map<string, Item>;
-  /** File rows: the code-behind file is nested under the markup file. */
+  /** File rows: the code-behind file is nested under the markup file, a template under the code file. */
   nested?: boolean;
   /** Group rows sort after folders and files. */
   rank: number;
@@ -296,6 +300,9 @@ export function* buildFileTreeSteps(model: Model): Generator<void, FileTree, und
     return f;
   };
   const markupOf = new Map<Item, Set<string>>();
+  // Types in more than one file: the file row of their code (the first that is no template). And the template rows.
+  const codeFileOf = new Map<string, Item>();
+  const templates = new Set<Item>();
   let work = 0;
   for (const t of model.types) {
     if (++work % STEP === 0) yield;
@@ -305,6 +312,10 @@ export function* buildFileTreeSteps(model: Model): Generator<void, FileTree, und
     t.files.forEach((span, index) => {
       const f = noteFile(fileIn(project, normalizePath(span.path)));
       if (span.generated) f.flags |= FileTreeFlag.Generated;
+      if (t.files.length > 1) {
+        if (isTemplatePath(span.path)) templates.add(f);
+        else if (!codeFileOf.has(t.id)) codeFileOf.set(t.id, f);
+      }
       f.typesById ??= new Map();
       // The same file twice in `files` (should not happen): the first span.
       if (f.typesById.has(t.id)) return;
@@ -377,6 +388,27 @@ export function* buildFileTreeSteps(model: Model): Generator<void, FileTree, und
     }
     f.children = kept;
   }
+
+  // Templates: under the one code file of their types, in the same folder. Not a markup file (`markupFile`).
+  const moved = new Set<Item>();
+  for (const f of templates) {
+    if (++work % STEP === 0) yield;
+    if (f.flags & FileTreeFlag.Markup || !f.up) continue;
+    let code: Item | undefined;
+    for (const id of f.typesById?.keys() ?? []) {
+      const c = codeFileOf.get(id);
+      if (!c || (code !== undefined && c !== code)) {
+        code = undefined;
+        break;
+      }
+      code = c;
+    }
+    if (!code || code === f || code.up !== f.up) continue;
+    f.nested = true;
+    code.children.push(f);
+    moved.add(f.up);
+  }
+  for (const folder of moved) folder.children = folder.children.filter((c) => !c.nested || c.kind !== FileTreeKind.File || !templates.has(c));
 
   // Markup files: the code-behind file beside them goes under them; a type with no file there stands under them itself.
   for (const [markup, ids] of markupOf) {

@@ -6,6 +6,7 @@
  * parts goes through the context (`context.ts`).
  */
 
+import { shortNameOfId } from "@codecivitas/core";
 import { trailCopyFor, trailGoTo, trailPanelWords, trailSnippetPlace, type TrailAgentRow } from "../trail.js";
 import {
   TIMELINE_ROWS_SHOWN,
@@ -114,7 +115,7 @@ export function setupAgentPanel(ctx: WindowContext): void {
             app.sendOrder("remove", "keep", n.target, n.text ?? "");
             void copySentence(w("orderMade"));
           }, { title: w("deleteNoteHint", { agent: who }) });
-          body.append(h(doc, "div", { cls: "row-item" }, item(n.name.split(".").pop() ?? n.name, n.text ?? "", () => goTo(n.target)), remove));
+          body.append(h(doc, "div", { cls: "row-item" }, item(shortNameOfId(n.target) ?? n.name.split(".").pop() ?? n.name, n.text ?? "", () => goTo(n.target)), remove));
         }
       }
       section(body, w("ask"));

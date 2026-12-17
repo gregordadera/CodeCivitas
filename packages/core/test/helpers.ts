@@ -18,5 +18,9 @@ export function validators() {
     scene,
     // The tour refers to the scene schema by its $id, which compiling it above registered.
     tour: ajv.compile(readJson("schema/tour-0.1.schema.json") as object),
+    proposal: ajv.compile(readJson("schema/proposal-0.1.schema.json") as object),
+    zoning: ajv.compile(readJson("schema/zoning-0.1.schema.json") as object),
+    bookmarks: ajv.compile(readJson("schema/bookmarks-0.1.schema.json") as object),
+    exportResult: ajv.compile(readJson("schema/export-model-0.1.schema.json") as object),
   };
 }

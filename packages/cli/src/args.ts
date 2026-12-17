@@ -32,8 +32,11 @@ export interface RunOptions {
 export type CliCommand =
   | { kind: "help" }
   | { kind: "version" }
-  /** Open a file or folder; `target` null: look in the current folder. */
-  | { kind: "open"; target: string | null; options: RunOptions }
+  /**
+   * Open a file or folder; `target` null: look in the current folder. `source` (`--source <folder>`, only with a model
+   * file): the folder its paths are relative to, so the window shows the source text.
+   */
+  | { kind: "open"; target: string | null; source?: string; options: RunOptions }
   | { kind: "sample"; options: RunOptions }
   | { kind: "mcp"; options: RunOptions; implicit: boolean }
   /**
@@ -70,11 +73,13 @@ export type CliCommand =
    */
   | { kind: "bookmarks-export"; target: string | null; names?: string[] }
   /**
-   * `codecivitas city export [solution|folder|model.json] [--sample] [--output <file.html>]`: the city of the last
-   * analysis in the home (or of the model file named, or the sample city) as one HTML file without source code, for
-   * readers without CodeCivitas. `target` null: the current folder; `output` absent: `<solution>.city.html` here.
+   * `codecivitas city export [solution|folder|model.json] [--sample] [--output <file.html>] [--source <folder>]`: the
+   * city of the last analysis in the home (or of the model file named, or the sample city) as one HTML file without
+   * source code, for readers without CodeCivitas. `target` null: the current folder; `output` absent:
+   * `<solution>.city.html` here. `source`: with a model file, the folder it was opened with (`--source`), whose shared
+   * zoning and tours go along as in that window.
    */
-  | { kind: "city-export"; target: string | null; sample: boolean; output?: string }
+  | { kind: "city-export"; target: string | null; sample: boolean; output?: string; source?: string }
   /** `codecivitas recipes`: the list of agent recipes. `codecivitas recipes <name> [target]`: one of them as text. */
   | { kind: "recipes-list" }
   | { kind: "recipes-show"; name: string; target?: string }
@@ -89,6 +94,13 @@ export type CliCommand =
    * of its own. `browser`: open the window when none is open (false: print its one-time address).
    */
   | { kind: "show"; place: string; line?: string; browser: boolean }
+  /**
+   * `codecivitas validate <file>... [--strict] [--json] [--model <file>] [--result <file>]`: checks files of the
+   * public formats against their schemas and the checks beyond them (`validate.ts`). `strict`: warnings fail too.
+   * `model`: the model a scene, tour or proposal speaks about. `result`: with one model file, the saved answer of the
+   * `export_model` call that wrote it.
+   */
+  | { kind: "validate"; files: string[]; strict: boolean; json: boolean; model?: string; result?: string }
   /**
    * `folder`: the command word may stand for a folder of that name (`codecivitas tours`); when one exists there, `main`
    * adds how to open it (`./tours`).
@@ -107,7 +119,7 @@ export interface ParseContext {
   interactive?: boolean;
 }
 
-const FLAGS = new Set(["--no-browser", "--no-aicb", "--aicb-shared", "--sample", "--verbose", "--new-window", "--help", "-h", "--version", "-v", "--json", "--github", "--user", "--force", "--pictures", "--map"]);
+const FLAGS = new Set(["--no-browser", "--no-aicb", "--aicb-shared", "--sample", "--verbose", "--new-window", "--help", "-h", "--version", "-v", "--json", "--github", "--user", "--force", "--pictures", "--map", "--strict"]);
 /** What goes with `recipes install` only. */
 const INSTALL_ONLY = ["--user", "--for", "--force"];
 /** What goes with `tours check` only. */
@@ -117,7 +129,9 @@ const MARKDOWN_ONLY = ["--tour", "--lang", "--output"];
 const MARKDOWN_TAKES = ["--model", ...MARKDOWN_ONLY];
 /** What goes with the pictures of `tours markdown --pictures` and with `tours pdf` only. */
 const PICTURES_ONLY = ["--pictures", "--map", "--browser"];
-const VALUED = new Set(["--port", "--aicb", "--view-dir", "--open", "--model", "--for", "--tour", "--lang", "--output", "--name", "--browser"]);
+const VALUED = new Set(["--port", "--aicb", "--view-dir", "--open", "--model", "--for", "--tour", "--lang", "--output", "--name", "--browser", "--result", "--source"]);
+/** What goes with `validate` (`--model` and `--json` also go with the tours commands). */
+const VALIDATE_TAKES = ["--strict", "--json", "--model", "--result"];
 /** A language tag as tours name theirs (BCP 47, loosely). */
 const LANG = /^[A-Za-z]{2,3}(-[A-Za-z0-9]{1,8}){0,3}$/;
 
@@ -162,6 +176,20 @@ export function parseArgs(argv: readonly string[], context: ParseContext = {}): 
   if (positional[0] === "recipes") return parseRecipes(positional.slice(1), flags, values);
   const installOnly = INSTALL_ONLY.find((o) => flags.has(o) || values.has(o));
   if (installOnly) return error(`${installOnly} goes with "codecivitas recipes install".`);
+
+  // `validate`: no window, no server. "validate" is the command word: a folder of that name is opened as ./validate.
+  if (positional[0] === "validate") {
+    const files = positional.slice(1);
+    if (files.length === 0) return { kind: "error", message: `"codecivitas validate" needs the files to check: codecivitas validate app.model.json`, folder: "validate" };
+    const other = [...flags, ...values.keys()].filter((o) => !VALIDATE_TAKES.includes(o));
+    if (other.length > 0) return error(`${other[0]} does not go with "codecivitas validate" (only --strict, --json, --model <file> and --result <file> do).`);
+    const model = values.get("--model");
+    const result = values.get("--result");
+    if (result !== undefined && files.length !== 1) return error(`--result is the answer of the export_model call that wrote one model file; name that one file, not ${files.length}.`);
+    return { kind: "validate", files, strict: flags.has("--strict"), json: flags.has("--json"), ...(model !== undefined ? { model } : {}), ...(result !== undefined ? { result } : {}) };
+  }
+  if (flags.has("--strict")) return error(`--strict goes with "codecivitas validate".`);
+  if (values.has("--result")) return error(`--result goes with "codecivitas validate".`);
 
   // `tours check`: no window, no server; only --model, --json and --github go with it. "tours" is the command word: a
   // folder of that name is opened as ./tours (main says so when one exists).
@@ -215,7 +243,7 @@ export function parseArgs(argv: readonly string[], context: ParseContext = {}): 
     if (given.length > 0) return error(`${given[0]} does not go with "codecivitas bookmarks export" (only --name <bookmark> does).`);
     return { kind: "bookmarks-export", target: positional[2] ?? null, ...(names.length > 0 ? { names } : {}) };
   }
-  // `city export`: no window, no server for a window; only --sample and --output go with it. "city" is the command word:
+  // `city export`: no window, no server for a window; only --sample, --output and --source go with it. "city" is the command word:
   // a folder of that name is opened as ./city (main says so when one exists).
   if (positional[0] === "city") {
     const other = positional[1];
@@ -225,12 +253,19 @@ export function parseArgs(argv: readonly string[], context: ParseContext = {}): 
       return { kind: "error", message: `Unknown city command "${other}"; there is: codecivitas city export [solution].${path}`, folder: "city" };
     }
     if (positional.length > 3) return error(`"codecivitas city export" takes one solution, folder or model file, not ${positional.length - 2}.`);
-    const given = [...[...flags].filter((f) => f !== "--sample"), ...[...values.keys()].filter((k) => k !== "--output")];
-    if (given.length > 0) return error(`${given[0]} does not go with "codecivitas city export" (only --sample and --output <file> do).`);
+    const given = [...[...flags].filter((f) => f !== "--sample"), ...[...values.keys()].filter((k) => k !== "--output" && k !== "--source")];
+    if (given.length > 0) return error(`${given[0]} does not go with "codecivitas city export" (only --sample, --output <file> and --source <folder> do).`);
     const sample = flags.has("--sample");
     if (sample && positional[2] !== undefined) return error(`--sample exports the sample city; leave out "${positional[2]}".`);
     const output = values.get("--output");
-    return { kind: "city-export", target: positional[2] ?? null, sample, ...(output !== undefined ? { output } : {}) };
+    const source = values.get("--source");
+    if (source !== undefined) {
+      if (sample) return error(`--source does not go with --sample: the sample city brings its source text.`);
+      if (positional[2] === undefined || targetKind(positional[2]) !== "model") {
+        return error(`--source goes with a model file: codecivitas city export path/to/x.model.json --source <folder>. A solution has its own folder.`);
+      }
+    }
+    return { kind: "city-export", target: positional[2] ?? null, sample, ...(output !== undefined ? { output } : {}), ...(source !== undefined ? { source } : {}) };
   }
   // `show`: from the editor into the city; only --no-browser goes with it. "show" is the command word: a folder of that
   // name is opened as ./show (main says so when one exists). A solution is never named "show": it has its ending.
@@ -243,11 +278,12 @@ export function parseArgs(argv: readonly string[], context: ParseContext = {}): 
     return { kind: "show", place, ...(positional[2] !== undefined ? { line: positional[2] } : {}), browser: !flags.has("--no-browser") && env.CODECIVITAS_NO_BROWSER !== "1" };
   }
   if (values.has("--name")) return error(`--name goes with "codecivitas bookmarks export".`);
-  if (values.has("--model")) return error(`--model goes with "codecivitas tours check" and "codecivitas tours markdown"; to open a model file, name it: codecivitas path/to/x.model.json.`);
+  if (values.has("--model")) return error(`--model goes with "codecivitas tours check", "codecivitas tours markdown" and "codecivitas validate"; to open a model file, name it: codecivitas path/to/x.model.json.`);
   if (values.has("--output")) return error(`--output goes with "codecivitas tours markdown" and "codecivitas city export".`);
   for (const o of MARKDOWN_ONLY) if (values.has(o)) return error(`${o} goes with "codecivitas tours markdown".`);
   for (const o of PICTURES_ONLY) if (flags.has(o) || values.has(o)) return error(`${o} goes with "codecivitas tours markdown --pictures" and "codecivitas tours pdf".`);
-  for (const f of ["--json", "--github"]) if (flags.has(f)) return error(`${f} goes with "codecivitas tours check".`);
+  if (flags.has("--json")) return error(`--json goes with "codecivitas tours check" and "codecivitas validate".`);
+  if (flags.has("--github")) return error(`--github goes with "codecivitas tours check".`);
 
   const options: RunOptions = {
     browser: !flags.has("--no-browser") && env.CODECIVITAS_NO_BROWSER !== "1",
@@ -272,6 +308,8 @@ export function parseArgs(argv: readonly string[], context: ParseContext = {}): 
   const viewDir = values.get("--view-dir");
   if (viewDir) options.viewDir = viewDir;
 
+  const source = values.get("--source");
+
   const open = values.get("--open");
   if (open !== undefined) positional.push(open);
 
@@ -280,6 +318,7 @@ export function parseArgs(argv: readonly string[], context: ParseContext = {}): 
   if (positional[0] === "mcp") {
     if (positional.length > 1) return error(`"codecivitas mcp" takes no file: the agent names it.`);
     if (flags.has("--sample")) return error(`--sample and mcp do not go together.`);
+    if (source !== undefined) return error(`--source is for a model file opened here: codecivitas path/to/x.model.json --source <folder>.`);
     if (flags.has("--new-window")) return error(`--new-window is for a window started here; under mcp the agent opens it.`);
     if (flags.has("--aicb-shared")) return error(`--aicb-shared is for a window started here; under mcp CodeCivitas starts no AICB (set AICB_SHARED=1 in the AICB entry of your agent instead).`);
     if (values.has("--aicb")) return error(`--aicb is for a window started here; under mcp CodeCivitas starts no AICB (your agent runs its own AICB entry).`);
@@ -290,13 +329,17 @@ export function parseArgs(argv: readonly string[], context: ParseContext = {}): 
   if (positional.length > 1) return error(`Open one file at a time, not ${positional.length}.`);
   if (flags.has("--sample")) {
     if (positional.length > 0) return error(`--sample opens the sample city; leave out "${positional[0]}".`);
+    if (source !== undefined) return error(`--source does not go with --sample: the sample city brings its source text.`);
     for (const o of ["--aicb-shared", "--aicb", "--no-aicb"]) {
       if (flags.has(o) || values.has(o)) return error(`${o} does not go with --sample: the sample city needs no AICB.`);
     }
     return { kind: "sample", options };
   }
   if (positional.length === 0 && argv.length === 0 && context.interactive === false) return { kind: "mcp", options, implicit: true };
-  return { kind: "open", target: positional[0] ?? null, options };
+  if (source !== undefined && (positional[0] === undefined || targetKind(positional[0]) !== "model")) {
+    return error(`--source goes with a model file: codecivitas path/to/x.model.json --source <folder>. A solution has its own folder.`);
+  }
+  return { kind: "open", target: positional[0] ?? null, ...(source !== undefined ? { source } : {}), options };
 }
 
 /**

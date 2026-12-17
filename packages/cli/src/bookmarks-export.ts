@@ -10,6 +10,8 @@ import { BOOKMARK_FILE } from "@codecivitas/server";
 export interface BookmarksExportResult {
   /** How the folder of the solution is named to the user (as typed, or "."). */
   shown: string;
+  /** The file written, relative to the folder ("/"-separated); `BOOKMARK_FILE` when absent. */
+  file?: string;
   /** All bookmarks in the file now. */
   count: number;
   /** Own bookmarks that were not in the file yet. */
@@ -33,13 +35,16 @@ const count = (n: number, word = "bookmark") => `${n.toLocaleString("en-US")} ${
 /** Names as the user typed them in the window, quoted; at most ten. */
 const names = (list: readonly string[]) => `${list.slice(0, 10).map((n) => JSON.stringify(n)).join(", ")}${list.length > 10 ? ` and ${list.length - 10} more` : ""}`;
 
-/** The file as the user finds it: relative to the folder named, "/"-separated. */
-export function bookmarkFileShown(shown: string): string {
-  return `${shown === "." ? "" : `${shown.replace(/[\\/]+$/, "").replace(/\\/g, "/")}/`}${BOOKMARK_FILE}`;
+/**
+ * The file as the user finds it: relative to the folder named, "/"-separated. `file`: the land's own file when the
+ * folder's is another land's (`bookmarkFileToWrite`).
+ */
+export function bookmarkFileShown(shown: string, file: string = BOOKMARK_FILE): string {
+  return `${shown === "." ? "" : `${shown.replace(/[\\/]+$/, "").replace(/\\/g, "/")}/`}${file}`;
 }
 
 export function bookmarksExportText(r: BookmarksExportResult): string[] {
-  const file = bookmarkFileShown(r.shown);
+  const file = bookmarkFileShown(r.shown, r.file);
   const lines = [r.changed ? `Wrote ${file}: ${count(r.count)}.` : `${file} is up to date: ${count(r.count)}.`];
   if (r.added.length > 0) lines.push(`  Added: ${names(r.added)}.`);
   if (r.replaced.length > 0) lines.push(`  Replaced with yours: ${names(r.replaced)}.`);

@@ -1,102 +1,74 @@
 #!/usr/bin/env node
 /**
- * Validates model, scene and tour files against the JSON Schemas and, for models, the conformance checks the schema
- * cannot express (`checkConformance`: unique IDs, resolvable references, consistent counts).
+ * Checks files of the public formats against their JSON Schemas and the checks the schemas cannot express. The same
+ * code as `codecivitas validate` (`packages/cli/src/validate.ts`, on core's `validate-data.ts`); this script only adds
+ * the default of the repository: without a file it checks every example and test fixture.
  *
  *   node packages/core/scripts/validate.mjs                        the examples in schema/examples/ and every model,
- *                                                                  scene and tour file under packages/<pkg>/test/fixtures/
- *   node packages/core/scripts/validate.mjs path/to/x.model.json   any model, scene or tour file
+ *                                                                  scene, tour and proposal file under
+ *                                                                  packages/<pkg>/test/fixtures/
+ *   node packages/core/scripts/validate.mjs path/to/x.model.json   any file of a public format
  *   node packages/core/scripts/validate.mjs x.model.json --result r.json
- *                                                                  also compares the `counts` of an export_model result
- *                                                                  (the JSON the tool returned) with the model file
+ *                                                                  also compares the answer of export_model (the JSON
+ *                                                                  the tool returned) with the model file
+ *   --strict   warnings fail too      --json   one JSON object      --model <file>   the model a scene, tour or
+ *                                                                  proposal speaks about
  *
- * A file is a scene if its name ends in `.scene.json`, a tour if it ends in `.tour.json`, otherwise a model. Needs `pnpm build` (uses core from dist).
- * Exit code 1 if any file has errors; warnings are printed but do not fail.
+ * The format of a file is what its `schema` field says, else what its name says (`.model.json`, `.scene.json`,
+ * `.tour.json`, `.proposal.json`). Needs `tsc -b` (uses the compiled core and command). Exit code 1 if any file
+ * fails, 2 if the call lacks something.
  */
 
-import { readdirSync, readFileSync, statSync } from "node:fs";
-import { basename, join, relative, resolve } from "node:path";
+import { readdirSync } from "node:fs";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { Ajv2020 } from "ajv/dist/2020.js";
-import addFormats from "ajv-formats";
-import { checkConformance, parseExportResult } from "../dist/index.js";
 
 const root = fileURLToPath(new URL("../../../", import.meta.url));
-const readJson = (path) => JSON.parse(readFileSync(path, "utf8").replace(/^﻿/, ""));
-
-const ajv = new Ajv2020({ allErrors: true, strict: true, allowUnionTypes: true });
-addFormats(ajv);
-const validateModel = ajv.compile(readJson(join(root, "schema/model-0.1.schema.json")));
-const validateScene = ajv.compile(readJson(join(root, "schema/scene-0.1.schema.json")));
-// The tour refers to the scene schema by its $id, registered by compiling it above.
-const validateTour = ajv.compile(readJson(join(root, "schema/tour-0.1.schema.json")));
-
-const DATA = /\.(model|scene|tour)\.json$/;
-
-/** Model, scene and tour files below `dir`, recursively; [] when it does not exist. */
-function dataFiles(dir) {
-  let entries;
-  try {
-    entries = readdirSync(dir, { withFileTypes: true });
-  } catch {
-    return [];
-  }
-  const out = [];
-  for (const e of entries) {
-    const full = join(dir, e.name);
-    if (e.isDirectory() && e.name !== "node_modules") out.push(...dataFiles(full));
-    else if (e.isFile() && DATA.test(e.name)) out.push(full);
-  }
-  return out.sort();
+let cli;
+try {
+  cli = await import("../../cli/build/validate.js");
+} catch (e) {
+  console.error(`validate: the compiled command is missing (packages/cli/build/validate.js): run "pnpm exec tsc -b" or "pnpm build" first.\n  ${e.message}`);
+  process.exit(2);
 }
-
-function defaultFiles() {
-  const examples = join(root, "schema/examples");
-  const files = readdirSync(examples).filter((f) => f.endsWith(".json")).map((f) => join(examples, f));
-  for (const pkg of readdirSync(join(root, "packages"))) files.push(...dataFiles(join(root, "packages", pkg, "test", "fixtures")));
-  return files;
-}
+const { dataFilesBelow, validateFiles, validationJson, validationText, ValidateUsageError, VALIDATE_EXIT } = cli;
 
 const args = process.argv.slice(2);
-let counts;
-const resultAt = args.indexOf("--result");
-if (resultAt >= 0) {
-  const resultFile = args[resultAt + 1];
-  if (!resultFile) {
-    console.error("--result needs the file with the JSON export_model returned");
-    process.exit(2);
-  }
-  counts = parseExportResult(readFileSync(resolve(resultFile), "utf8")).counts;
-  args.splice(resultAt, 2);
+const options = { schemaDir: join(root, "schema"), cwd: process.cwd() };
+const files = [];
+let json = false;
+for (let i = 0; i < args.length; i++) {
+  const a = args[i];
+  if (a === "--strict") options.strict = true;
+  else if (a === "--json") json = true;
+  else if (a === "--model" || a === "--result") {
+    const value = args[++i];
+    if (!value) {
+      console.error(`${a} needs a file`);
+      process.exit(VALIDATE_EXIT.usage);
+    }
+    options[a.slice(2)] = value;
+  } else if (a.startsWith("--")) {
+    console.error(`Unknown option ${a} (there are --strict, --json, --model <file>, --result <file>)`);
+    process.exit(VALIDATE_EXIT.usage);
+  } else files.push(a);
 }
-const files = args.length > 0 ? args.map((f) => resolve(f)) : defaultFiles();
 
-let failed = false;
-for (const file of files) {
-  const isTour = file.endsWith(".tour.json");
-  const isScene = file.endsWith(".scene.json") || isTour;
-  const t0 = performance.now();
-  const data = readJson(file);
-  const validate = isTour ? validateTour : isScene ? validateScene : validateModel;
-  const lines = [];
-  if (!validate(data)) {
-    failed = true;
-    for (const e of (validate.errors ?? []).slice(0, 30)) lines.push(`  schema  ${e.instancePath || "/"} ${e.message}${e.params ? " " + JSON.stringify(e.params) : ""}`);
-    if ((validate.errors?.length ?? 0) > 30) lines.push(`  … ${validate.errors.length - 30} more schema errors`);
-  } else if (!isScene) {
-    const issues = checkConformance(data, { counts });
-    const errors = issues.filter((i) => i.level === "error");
-    if (errors.length > 0) failed = true;
-    // Errors first, so a long list of warnings cannot hide them.
-    const shown = [...errors, ...issues.filter((i) => i.level !== "error")];
-    for (const i of shown.slice(0, 30)) lines.push(`  ${i.level.padEnd(7)} ${i.code} at ${i.at}: ${i.message}`);
-    if (issues.length > 30) lines.push(`  … ${issues.length - 30} more issues`);
-  }
-  const size = (statSync(file).size / 1e6).toFixed(1);
-  const what = isTour ? `tour, ${data.stations?.length ?? 0} stations` : isScene ? "scene" : `${data.projects?.length ?? 0} projects, ${data.types?.length ?? 0} types, ${data.members?.length ?? 0} members, ${data.edges?.length ?? 0} edges`;
-  const ok = lines.every((l) => !l.startsWith("  schema") && !l.startsWith("  error"));
-  const name = file.startsWith(root) ? relative(root, file).replaceAll("\\", "/") : basename(file);
-  console.log(`${ok ? "ok  " : "FAIL"} ${name} (${size} MB, ${what}, ${Math.round(performance.now() - t0)} ms)`);
-  for (const l of lines) console.log(l);
+/** The examples and the test fixtures of every package. */
+function defaultFiles() {
+  const out = dataFilesBelow(join(root, "schema", "examples"));
+  for (const pkg of readdirSync(join(root, "packages"))) out.push(...dataFilesBelow(join(root, "packages", pkg, "test", "fixtures")));
+  return out;
 }
-process.exit(failed ? 1 : 0);
+
+try {
+  if (files.length === 0) options.cwd = root;
+  const run = await validateFiles(files.length > 0 ? files : defaultFiles(), options);
+  console.log(json ? validationJson(run) : validationText(run));
+  // Not process.exit: a long answer into a pipe would be cut off.
+  process.exitCode = run.ok ? VALIDATE_EXIT.ok : VALIDATE_EXIT.failed;
+} catch (e) {
+  if (!(e instanceof ValidateUsageError)) throw e;
+  console.error(e.message);
+  process.exit(VALIDATE_EXIT.usage);
+}

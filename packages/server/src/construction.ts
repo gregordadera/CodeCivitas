@@ -9,6 +9,7 @@ import {
   CONSTRUCTION_RANGES_MAX,
   CONSTRUCTION_SUMMARY_FROM,
   CONSTRUCTION_TYPES_MAX,
+  isTemplatePath,
   NodeKind,
   type CityPackage,
   type ConstructionChange,
@@ -258,7 +259,10 @@ function* modelFiles(model: Model): Generator<void, ModelFiles, undefined> {
         out.spans.set(key, list);
         out.paths.set(key, f.path.replace(/\\/g, "/"));
         const dot = f.path.lastIndexOf(".");
-        if (dot > f.path.lastIndexOf("/")) out.extensions.add(f.path.slice(dot).toLowerCase());
+        // A template (`order-list.component.html`) is a source file where the model has it, but its extension
+        // makes no new file one: the code that names it does (a new component is one site, not two), and the
+        // `.html` files tools write (coverage reports, pages of a build, `public/index.html`) are no code.
+        if (dot > f.path.lastIndexOf("/") && !isTemplatePath(f.path)) out.extensions.add(f.path.slice(dot).toLowerCase());
         for (let up = folderOf(key); up !== "" && !out.above.has(up); up = folderOf(up)) out.above.add(up);
       }
       list.push({ type: i, file, start: f.start, end: f.end });
@@ -290,7 +294,10 @@ export class SourceIndex {
   readonly spans: Map<string, Span[]>;
   /** Path key → the path as the model writes it. */
   readonly paths: Map<string, string>;
-  /** File extensions of the model's sources (".cs"), lower case: a new file with one of these is a source file. */
+  /**
+   * File extensions of the model's sources (".cs"), lower case: a new file with one of these is a source file. Never
+   * the extension of a template (`isTemplatePath`).
+   */
   readonly extensions: Set<string>;
   /** Folder key → district node → types, for placing a new file. */
   private readonly folders = new Map<string, Map<number, number>>();

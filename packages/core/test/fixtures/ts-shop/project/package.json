@@ -1,0 +1,1 @@
+{ "name": "shop-root", "private": true, "workspaces": ["packages/*", "apps/*"] }

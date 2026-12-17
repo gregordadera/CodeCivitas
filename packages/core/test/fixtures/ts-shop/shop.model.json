@@ -1,0 +1,1007 @@
+{
+ "schema": "codecivitas.model/0.1",
+ "source": {
+  "provider": "ecmascope",
+  "providerVersion": "0.0.0",
+  "solution": "shopmono",
+  "x-mappingVersion": 1,
+  "revision": "sha256:fa83162e7170a785f2f96e2d9c10ef097abb6c20d7421336740d02dfb376e414",
+  "counts": {
+   "projects": 2,
+   "types": 12,
+   "members": 19,
+   "edges": 9,
+   "memberEdges": 15
+  },
+  "analyzedAt": "2026-12-15T00:00:00.000Z",
+  "parts": [
+   "members",
+   "memberEdgesCompact",
+   "notes",
+   "summaries"
+  ]
+ },
+ "projects": [
+  {
+   "id": "p:@shop/ui",
+   "name": "@shop/ui",
+   "path": "packages/ui/package.json",
+   "folder": "packages",
+   "isTest": false,
+   "analyzed": true,
+   "language": "typescript",
+   "outputKind": "library",
+   "publicApi": {
+    "value": "external",
+    "source": "explicit"
+   }
+  },
+  {
+   "id": "p:@shop/web",
+   "name": "@shop/web",
+   "path": "apps/web/package.json",
+   "folder": "apps",
+   "isTest": false,
+   "analyzed": true,
+   "language": "typescript",
+   "outputKind": "exe",
+   "publicApi": {
+    "value": "internal",
+    "source": "explicit"
+   }
+  }
+ ],
+ "types": [
+  {
+   "id": "t:@shop/ui|src/button",
+   "project": "p:@shop/ui",
+   "ns": "src",
+   "name": "button",
+   "qualifiedName": "@shop/ui|src/button",
+   "kind": "class",
+   "nativeKind": "module",
+   "access": "internal",
+   "modifiers": [
+    "static"
+   ],
+   "outer": null,
+   "files": [
+    {
+     "path": "packages/ui/src/button.ts",
+     "start": 1,
+     "end": 7
+    }
+   ],
+   "generated": false,
+   "metrics": {
+    "loc": 3,
+    "members": 1,
+    "methods": 1,
+    "complexity": 2
+   }
+  },
+  {
+   "id": "t:@shop/ui|src/button#ButtonProps",
+   "project": "p:@shop/ui",
+   "ns": "src",
+   "name": "ButtonProps",
+   "qualifiedName": "@shop/ui|src/button#ButtonProps",
+   "kind": "interface",
+   "nativeKind": "type alias",
+   "access": "public",
+   "outer": null,
+   "files": [
+    {
+     "path": "packages/ui/src/button.ts",
+     "start": 2,
+     "end": 2
+    }
+   ],
+   "generated": false,
+   "metrics": {
+    "loc": 1,
+    "members": 2,
+    "methods": 0,
+    "complexity": 0
+   },
+   "summary": "Props of a button."
+  },
+  {
+   "id": "t:@shop/web|app/(admin)/users/page",
+   "project": "p:@shop/web",
+   "ns": "app.(admin).users",
+   "name": "users · page",
+   "qualifiedName": "@shop/web|app/(admin)/users/page",
+   "kind": "class",
+   "nativeKind": "module",
+   "access": "internal",
+   "modifiers": [
+    "static"
+   ],
+   "outer": null,
+   "files": [
+    {
+     "path": "apps/web/app/(admin)/users/page.tsx",
+     "start": 1,
+     "end": 5
+    }
+   ],
+   "role": {
+    "value": "Page",
+    "source": "rule"
+   },
+   "generated": false,
+   "metrics": {
+    "loc": 3,
+    "members": 1,
+    "methods": 1,
+    "complexity": 1
+   }
+  },
+  {
+   "id": "t:@shop/web|app/(shop)/page",
+   "project": "p:@shop/web",
+   "ns": "app.(shop)",
+   "name": "app/(shop) · page",
+   "qualifiedName": "@shop/web|app/(shop)/page",
+   "kind": "class",
+   "nativeKind": "module",
+   "access": "internal",
+   "modifiers": [
+    "static"
+   ],
+   "outer": null,
+   "files": [
+    {
+     "path": "apps/web/app/(shop)/page.tsx",
+     "start": 1,
+     "end": 8
+    }
+   ],
+   "role": {
+    "value": "Page",
+    "source": "rule"
+   },
+   "generated": false,
+   "metrics": {
+    "loc": 5,
+    "members": 1,
+    "methods": 1,
+    "complexity": 1
+   }
+  },
+  {
+   "id": "t:@shop/web|app/layout",
+   "project": "p:@shop/web",
+   "ns": "app",
+   "name": "app · layout",
+   "qualifiedName": "@shop/web|app/layout",
+   "kind": "class",
+   "nativeKind": "module",
+   "access": "internal",
+   "modifiers": [
+    "static"
+   ],
+   "outer": null,
+   "files": [
+    {
+     "path": "apps/web/app/layout.tsx",
+     "start": 1,
+     "end": 3
+    }
+   ],
+   "role": {
+    "value": "View",
+    "source": "rule"
+   },
+   "generated": false,
+   "metrics": {
+    "loc": 3,
+    "members": 1,
+    "methods": 1,
+    "complexity": 1
+   }
+  },
+  {
+   "id": "t:@shop/web|next.config",
+   "project": "p:@shop/web",
+   "ns": "",
+   "name": "next.config",
+   "qualifiedName": "@shop/web|next.config",
+   "kind": "class",
+   "nativeKind": "module",
+   "access": "internal",
+   "modifiers": [
+    "static"
+   ],
+   "outer": null,
+   "files": [
+    {
+     "path": "apps/web/next.config.js",
+     "start": 1,
+     "end": 1
+    }
+   ],
+   "generated": false,
+   "metrics": {
+    "loc": 1,
+    "members": 1,
+    "methods": 0,
+    "complexity": 0
+   }
+  },
+  {
+   "id": "t:@shop/web|src/orders/order.service",
+   "project": "p:@shop/web",
+   "ns": "src.orders",
+   "name": "order.service",
+   "qualifiedName": "@shop/web|src/orders/order.service",
+   "kind": "class",
+   "nativeKind": "module",
+   "access": "internal",
+   "modifiers": [
+    "static"
+   ],
+   "outer": null,
+   "files": [
+    {
+     "path": "apps/web/src/orders/order.service.ts",
+     "start": 1,
+     "end": 36
+    }
+   ],
+   "generated": false,
+   "metrics": {
+    "loc": 6,
+    "members": 2,
+    "methods": 1,
+    "complexity": 2
+   }
+  },
+  {
+   "id": "t:@shop/web|src/orders/order.service#OrderService",
+   "project": "p:@shop/web",
+   "ns": "src.orders",
+   "name": "OrderService",
+   "qualifiedName": "@shop/web|src/orders/order.service#OrderService",
+   "kind": "class",
+   "access": "internal",
+   "outer": null,
+   "files": [
+    {
+     "path": "apps/web/src/orders/order.service.ts",
+     "start": 4,
+     "end": 21
+    }
+   ],
+   "generated": false,
+   "metrics": {
+    "loc": 13,
+    "members": 4,
+    "methods": 3,
+    "complexity": 4
+   },
+   "summary": "Keeps the orders of the shop."
+  },
+  {
+   "id": "t:@shop/web|src/orders/order.service#Pricing",
+   "project": "p:@shop/web",
+   "ns": "src.orders",
+   "name": "Pricing",
+   "qualifiedName": "@shop/web|src/orders/order.service#Pricing",
+   "kind": "class",
+   "nativeKind": "namespace",
+   "access": "internal",
+   "modifiers": [
+    "static"
+   ],
+   "outer": null,
+   "files": [
+    {
+     "path": "apps/web/src/orders/order.service.ts",
+     "start": 23,
+     "end": 28
+    }
+   ],
+   "generated": false,
+   "metrics": {
+    "loc": 6,
+    "members": 2,
+    "methods": 1,
+    "complexity": 1
+   }
+  },
+  {
+   "id": "t:@shop/web|src/orders/status",
+   "project": "p:@shop/web",
+   "ns": "src.orders",
+   "name": "status",
+   "qualifiedName": "@shop/web|src/orders/status",
+   "kind": "class",
+   "nativeKind": "module",
+   "access": "internal",
+   "modifiers": [
+    "static"
+   ],
+   "outer": null,
+   "files": [
+    {
+     "path": "apps/web/src/orders/status.ts",
+     "start": 1,
+     "end": 2
+    }
+   ],
+   "generated": false,
+   "metrics": {
+    "loc": 0,
+    "members": 0,
+    "methods": 0,
+    "complexity": 0
+   }
+  },
+  {
+   "id": "t:@shop/web|src/orders/status#Shipment",
+   "project": "p:@shop/web",
+   "ns": "src.orders",
+   "name": "Shipment",
+   "qualifiedName": "@shop/web|src/orders/status#Shipment",
+   "kind": "interface",
+   "access": "internal",
+   "outer": null,
+   "files": [
+    {
+     "path": "apps/web/src/orders/status.ts",
+     "start": 2,
+     "end": 2
+    }
+   ],
+   "generated": false,
+   "metrics": {
+    "loc": 1,
+    "members": 2,
+    "methods": 0,
+    "complexity": 0
+   }
+  },
+  {
+   "id": "t:@shop/web|src/orders/status#Status",
+   "project": "p:@shop/web",
+   "ns": "src.orders",
+   "name": "Status",
+   "qualifiedName": "@shop/web|src/orders/status#Status",
+   "kind": "enum",
+   "access": "internal",
+   "outer": null,
+   "files": [
+    {
+     "path": "apps/web/src/orders/status.ts",
+     "start": 1,
+     "end": 1
+    }
+   ],
+   "generated": false,
+   "metrics": {
+    "loc": 1,
+    "members": 2,
+    "methods": 0,
+    "complexity": 0
+   }
+  }
+ ],
+ "members": [
+  {
+   "id": "m:@shop/ui|src/button#Button",
+   "type": "t:@shop/ui|src/button",
+   "name": "Button",
+   "kind": "method",
+   "nativeKind": "function",
+   "access": "public",
+   "modifiers": [
+    "static"
+   ],
+   "file": 0,
+   "start": 5,
+   "end": 7,
+   "loc": 3,
+   "complexity": 2,
+   "signature": "export function Button(props: ButtonProps): string",
+   "summary": "Renders a button as text."
+  },
+  {
+   "id": "m:@shop/ui|src/button#ButtonProps.label",
+   "type": "t:@shop/ui|src/button#ButtonProps",
+   "name": "label",
+   "kind": "property",
+   "access": "public",
+   "file": 0,
+   "start": 2,
+   "end": 2,
+   "loc": 1,
+   "signature": "label: string"
+  },
+  {
+   "id": "m:@shop/ui|src/button#ButtonProps.onClick",
+   "type": "t:@shop/ui|src/button#ButtonProps",
+   "name": "onClick",
+   "kind": "method",
+   "access": "public",
+   "file": 0,
+   "start": 2,
+   "end": 2,
+   "loc": 1,
+   "signature": "onClick?: () => void"
+  },
+  {
+   "id": "m:@shop/web|app/(admin)/users/page#UsersPage",
+   "type": "t:@shop/web|app/(admin)/users/page",
+   "name": "UsersPage",
+   "kind": "method",
+   "nativeKind": "function",
+   "access": "internal",
+   "modifiers": [
+    "static"
+   ],
+   "file": 0,
+   "start": 3,
+   "end": 5,
+   "loc": 3,
+   "complexity": 1,
+   "signature": "export default function UsersPage()"
+  },
+  {
+   "id": "m:@shop/web|app/(shop)/page#ShopPage",
+   "type": "t:@shop/web|app/(shop)/page",
+   "name": "ShopPage",
+   "kind": "method",
+   "nativeKind": "function",
+   "access": "internal",
+   "modifiers": [
+    "static"
+   ],
+   "file": 0,
+   "start": 4,
+   "end": 8,
+   "loc": 5,
+   "complexity": 1,
+   "signature": "export default function ShopPage()"
+  },
+  {
+   "id": "m:@shop/web|app/layout#RootLayout",
+   "type": "t:@shop/web|app/layout",
+   "name": "RootLayout",
+   "kind": "method",
+   "nativeKind": "function",
+   "access": "internal",
+   "modifiers": [
+    "static"
+   ],
+   "file": 0,
+   "start": 1,
+   "end": 3,
+   "loc": 3,
+   "complexity": 1,
+   "signature": "export default function RootLayout({ children }: { children: unknown })"
+  },
+  {
+   "id": "m:@shop/web|next.config#~export",
+   "type": "t:@shop/web|next.config",
+   "name": "~export",
+   "kind": "field",
+   "nativeKind": "constant",
+   "access": "internal",
+   "modifiers": [
+    "static"
+   ],
+   "file": 0,
+   "start": 1,
+   "end": 1,
+   "loc": 1,
+   "signature": "module.exports"
+  },
+  {
+   "id": "m:@shop/web|src/orders/order.service#OrderService.add",
+   "type": "t:@shop/web|src/orders/order.service#OrderService",
+   "name": "add",
+   "kind": "method",
+   "access": "public",
+   "file": 0,
+   "start": 8,
+   "end": 11,
+   "loc": 4,
+   "complexity": 1,
+   "signature": "add(id: string): number",
+   "summary": "Adds an order."
+  },
+  {
+   "id": "m:@shop/web|src/orders/order.service#OrderService.create(static)",
+   "type": "t:@shop/web|src/orders/order.service#OrderService",
+   "name": "create",
+   "kind": "method",
+   "access": "public",
+   "modifiers": [
+    "static"
+   ],
+   "file": 0,
+   "start": 14,
+   "end": 16,
+   "loc": 3,
+   "complexity": 1,
+   "signature": "static create(): OrderService",
+   "summary": "The one service."
+  },
+  {
+   "id": "m:@shop/web|src/orders/order.service#OrderService.orders",
+   "type": "t:@shop/web|src/orders/order.service#OrderService",
+   "name": "orders",
+   "kind": "field",
+   "access": "private",
+   "file": 0,
+   "start": 5,
+   "end": 5,
+   "loc": 1,
+   "signature": "private orders: string[]"
+  },
+  {
+   "id": "m:@shop/web|src/orders/order.service#OrderService.status",
+   "type": "t:@shop/web|src/orders/order.service#OrderService",
+   "name": "status",
+   "kind": "method",
+   "access": "public",
+   "file": 0,
+   "start": 18,
+   "end": 20,
+   "loc": 3,
+   "complexity": 2,
+   "signature": "status(): Status"
+  },
+  {
+   "id": "m:@shop/web|src/orders/order.service#Pricing.gross(static)",
+   "type": "t:@shop/web|src/orders/order.service#Pricing",
+   "name": "gross",
+   "kind": "method",
+   "nativeKind": "function",
+   "access": "internal",
+   "modifiers": [
+    "static"
+   ],
+   "file": 0,
+   "start": 25,
+   "end": 27,
+   "loc": 3,
+   "complexity": 1,
+   "signature": "export function gross(net: number): number"
+  },
+  {
+   "id": "m:@shop/web|src/orders/order.service#Pricing.rate(static)",
+   "type": "t:@shop/web|src/orders/order.service#Pricing",
+   "name": "rate",
+   "kind": "field",
+   "nativeKind": "constant",
+   "access": "internal",
+   "modifiers": [
+    "static"
+   ],
+   "file": 0,
+   "start": 24,
+   "end": 24,
+   "loc": 1,
+   "signature": "export const rate"
+  },
+  {
+   "id": "m:@shop/web|src/orders/order.service#calculateTotal",
+   "type": "t:@shop/web|src/orders/order.service",
+   "name": "calculateTotal",
+   "kind": "method",
+   "nativeKind": "function",
+   "access": "internal",
+   "modifiers": [
+    "static"
+   ],
+   "file": 0,
+   "start": 32,
+   "end": 36,
+   "loc": 5,
+   "complexity": 2,
+   "signature": "export function calculateTotal(prices: number[]): number"
+  },
+  {
+   "id": "m:@shop/web|src/orders/order.service#settings",
+   "type": "t:@shop/web|src/orders/order.service",
+   "name": "settings",
+   "kind": "field",
+   "nativeKind": "constant",
+   "access": "internal",
+   "modifiers": [
+    "static"
+   ],
+   "file": 0,
+   "start": 30,
+   "end": 30,
+   "loc": 1,
+   "signature": "export const settings"
+  },
+  {
+   "id": "m:@shop/web|src/orders/status#Shipment.id",
+   "type": "t:@shop/web|src/orders/status#Shipment",
+   "name": "id",
+   "kind": "property",
+   "access": "public",
+   "file": 0,
+   "start": 2,
+   "end": 2,
+   "loc": 1,
+   "signature": "id: string"
+  },
+  {
+   "id": "m:@shop/web|src/orders/status#Shipment.status",
+   "type": "t:@shop/web|src/orders/status#Shipment",
+   "name": "status",
+   "kind": "property",
+   "access": "public",
+   "file": 0,
+   "start": 2,
+   "end": 2,
+   "loc": 1,
+   "signature": "status: Status"
+  },
+  {
+   "id": "m:@shop/web|src/orders/status#Status.Empty",
+   "type": "t:@shop/web|src/orders/status#Status",
+   "name": "Empty",
+   "kind": "field",
+   "nativeKind": "enum member",
+   "access": "public",
+   "file": 0,
+   "start": 1,
+   "end": 1,
+   "loc": 1,
+   "signature": "Empty",
+   "enumMember": true
+  },
+  {
+   "id": "m:@shop/web|src/orders/status#Status.Open",
+   "type": "t:@shop/web|src/orders/status#Status",
+   "name": "Open",
+   "kind": "field",
+   "nativeKind": "enum member",
+   "access": "public",
+   "file": 0,
+   "start": 1,
+   "end": 1,
+   "loc": 1,
+   "signature": "Open",
+   "enumMember": true
+  }
+ ],
+ "edges": [
+  {
+   "from": "t:@shop/ui|src/button",
+   "to": "t:@shop/ui|src/button#ButtonProps",
+   "kind": "use",
+   "count": 4
+  },
+  {
+   "from": "t:@shop/web|app/(admin)/users/page",
+   "to": "t:@shop/web|src/orders/order.service#OrderService",
+   "kind": "call",
+   "count": 2
+  },
+  {
+   "from": "t:@shop/web|app/(shop)/page",
+   "to": "t:@shop/ui|src/button",
+   "kind": "call",
+   "count": 1
+  },
+  {
+   "from": "t:@shop/web|app/(shop)/page",
+   "to": "t:@shop/ui|src/button#ButtonProps",
+   "kind": "use",
+   "count": 1
+  },
+  {
+   "from": "t:@shop/web|app/(shop)/page",
+   "to": "t:@shop/web|src/orders/order.service",
+   "kind": "call",
+   "count": 1
+  },
+  {
+   "from": "t:@shop/web|app/(shop)/page",
+   "to": "t:@shop/web|src/orders/order.service#OrderService",
+   "kind": "call",
+   "count": 2
+  },
+  {
+   "from": "t:@shop/web|src/orders/order.service",
+   "to": "t:@shop/web|src/orders/order.service#Pricing",
+   "kind": "call",
+   "count": 1
+  },
+  {
+   "from": "t:@shop/web|src/orders/order.service#OrderService",
+   "to": "t:@shop/web|src/orders/status#Status",
+   "kind": "use",
+   "count": 3
+  },
+  {
+   "from": "t:@shop/web|src/orders/status#Shipment",
+   "to": "t:@shop/web|src/orders/status#Status",
+   "kind": "use",
+   "count": 1
+  }
+ ],
+ "memberEdgesCompact": {
+  "kinds": [
+   "call",
+   "use"
+  ],
+  "rows": [
+   [
+    0,
+    1,
+    1,
+    2
+   ],
+   [
+    0,
+    2,
+    1,
+    1
+   ],
+   [
+    3,
+    8,
+    0,
+    1
+   ],
+   [
+    3,
+    10,
+    0,
+    1
+   ],
+   [
+    4,
+    0,
+    0,
+    1
+   ],
+   [
+    4,
+    1,
+    1,
+    1
+   ],
+   [
+    4,
+    7,
+    0,
+    1
+   ],
+   [
+    4,
+    8,
+    0,
+    1
+   ],
+   [
+    4,
+    13,
+    0,
+    1
+   ],
+   [
+    7,
+    9,
+    1,
+    2
+   ],
+   [
+    10,
+    9,
+    1,
+    1
+   ],
+   [
+    10,
+    17,
+    1,
+    1
+   ],
+   [
+    10,
+    18,
+    1,
+    1
+   ],
+   [
+    11,
+    12,
+    1,
+    1
+   ],
+   [
+    13,
+    11,
+    0,
+    1
+   ]
+  ]
+ },
+ "warnings": [],
+ "analyses": {
+  "members": {
+   "version": 1,
+   "ids": "Built from the name of the package, the path of the file in it and the written names. The path has no extension; %, # and | in it are written %25, %23 and %7C, and so are control characters.",
+   "typeIds": "A file is a module and has a type of its own, without a # in its ID. Type parameters are not part of an ID.",
+   "idForms": [
+    {
+     "name": "module",
+     "form": "t:<package>|<module>",
+     "example": "t:@example/shop|src/orders/pricing"
+    },
+    {
+     "name": "type",
+     "form": "t:<package>|<module>#<Type>",
+     "example": "t:@example/shop|src/orders/cart#Cart"
+    },
+    {
+     "name": "member of a module",
+     "form": "m:<package>|<module>#<name>",
+     "example": "m:@example/shop|src/orders/pricing#calculateTotal"
+    },
+    {
+     "name": "member of a type",
+     "form": "m:<package>|<module>#<Type>.<name>",
+     "example": "m:@example/shop|src/orders/cart#Cart.add"
+    },
+    {
+     "name": "static member, member of a namespace",
+     "form": "m:<package>|<module>#<Type>.<name>(static)",
+     "example": "m:@example/shop|src/orders/cart#Cart.empty(static)"
+    },
+    {
+     "name": "without a name in the code",
+     "form": "~top, ~call, ~new, ~index, ~static, ~export, default",
+     "example": "m:@example/shop|src/main#~top"
+    }
+   ],
+   "stable": "The same for the same code on every machine, with or without installed packages. Moving or renaming a file or a declaration changes IDs. The rules may still change before version 0.1.0 of EcmaScope.",
+   "complexity": "1 plus the decisions in the code: if, loops, case, catch, ?:, &&, ||, ?? and their assignments. Overloads, and the two accessors of a property, are one member and add up. Absent: no code to measure.",
+   "signature": "The declaration without its body, decorators and comments, on one line. The value of a constant is left out; long ones end in an ellipsis."
+  },
+  "edges": {
+   "version": 1,
+   "limits": [
+    "Only what the code says is a relation: call of a function, constructor, tag or JSX element; inherit of a written extends or implements; use of any other name. A class that merely fits an interface has no relation to it.",
+    "A call through an interface leads to the interface, not to the classes that implement it.",
+    "Calls on values of type any or unknown, of imports that lead nowhere (also path aliases that only a bundler knows), by names computed at run time and of what another call returns are not followed. warnings give the share of each.",
+    "Calls of parameters and of functions declared inside another stay inside the function around them and have no relation.",
+    "Packages that are not installed have no types: what their functions return is unknown, and so are calls on it."
+   ]
+  },
+  "roles": {
+   "version": 1,
+   "rules": [
+    {
+     "value": "Page",
+     "source": "rule",
+     "rule": "The page of an address: `page` in `app`, and a file in `pages`."
+    },
+    {
+     "value": "View",
+     "source": "rule",
+     "rule": "What stands around a page or in its place: `layout`, `template`, `loading`, `default`, `error`, `not-found` and their kin in `app`; `_app`, `_document`, `_error`, `404` and `500` in `pages`."
+    },
+    {
+     "value": "Endpoint",
+     "source": "rule",
+     "rule": "Answers requests with something other than a page: `route`, `sitemap`, `robots`, `manifest` and images made by code in `app`; a file in `pages/api`."
+    },
+    {
+     "value": "Middleware",
+     "source": "rule",
+     "rule": "Sees requests first: `middleware` or `proxy` beside `app` or `pages`."
+    },
+    {
+     "value": "Startup",
+     "source": "rule",
+     "rule": "Runs when the server or the browser starts: `instrumentation` and `instrumentation-client` beside `app` or `pages`."
+    }
+   ],
+   "values": [
+    {
+     "value": "Page",
+     "types": 2
+    },
+    {
+     "value": "View",
+     "types": 1
+    }
+   ],
+   "limits": [
+    "Only the files that Next.js calls by their place and name get a role, in a folder with a next.config file or with a script that runs next. Other frameworks are not looked at, and no role means no more than that.",
+    "next.config is code and is not run: other page extensions and routes it adds are not seen.",
+    "A role written in the code with @ai role=\"…\" counts as written; @ai role=\"none\" keeps a rule from giving one."
+   ]
+  },
+  "notes": {
+   "version": 2,
+   "syntax": {
+    "keep": {
+     "example": "// @ai keep=\"<reason>\"",
+     "pattern": "^[ \\t]*(?://+|/\\*+|\\*+)[ \\t]*@ai[ \\t]+(?:[A-Za-z_][A-Za-z0-9_]*[ \\t]*=[ \\t]*\"[^\"]*\"[ \\t]+)*keep[ \\t]*=[ \\t]*\"(?<reason>[^\"]*)\""
+    },
+    "caution": {
+     "example": "// @ai caution=\"<reason>\"",
+     "pattern": "^[ \\t]*(?://+|/\\*+|\\*+)[ \\t]*@ai[ \\t]+(?:[A-Za-z_][A-Za-z0-9_]*[ \\t]*=[ \\t]*\"[^\"]*\"[ \\t]+)*caution[ \\t]*=[ \\t]*\"(?<reason>[^\"]*)\""
+    }
+   },
+   "placement": "lineBeforeDeclaration",
+   "aiTags": {
+    "example": "// @ai role=\"Repository\"",
+    "typeKeys": [
+     "context",
+     "domain",
+     "role",
+     "layer",
+     "priority",
+     "complexity",
+     "sideEffects",
+     "stability",
+     "responsibility",
+     "pattern",
+     "dependencyType",
+     "determinism",
+     "dataAccess",
+     "interaction",
+     "validation",
+     "errorHandling"
+    ],
+    "memberKeys": [
+     "context",
+     "domain",
+     "role",
+     "layer",
+     "priority",
+     "complexity",
+     "sideEffects",
+     "stability"
+    ]
+   },
+   "signs": {
+    "obsolete": "The JSDoc tag @deprecated, with the text that follows it on its line.",
+    "task": "A comment line that starts with one of the task keywords in capitals, anywhere in the file; it belongs to the innermost declaration around it, or to the module.",
+    "taskKeywords": [
+     "TODO",
+     "FIXME",
+     "HACK"
+    ],
+    "limits": [
+     "A note stands in a comment directly above the declaration, with no blank line between, or between its decorators. Above `export const a = 1, b = 2` it holds for both.",
+     "Keys and values are read as written: lower case, values in double quotes, one `@ai` line holds all its keys. Keys other than those in aiTags are not read.",
+     "Also read as keep: the JSDoc tag @public (form attribute), and eslint-disable or eslint-disable-next-line for no-unused-vars or @typescript-eslint/no-unused-vars directly above the declaration (form suppression). A rule turned off for a whole file is not.",
+     "A module has no line above it: notes stand on its declarations; task comments outside of them belong to the module."
+    ]
+   }
+  },
+  "summaries": {
+   "version": 1,
+   "types": 2,
+   "typesTotal": 5,
+   "members": 3,
+   "membersTotal": 16,
+   "summary": "The first sentence of the JSDoc comment (/** … */) directly above the declaration, up to its first tag, as plain text; {@link x} becomes its text. At most 300 characters.",
+   "limits": [
+    "Modules have none: a comment at the top of a file is not taken for one.",
+    "Comments that start with // or /* are no documentation."
+   ]
+  },
+  "generated": {
+   "version": 1,
+   "limits": [
+    "Told by the text alone, nothing is run: a file whose comments before the first code say @generated, auto-generated or do not edit, or whose name ends in .generated.*, .g.ts or .g.tsx, or that lies in a folder __generated__.",
+    "A type is generated when every file it is declared in is."
+   ]
+  }
+ }
+}

@@ -13,7 +13,7 @@
  * - the legend line and the key count them; the list has them as a section, largest first, a click selects them.
  */
 
-import { NodeKind, type CityPackage, type CodeFacts, type CodeFactsCycles } from "@codecivitas/core";
+import { NodeKind, shortNameOfId, type CityPackage, type CodeFacts, type CodeFactsCycles } from "@codecivitas/core";
 import type { RenderArc } from "../render/types.js";
 import type { LegendItem, ListRow } from "../ui/panels.js";
 import { labelOf } from "../ui/places.js";
@@ -80,7 +80,7 @@ export function analysisCycleCard(city: CityPackage, facts: CodeFacts | null, no
   const path = c.path.length > 0 ? c.path : c.types;
   const name = (id: string) => {
     const v = indexOf(id);
-    return v === undefined ? id.slice(id.lastIndexOf(".") + 1) : labelOf(city, v);
+    return v === undefined ? (shortNameOfId(id) ?? id.slice(id.lastIndexOf(".") + 1)) : labelOf(city, v);
   };
   const steps = path.slice(0, PATH_SHOWN).map(name);
   const tail = path.length > PATH_SHOWN ? m("more", { count: path.length - PATH_SHOWN }) : name(path[0]!);

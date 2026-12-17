@@ -10,6 +10,8 @@ import { readFileSync, realpathSync, statSync } from "node:fs";
 import { getHeapStatistics } from "node:v8";
 import { dirname, isAbsolute, relative as relativePath, resolve, sep } from "node:path";
 import {
+  endsAtPart,
+  pathMemberRef,
   BUILDING_FORMS,
   buildCity,
   checkModel,
@@ -18,6 +20,11 @@ import {
   Flag,
   NodeKind,
   normalizeEdgeKind,
+  nativeKindOf,
+  limitMemberRelations,
+  MEMBER_RELATION_GROUPS,
+  memberRelationGroup,
+  type MemberRelationGroup,
   readSummary,
   solutionPathOf,
   layerRuleOrigin,
@@ -57,6 +64,9 @@ import {
   withoutDocRefs,
   MEMBER_EDGES_COMPACT_SINCE,
   type AlivePath,
+  FOLDED_STRIDE,
+  foldedRowsOf,
+  foldableCount,
 } from "@codecivitas/core";
 import type { OrderTarget } from "./orders.js";
 import type { ZoningSnapshot } from "./zoning.js";
@@ -114,6 +124,11 @@ export interface StoreOptions {
    */
   zoning?: ((model: Model) => ZoningSnapshot | null) | null;
   /**
+   * Whether the city folds its pure data types into the building of their file (`LayoutOptions.fold`, `konzept/19`),
+   * asked for once the model is read, after the zoning and before the plan (whose key depends on it). Default false.
+   */
+  fold?: boolean | ((model: Model) => boolean);
+  /**
    * `fromFile` only: gets the model file as it was read, once it parsed as a model. The store keeps nothing of it; the
    * server moves it to the model worker (`ModelWorker.hold`), which reads the model from it instead of the file.
    */
@@ -126,13 +141,26 @@ export interface StoreOptions {
   modelsDir?: string;
   /** Set by `fromFile`: why the solution the model names is not used (`SOLUTION_OUTSIDE_NOTE`). */
   solutionNote?: string | null;
-  /** Set by `fromFile` with `solutionNote`: the model file, the key of what the server keeps for this model. */
+  /**
+   * Set by `fromFile` when the model may not use the solution it names: the model file, the key of what the server keeps
+   * for this model. With `solutionNote`, or without it when the caller gave a folder for the source text.
+   */
   solutionKey?: string;
 }
 
 /** Why the store has no solution directory although the model names one; for the status and the window. */
 export const SOLUTION_OUTSIDE_NOTE =
   "Source text is off: the model file lies outside the folder of the solution it names, so CodeCivitas reads nothing there. Open the .sln or .slnx instead, or keep the model file within the solution folder.";
+
+/** The same when the model names no solution file CodeCivitas knows, as that of another language. */
+export const SOURCE_FOLDER_UNKNOWN =
+  "The solution directory is unknown, so source text is not available. To see it, open the model file with its source folder: codecivitas <file> --source <folder>.";
+
+/** The words of `describeOpen` for each side and group of member relations. */
+const RELATION_WORDS: Record<"callers" | "callees", Record<MemberRelationGroup, string>> = {
+  callers: { call: "called by", use: "used by", event: "subscribed to by" },
+  callees: { call: "calls", use: "uses", event: "subscribes to" },
+};
 
 /** `TypeDetails.fingerprint`. */
 const fingerprintText = (f: TypeFingerprint | null): { fingerprint?: string } => (f ? { fingerprint: `${f.version}:${f.hash}` } : {});
@@ -158,7 +186,7 @@ export class ModelStore {
   readonly solutionNote: string | null;
   /**
    * The key of what the server keeps per solution for this model (bookmarks, notes, to-dos, proposals, zoning): the
-   * solution the model names, or the model file when `solutionNote` says that solution is not used (`solutionKeyOf`).
+   * solution the model names, or the model file when it may not use that solution (`solutionKeyOf`).
    */
   readonly solutionKey: string;
   /** The model as the provider gave it, with the references from the project files added when it had none. */
@@ -202,7 +230,7 @@ export class ModelStore {
     }
     model = this.model;
     this.solutionNote = same ? same.solutionNote : solutionDir === null ? (options.solutionNote ?? null) : null;
-    this.solutionKey = same ? same.solutionKey : this.solutionNote ? (options.solutionKey ?? keyPathOf(model.source)) : keyPathOf(model.source);
+    this.solutionKey = same ? same.solutionKey : (options.solutionKey ?? keyPathOf(model.source));
     this.warnings = this.solutionNote ? [this.solutionNote, ...(model.warnings ?? [])] : (model.warnings ?? []);
     this.zoning = from.zoning !== undefined ? from.zoning : (options.zoning?.(model) ?? null);
     const given = from.built;
@@ -218,8 +246,9 @@ export class ModelStore {
       this.cityText = given.cityText;
       return;
     }
+    const fold = typeof options.fold === "function" ? options.fold(model) : options.fold === true;
     const plan = typeof options.plan === "function" ? options.plan(model) : (options.plan ?? null);
-    const built = buildCity(model, { plan, zoning: this.zoning?.layout ?? null });
+    const built = buildCity(model, { plan, zoning: this.zoning?.layout ?? null, fold });
     this.derived = built.derived;
     this.usageReading = built.usage;
     this.city = built.city;
@@ -307,9 +336,10 @@ export class ModelStore {
     }
     const model = modelOfBytes(bytes);
     options.fileBytes?.(new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength), model);
-    if (solutionDir) return new ModelStore(model, solutionDir, options);
+    // The folder given says where the source text lies, not whose lists the model may have: its key stays guarded.
     const guess = guessSolutionDir(model, path, options.modelsDir);
-    return new ModelStore(model, guess.dir, guess.note ? { ...options, solutionNote: guess.note, solutionKey: resolve(path) } : options);
+    const keyed = keyedByFile(model, guess) ? { solutionKey: resolve(path) } : {};
+    return new ModelStore(model, solutionDir || guess.dir, guess.note ? { ...options, solutionNote: guess.note, ...keyed } : { ...options, ...keyed });
   }
 
   get counts() {
@@ -413,13 +443,14 @@ export class ModelStore {
       id: t.id,
       qualifiedName: t.qualifiedName,
       kind: t.kind,
+      ...nativeKindOf(t),
       access: t.access,
       modifiers: t.modifiers ?? [],
       ...fingerprintText(fingerprintOfType(this.model, t)),
       files: t.files,
       metrics: t.metrics,
       members: (this.members.get(id) ?? []).map((m) => ({
-        id: m.id, name: m.name, kind: m.kind, access: m.access, file: m.file, start: m.start, end: m.end, loc: m.loc,
+        id: m.id, name: m.name, kind: m.kind, ...nativeKindOf(m), access: m.access, file: m.file, start: m.start, end: m.end, loc: m.loc,
         // With relations between members in the model: how many members are on either side of this one.
         ...(known ? { callers: this.memberIn.get(m.id)?.length ?? 0, callees: this.memberOut.get(m.id)?.length ?? 0 } : {}),
       })),
@@ -458,8 +489,10 @@ export class ModelStore {
    */
   private dependentsOf(id: string): { dependents?: { types: number; tests: number; nested?: { types: number; tests: number } } } {
     const node = this.nodeOf.get(id);
-    const graph = node !== undefined && this.city.kind[node] === NodeKind.Building ? cityGraph(this.city) : null;
-    if (!graph || node === undefined) return {};
+    // A folded type (`CityPackage.folded`) has no building: the users of the one it is folded into are not its users.
+    if (node === undefined || this.city.strings[this.city.idRef[node]!] !== id) return {};
+    const graph = this.city.kind[node] === NodeKind.Building ? cityGraph(this.city) : null;
+    if (!graph) return {};
     const seen = new Set<number>();
     let types = 0;
     let tests = 0;
@@ -511,16 +544,25 @@ export class ModelStore {
       const { arcs, truncated } = overviewArcs(this.derived, query.kinds?.length ? { kinds: query.kinds } : {});
       return { arcs, truncated, groups: [] };
     }
-    const { arcs, truncated, groups } = queryArcs(this.derived, query, { limit: MAX_ARCS });
+    if (this.foldedRows === undefined) this.foldedRows = foldedRowsOf(this.city, this.derived.model);
+    const { arcs, truncated, groups } = queryArcs(this.derived, query, { limit: MAX_ARCS, foldedInto: this.foldedRows });
     return { arcs, truncated, groups };
   }
+
+  /** How many types of the model a folding layout folds into the building of their file (`fold.ts`); 0 for C#. */
+  get foldableTypes(): number {
+    return foldableCount(this.derived.model.types.foldHost);
+  }
+
+  /** The folded types of the city shown, as rows of the model (`foldedRowsOf`); made on the first query of arcs. */
+  private foldedRows: Int32Array | null | undefined = undefined;
 
   /**
    * Source text of a type or member: the whole span of the type in one of its files, with the file head when the
    * type starts near the top, at most `SOURCE_MAX_LINES` lines. Paths are restricted to the solution directory.
    */
   source(id: string, options: SourceOptions = {}): SourceText {
-    if (!this.solutionDir) throw new StoreError("no-source", this.solutionNote ?? "The solution directory is unknown, so source text is not available");
+    if (!this.solutionDir) throw new StoreError("no-source", this.solutionNote ?? SOURCE_FOLDER_UNKNOWN);
     const member = this.types.has(id) ? undefined : this.memberById.get(id);
     const type = this.types.get(member ? member.type : id);
     if (!type) throw new StoreError("unknown-symbol", `"${id}" is neither a type nor a member`);
@@ -585,16 +627,20 @@ export class ModelStore {
     if (q === "" || this.memberById.size === 0) return [];
     const all = this.model.members ?? [];
     const names = (this.shared.memberNames ??= all.map((m) => m.name.toLowerCase()));
+    // In path form the owner ends at "#" or at the last dot after it ("order.service#calc", "cart#Cart.empty"), never
+    // at a dot of the file name. Without "#" as before.
+    const hash = q.indexOf("#");
+    const path = hash > 0 ? pathMemberRef(q) : null;
     const dot = q.lastIndexOf(".");
-    const owner = dot > 0 ? q.slice(0, dot).toLowerCase() : "";
-    const n = (dot > 0 ? q.slice(dot + 1) : q).toLowerCase();
+    const owner = path ? path.owner.toLowerCase() : hash > 0 ? q.slice(0, hash).toLowerCase() : dot > 0 ? q.slice(0, dot).toLowerCase() : "";
+    const n = path ? path.name.toLowerCase() : hash > 0 ? q.slice(hash + 1).toLowerCase() : (dot > 0 ? q.slice(dot + 1) : q).toLowerCase();
     const ownerOk = new Map<string, boolean>();
     const fits = (typeId: string) => {
       let ok = ownerOk.get(typeId);
       if (ok === undefined) {
         const t = this.types.get(typeId);
         const qualified = t ? t.qualifiedName.toLowerCase() : "";
-        ok = !!t && (qualified === owner || qualified.endsWith("." + owner) || t.name.toLowerCase().startsWith(owner));
+        ok = !!t && (qualified === owner || qualified.endsWith("." + owner) || t.name.toLowerCase().startsWith(owner) || (hash > 0 && endsAtPart(qualified, owner)));
         ownerOk.set(typeId, ok);
       }
       return ok;
@@ -620,7 +666,7 @@ export class ModelStore {
       for (const k of bucket) {
         if (out.length >= limit) return out;
         const m = all[k]!;
-        out.push({ id: m.id, type: m.type, name: m.name, kind: m.kind, access: m.access, file: m.file, line: m.start });
+        out.push({ id: m.id, type: m.type, name: m.name, kind: m.kind, ...nativeKindOf(m), access: m.access, file: m.file, line: m.start });
       }
     }
     return out;
@@ -628,7 +674,8 @@ export class ModelStore {
 
   /**
    * Who calls or uses a member and what it calls or uses (from `memberEdges`), most frequent first, at most `limit`
-   * of each. A model without member edges answers with `known: false` and empty lists.
+   * per group (calls, uses, events) of each side. A model without member edges answers with `known: false` and empty
+   * lists.
    */
   memberRelations(id: string, limit = 30): MemberRelations {
     if (!this.memberById.has(id)) throw new StoreError("unknown-symbol", `"${id}" is not a member`);
@@ -644,6 +691,7 @@ export class ModelStore {
           owner: this.types.get(m.type)?.name ?? "",
           name: m.name,
           kind: m.kind,
+          ...nativeKindOf(m),
           access: m.access,
           file: m.file,
           line: m.start,
@@ -659,21 +707,23 @@ export class ModelStore {
       }
       return out.sort((a, b) => b.count - a.count || a.owner.localeCompare(b.owner) || a.name.localeCompare(b.name));
     };
-    const callers = list(this.memberIn.get(id), "from");
-    const callees = list(this.memberOut.get(id), "to");
+    const callers = limitMemberRelations(list(this.memberIn.get(id), "from"), limit);
+    const callees = limitMemberRelations(list(this.memberOut.get(id), "to"), limit);
     return {
       id,
       known,
-      callers: callers.slice(0, limit),
-      callees: callees.slice(0, limit),
-      moreCallers: Math.max(0, callers.length - limit),
-      moreCallees: Math.max(0, callees.length - limit),
+      callers: callers.shown,
+      callees: callees.shown,
+      moreCallers: callers.more,
+      moreCallees: callees.more,
+      moreByGroup: { callers: callers.byGroup, callees: callees.byGroup },
     };
   }
 
   /**
    * What the code panel shows, for the LLM: "InvoiceService.Issue = m:…, src/…/InvoiceService.cs:88", for a member
-   * with its relations: "; called by InvoiceController.Post (2); calls InvoiceService.Export (1)".
+   * with its relations: "; called by InvoiceController.Post (2); calls InvoiceService.Export (1); uses
+   * InvoiceService.Total (1)". Calls, uses and event subscriptions are told apart, at most five of each.
    */
   describeOpen(symbol: string, line?: number): string {
     const member = this.memberById.get(symbol);
@@ -687,8 +737,12 @@ export class ModelStore {
       const r = this.memberRelations(member.id, 5);
       const names = (list: MemberRelation[], more: number) =>
         list.map((x) => `${x.owner}${x.kind === "constructor" ? " constructor" : `.${x.name}`} (${x.count})`).join(", ") + (more > 0 ? ` and ${more} more` : "");
-      if (r.callers.length > 0) text += `; called by ${names(r.callers, r.moreCallers)}`;
-      if (r.callees.length > 0) text += `; calls ${names(r.callees, r.moreCallees)}`;
+      for (const [side, list] of [["callers", r.callers], ["callees", r.callees]] as const) {
+        for (const group of MEMBER_RELATION_GROUPS) {
+          const shown = list.filter((x) => memberRelationGroup(x.edge) === group);
+          if (shown.length > 0) text += `; ${RELATION_WORDS[side][group]} ${names(shown, r.moreByGroup[side][group] ?? 0)}`;
+        }
+      }
     }
     return text;
   }
@@ -699,11 +753,14 @@ export class ModelStore {
     if (this.memberById.has(ref)) return ref;
     // A member ID names one overload: exactly, never another of that name.
     if (ref.startsWith("m:")) return null;
+    // In path form ("…/order.service#calculateTotal", "…#OrderService.create(static)") the owner ends at "#" or at the
+    // last dot after it; a dot or parenthesis of the module path is part of it.
+    const path = pathMemberRef(ref);
     const dot = ref.lastIndexOf(".");
-    if (dot <= 0) return null;
-    const owner = this.index.resolve(ref.slice(0, dot));
+    if (!path && dot <= 0) return null;
+    const owner = this.index.resolve(path ? path.owner : ref.slice(0, dot));
     if (!owner.ok || owner.ids.length !== 1 || !this.types.has(owner.ids[0]!)) return null;
-    const name = ref.slice(dot + 1).replace(/\(.*$/, "");
+    const name = path ? path.name : ref.slice(dot + 1).replace(/\(.*$/, "");
     const list = this.members.get(owner.ids[0]!) ?? [];
     const m = list.find((x) => x.name === name) ?? list.find((x) => x.name.toLowerCase() === name.toLowerCase());
     return m?.id ?? null;
@@ -996,8 +1053,9 @@ function checkOrThrow(model: Model): void {
 export interface PreparedModel {
   model: Model;
   solutionDir: string | null;
-  /** `SOLUTION_OUTSIDE_NOTE` when the solution the model names is not used, with the key then (the model file). */
+  /** `SOLUTION_OUTSIDE_NOTE` when there is no source text because the solution the model names is not used. */
   solutionNote: string | null;
+  /** The model file when the model may not use the solution it names, also with a folder given; else null. */
   solutionKey: string | null;
   projectFiles: ProjectFilesReport | null;
   /** The projects and the analysis of references read from the project files (`withReferences`); null when none were. */
@@ -1006,17 +1064,10 @@ export interface PreparedModel {
 
 export function prepareModel(bytes: Buffer, path: string, solutionDir: string | null | undefined, options: Pick<StoreOptions, "modelsDir" | "projectFiles"> = {}): PreparedModel {
   let model = modelOfBytes(bytes);
-  let dir = solutionDir ?? null;
-  let note: string | null = null;
-  let key: string | null = null;
-  if (!solutionDir) {
-    const guess = guessSolutionDir(model, path, options.modelsDir);
-    dir = guess.dir;
-    if (guess.note) {
-      note = guess.note;
-      key = resolve(path);
-    }
-  }
+  const guess = guessSolutionDir(model, path, options.modelsDir);
+  const dir = solutionDir || guess.dir;
+  const note = dir ? null : guess.note;
+  const key = keyedByFile(model, guess) ? resolve(path) : null;
   checkOrThrow(model);
   const read = dir && options.projectFiles !== false ? readReferences(model, dir) : null;
   let references: PreparedModel["references"] = null;
@@ -1051,7 +1102,7 @@ export interface BuiltCity {
   cityText: Uint8Array | null;
 }
 
-/** Node index in the city package per ID. */
+/** Node index in the city package per ID; a folded type (`CityPackage.folded`) has the node of its host. */
 export function nodeIndexOf(city: CityPackage): Map<string, number> {
   const steps = nodeIndexSteps(city);
   for (;;) {
@@ -1066,6 +1117,11 @@ export function* nodeIndexSteps(city: CityPackage): Generator<void, Map<string, 
   for (let i = 0; i < city.nodeCount; i++) {
     out.set(city.strings[city.idRef[i]!]!, i);
     if ((i + 1) % 8192 === 0) yield;
+  }
+  const folded = city.folded;
+  if (folded) for (let k = 0; k + FOLDED_STRIDE <= folded.length; k += FOLDED_STRIDE) {
+    const id = city.strings[folded[k]!]!;
+    if (!out.has(id)) out.set(id, folded[k + 3]!);
   }
   return out;
 }
@@ -1162,7 +1218,18 @@ function guessSolutionDir(model: Model, modelPath: string, modelsDir?: string): 
  * A model from elsewhere that names a real solution of the user must not get that solution's lists to read and change.
  */
 export function solutionKeyOf(model: Model, modelPath: string, modelsDir?: string): string {
-  return guessSolutionDir(model, modelPath, modelsDir).note === null ? keyPathOf(model.source) : resolve(modelPath);
+  return keyedByFile(model, guessSolutionDir(model, modelPath, modelsDir)) ? resolve(modelPath) : keyPathOf(model.source);
+}
+
+/**
+ * Are the lists of a model file keyed by the file itself? When the model may not use the solution it names
+ * (`SOLUTION_OUTSIDE_NOTE`), and when its `source.solution` is no absolute path but a name (a provider without a
+ * solution file, as for TypeScript): a name from the model is never a key, or two projects of that name would share
+ * their lists. A model naming a solution by its path keeps that solution's lists, as always.
+ */
+function keyedByFile(model: Model, guess: { note: string | null }): boolean {
+  const s = model.source?.solution;
+  return guess.note !== null || typeof s !== "string" || !isAbsolute(s);
 }
 
 /** A solution filter larger than this is not read to check it (a real one lists project paths). */

@@ -39,6 +39,7 @@ interface Upstream {
 }
 
 const VSCODE: Upstream = { repo: "https://github.com/microsoft/vscode", license: "MIT", copyright: "Copyright (c) 2015 - present Microsoft Corporation" };
+const VUE: Upstream = { repo: "https://github.com/vuejs/language-tools", license: "MIT", copyright: "Copyright (c) 2021-present Johnson Chu" };
 const PRIMER: Upstream = { repo: "https://github.com/primer/github-vscode-theme", license: "MIT", copyright: "Copyright (c) 2020 Primer" };
 
 const UPSTREAM: Record<string, { what: string; from: Upstream }> = {
@@ -49,6 +50,18 @@ const UPSTREAM: Record<string, { what: string; from: Upstream }> = {
   "@shikijs/langs/markdown": { what: "Markdown grammar (extensions/markdown-basics)", from: VSCODE },
   "@shikijs/langs/vb": { what: "Visual Basic grammar (extensions/vb)", from: VSCODE },
   "@shikijs/langs/xml": { what: "XML grammar (extensions/xml)", from: VSCODE },
+  "@shikijs/langs/typescript": { what: "TypeScript grammar (extensions/typescript-basics)", from: VSCODE },
+  "@shikijs/langs/tsx": { what: "TypeScript React grammar (extensions/typescript-basics)", from: VSCODE },
+  "@shikijs/langs/javascript": { what: "JavaScript grammar (extensions/javascript)", from: VSCODE },
+  "@shikijs/langs/jsx": { what: "JavaScript React grammar (extensions/javascript)", from: VSCODE },
+  "@shikijs/langs/css": { what: "CSS grammar (extensions/css)", from: VSCODE },
+  "@shikijs/langs/html": { what: "HTML grammar (extensions/html)", from: VSCODE },
+  "@shikijs/langs/html-derivative": { what: "HTML derivative grammar (extensions/html)", from: VSCODE },
+  "@shikijs/langs/vue": { what: "Vue grammar (extensions/vscode/syntaxes)", from: VUE },
+  "@shikijs/langs/vue-directives": { what: "Vue directives grammar (extensions/vscode/syntaxes)", from: VUE },
+  "@shikijs/langs/vue-interpolations": { what: "Vue interpolations grammar (extensions/vscode/syntaxes)", from: VUE },
+  "@shikijs/langs/vue-sfc-style-variable-injection": { what: "Vue style variable injection grammar (extensions/vscode/syntaxes)", from: VUE },
+  "@shikijs/langs/markdown-vue": { what: "Markdown in Vue grammar (extensions/vscode/syntaxes)", from: VUE },
   "@shikijs/themes/github-light": { what: "GitHub Light theme", from: PRIMER },
   "@shikijs/themes/github-dark": { what: "GitHub Dark theme", from: PRIMER },
 };

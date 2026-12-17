@@ -1,0 +1,508 @@
+{
+  "schema": "codecivitas.model/0.1",
+  "source": {
+    "provider": "example",
+    "solution": "orders",
+    "analyzedAt": "2026-12-13T12:00:00Z",
+    "counts": {
+      "projects": 2,
+      "types": 6,
+      "members": 14,
+      "edges": 10,
+      "memberEdges": 15
+    },
+    "parts": [
+      "members",
+      "memberEdges"
+    ]
+  },
+  "projects": [
+    {
+      "id": "p:orders",
+      "name": "orders",
+      "path": "orders/pom.xml",
+      "folder": null,
+      "isTest": false,
+      "analyzed": true,
+      "language": "java"
+    },
+    {
+      "id": "p:orders.test",
+      "name": "orders.test",
+      "path": "orders/pom.xml",
+      "folder": null,
+      "isTest": true,
+      "analyzed": true,
+      "language": "java"
+    }
+  ],
+  "types": [
+    {
+      "id": "t:orders|shop.orders.JdbcOrderRepository",
+      "project": "p:orders",
+      "ns": "shop.orders",
+      "name": "JdbcOrderRepository",
+      "qualifiedName": "shop.orders.JdbcOrderRepository",
+      "kind": "class",
+      "access": "public",
+      "outer": null,
+      "generated": false,
+      "files": [
+        {
+          "path": "orders/src/main/java/shop/orders/JdbcOrderRepository.java",
+          "start": 1,
+          "end": 48
+        }
+      ],
+      "metrics": {
+        "loc": 44,
+        "members": 2
+      }
+    },
+    {
+      "id": "t:orders|shop.orders.Mailer",
+      "project": "p:orders",
+      "ns": "shop.orders",
+      "name": "Mailer",
+      "qualifiedName": "shop.orders.Mailer",
+      "kind": "class",
+      "access": "internal",
+      "outer": null,
+      "generated": false,
+      "files": [
+        {
+          "path": "orders/src/main/java/shop/orders/Mailer.java",
+          "start": 1,
+          "end": 22
+        }
+      ],
+      "metrics": {
+        "loc": 18,
+        "members": 1
+      }
+    },
+    {
+      "id": "t:orders|shop.orders.Order",
+      "project": "p:orders",
+      "ns": "shop.orders",
+      "name": "Order",
+      "qualifiedName": "shop.orders.Order",
+      "kind": "record",
+      "access": "public",
+      "outer": null,
+      "generated": false,
+      "files": [
+        {
+          "path": "orders/src/main/java/shop/orders/Order.java",
+          "start": 1,
+          "end": 9
+        }
+      ],
+      "metrics": {
+        "loc": 5,
+        "members": 2
+      }
+    },
+    {
+      "id": "t:orders|shop.orders.OrderRepository",
+      "project": "p:orders",
+      "ns": "shop.orders",
+      "name": "OrderRepository",
+      "qualifiedName": "shop.orders.OrderRepository",
+      "kind": "interface",
+      "access": "public",
+      "outer": null,
+      "generated": false,
+      "files": [
+        {
+          "path": "orders/src/main/java/shop/orders/OrderRepository.java",
+          "start": 1,
+          "end": 12
+        }
+      ],
+      "metrics": {
+        "loc": 8,
+        "members": 2
+      }
+    },
+    {
+      "id": "t:orders|shop.orders.OrderService",
+      "project": "p:orders",
+      "ns": "shop.orders",
+      "name": "OrderService",
+      "qualifiedName": "shop.orders.OrderService",
+      "kind": "class",
+      "access": "public",
+      "outer": null,
+      "generated": false,
+      "files": [
+        {
+          "path": "orders/src/main/java/shop/orders/OrderService.java",
+          "start": 1,
+          "end": 64
+        }
+      ],
+      "metrics": {
+        "loc": 60,
+        "members": 5
+      }
+    },
+    {
+      "id": "t:orders.test|shop.orders.OrderServiceTest",
+      "project": "p:orders.test",
+      "ns": "shop.orders",
+      "name": "OrderServiceTest",
+      "qualifiedName": "shop.orders.OrderServiceTest",
+      "kind": "class",
+      "access": "public",
+      "outer": null,
+      "generated": false,
+      "files": [
+        {
+          "path": "orders/src/test/java/shop/orders/OrderServiceTest.java",
+          "start": 1,
+          "end": 40
+        }
+      ],
+      "metrics": {
+        "loc": 36,
+        "members": 2
+      }
+    }
+  ],
+  "members": [
+    {
+      "id": "m:orders|shop.orders.JdbcOrderRepository.find(String)",
+      "type": "t:orders|shop.orders.JdbcOrderRepository",
+      "name": "find",
+      "kind": "method",
+      "access": "public",
+      "file": 0,
+      "start": 14,
+      "end": 28,
+      "loc": 15,
+      "complexity": 3,
+      "signature": "public Optional<Order> find(String id)"
+    },
+    {
+      "id": "m:orders|shop.orders.JdbcOrderRepository.save(Order)",
+      "type": "t:orders|shop.orders.JdbcOrderRepository",
+      "name": "save",
+      "kind": "method",
+      "access": "public",
+      "file": 0,
+      "start": 30,
+      "end": 46,
+      "loc": 17,
+      "complexity": 2,
+      "signature": "public void save(Order order)"
+    },
+    {
+      "id": "m:orders|shop.orders.Mailer.orderPlaced(Order)",
+      "type": "t:orders|shop.orders.Mailer",
+      "name": "orderPlaced",
+      "kind": "method",
+      "access": "internal",
+      "file": 0,
+      "start": 8,
+      "end": 20,
+      "loc": 13,
+      "complexity": 1,
+      "signature": "void orderPlaced(Order order)"
+    },
+    {
+      "id": "m:orders|shop.orders.Order.id",
+      "type": "t:orders|shop.orders.Order",
+      "name": "id",
+      "kind": "property",
+      "nativeKind": "record component",
+      "access": "public",
+      "file": 0,
+      "start": 3,
+      "end": 3,
+      "loc": 1,
+      "signature": "String id"
+    },
+    {
+      "id": "m:orders|shop.orders.Order.total",
+      "type": "t:orders|shop.orders.Order",
+      "name": "total",
+      "kind": "property",
+      "nativeKind": "record component",
+      "access": "public",
+      "file": 0,
+      "start": 4,
+      "end": 4,
+      "loc": 1,
+      "signature": "BigDecimal total"
+    },
+    {
+      "id": "m:orders|shop.orders.OrderRepository.find(String)",
+      "type": "t:orders|shop.orders.OrderRepository",
+      "name": "find",
+      "kind": "method",
+      "access": "public",
+      "file": 0,
+      "start": 6,
+      "end": 6,
+      "loc": 1,
+      "signature": "Optional<Order> find(String id)"
+    },
+    {
+      "id": "m:orders|shop.orders.OrderRepository.save(Order)",
+      "type": "t:orders|shop.orders.OrderRepository",
+      "name": "save",
+      "kind": "method",
+      "access": "public",
+      "file": 0,
+      "start": 9,
+      "end": 9,
+      "loc": 1,
+      "signature": "void save(Order order)"
+    },
+    {
+      "id": "m:orders|shop.orders.OrderService.mailer",
+      "type": "t:orders|shop.orders.OrderService",
+      "name": "mailer",
+      "kind": "field",
+      "access": "private",
+      "file": 0,
+      "start": 9,
+      "end": 9,
+      "loc": 1,
+      "signature": "private final Mailer mailer"
+    },
+    {
+      "id": "m:orders|shop.orders.OrderService.repository",
+      "type": "t:orders|shop.orders.OrderService",
+      "name": "repository",
+      "kind": "field",
+      "access": "private",
+      "file": 0,
+      "start": 8,
+      "end": 8,
+      "loc": 1,
+      "signature": "private final OrderRepository repository"
+    },
+    {
+      "id": "m:orders|shop.orders.OrderService.OrderService(OrderRepository,Mailer)",
+      "type": "t:orders|shop.orders.OrderService",
+      "name": "OrderService",
+      "kind": "constructor",
+      "access": "public",
+      "file": 0,
+      "start": 11,
+      "end": 14,
+      "loc": 4,
+      "complexity": 1,
+      "signature": "public OrderService(OrderRepository repository, Mailer mailer)"
+    },
+    {
+      "id": "m:orders|shop.orders.OrderService.cancel(String)",
+      "type": "t:orders|shop.orders.OrderService",
+      "name": "cancel",
+      "kind": "method",
+      "access": "public",
+      "file": 0,
+      "start": 34,
+      "end": 52,
+      "loc": 19,
+      "complexity": 4,
+      "signature": "public void cancel(String id)"
+    },
+    {
+      "id": "m:orders|shop.orders.OrderService.place(Order)",
+      "type": "t:orders|shop.orders.OrderService",
+      "name": "place",
+      "kind": "method",
+      "access": "public",
+      "file": 0,
+      "start": 16,
+      "end": 32,
+      "loc": 17,
+      "complexity": 3,
+      "signature": "public Order place(Order order)"
+    },
+    {
+      "id": "m:orders.test|shop.orders.OrderServiceTest.cancelsAnOrder()",
+      "type": "t:orders.test|shop.orders.OrderServiceTest",
+      "name": "cancelsAnOrder",
+      "kind": "method",
+      "access": "internal",
+      "file": 0,
+      "start": 24,
+      "end": 38,
+      "loc": 15,
+      "complexity": 1,
+      "signature": "void cancelsAnOrder()"
+    },
+    {
+      "id": "m:orders.test|shop.orders.OrderServiceTest.placesAnOrder()",
+      "type": "t:orders.test|shop.orders.OrderServiceTest",
+      "name": "placesAnOrder",
+      "kind": "method",
+      "access": "internal",
+      "file": 0,
+      "start": 10,
+      "end": 22,
+      "loc": 13,
+      "complexity": 1,
+      "signature": "void placesAnOrder()"
+    }
+  ],
+  "edges": [
+    {
+      "from": "t:orders.test|shop.orders.OrderServiceTest",
+      "to": "t:orders|shop.orders.JdbcOrderRepository",
+      "kind": "call",
+      "count": 1,
+      "uncertain": true
+    },
+    {
+      "from": "t:orders.test|shop.orders.OrderServiceTest",
+      "to": "t:orders|shop.orders.OrderService",
+      "kind": "call",
+      "count": 5
+    },
+    {
+      "from": "t:orders|shop.orders.JdbcOrderRepository",
+      "to": "t:orders|shop.orders.Order",
+      "kind": "use",
+      "count": 2
+    },
+    {
+      "from": "t:orders|shop.orders.JdbcOrderRepository",
+      "to": "t:orders|shop.orders.OrderRepository",
+      "kind": "inherit",
+      "count": 1
+    },
+    {
+      "from": "t:orders|shop.orders.Mailer",
+      "to": "t:orders|shop.orders.Order",
+      "kind": "use",
+      "count": 1
+    },
+    {
+      "from": "t:orders|shop.orders.OrderService",
+      "to": "t:orders|shop.orders.Mailer",
+      "kind": "call",
+      "count": 1
+    },
+    {
+      "from": "t:orders|shop.orders.OrderService",
+      "to": "t:orders|shop.orders.Mailer",
+      "kind": "inject",
+      "count": 1
+    },
+    {
+      "from": "t:orders|shop.orders.OrderService",
+      "to": "t:orders|shop.orders.Order",
+      "kind": "use",
+      "count": 4
+    },
+    {
+      "from": "t:orders|shop.orders.OrderService",
+      "to": "t:orders|shop.orders.OrderRepository",
+      "kind": "call",
+      "count": 3
+    },
+    {
+      "from": "t:orders|shop.orders.OrderService",
+      "to": "t:orders|shop.orders.OrderRepository",
+      "kind": "inject",
+      "count": 1
+    }
+  ],
+  "memberEdges": [
+    {
+      "from": "m:orders.test|shop.orders.OrderServiceTest.cancelsAnOrder()",
+      "to": "m:orders|shop.orders.OrderService.cancel(String)",
+      "kind": "call",
+      "count": 2
+    },
+    {
+      "from": "m:orders.test|shop.orders.OrderServiceTest.placesAnOrder()",
+      "to": "m:orders|shop.orders.OrderService.place(Order)",
+      "kind": "call",
+      "count": 3
+    },
+    {
+      "from": "m:orders|shop.orders.JdbcOrderRepository.save(Order)",
+      "to": "m:orders|shop.orders.Order.id",
+      "kind": "use",
+      "count": 1
+    },
+    {
+      "from": "m:orders|shop.orders.JdbcOrderRepository.save(Order)",
+      "to": "m:orders|shop.orders.Order.total",
+      "kind": "use",
+      "count": 1
+    },
+    {
+      "from": "m:orders|shop.orders.Mailer.orderPlaced(Order)",
+      "to": "m:orders|shop.orders.Order.id",
+      "kind": "use",
+      "count": 1
+    },
+    {
+      "from": "m:orders|shop.orders.OrderService.OrderService(OrderRepository,Mailer)",
+      "to": "m:orders|shop.orders.OrderService.mailer",
+      "kind": "use",
+      "count": 1
+    },
+    {
+      "from": "m:orders|shop.orders.OrderService.OrderService(OrderRepository,Mailer)",
+      "to": "m:orders|shop.orders.OrderService.repository",
+      "kind": "use",
+      "count": 1
+    },
+    {
+      "from": "m:orders|shop.orders.OrderService.cancel(String)",
+      "to": "m:orders|shop.orders.OrderRepository.find(String)",
+      "kind": "call",
+      "count": 1
+    },
+    {
+      "from": "m:orders|shop.orders.OrderService.cancel(String)",
+      "to": "m:orders|shop.orders.OrderRepository.save(Order)",
+      "kind": "call",
+      "count": 1
+    },
+    {
+      "from": "m:orders|shop.orders.OrderService.cancel(String)",
+      "to": "m:orders|shop.orders.OrderService.repository",
+      "kind": "use",
+      "count": 2
+    },
+    {
+      "from": "m:orders|shop.orders.OrderService.place(Order)",
+      "to": "m:orders|shop.orders.Mailer.orderPlaced(Order)",
+      "kind": "call",
+      "count": 1
+    },
+    {
+      "from": "m:orders|shop.orders.OrderService.place(Order)",
+      "to": "m:orders|shop.orders.Order.total",
+      "kind": "use",
+      "count": 2
+    },
+    {
+      "from": "m:orders|shop.orders.OrderService.place(Order)",
+      "to": "m:orders|shop.orders.OrderRepository.save(Order)",
+      "kind": "call",
+      "count": 1
+    },
+    {
+      "from": "m:orders|shop.orders.OrderService.place(Order)",
+      "to": "m:orders|shop.orders.OrderService.mailer",
+      "kind": "use",
+      "count": 1
+    },
+    {
+      "from": "m:orders|shop.orders.OrderService.place(Order)",
+      "to": "m:orders|shop.orders.OrderService.repository",
+      "kind": "use",
+      "count": 1
+    }
+  ]
+}

@@ -134,8 +134,7 @@
     },
     {
       "id": "m:Paint.Core|Paint.Core.Color.Red", "type": "t:Paint.Core|Paint.Core.Color", "name": "Red", "kind": "field", "access": "public",
-      "file": 0, "start": 3, "end": 3, "loc": 1, "signature": "Red = 1", "enumMember": true,
-      "usage": { "state": "unused", "confidence": "likely", "reasons": ["noReferences"], "depth": 0 }
+      "file": 0, "start": 3, "end": 3, "loc": 1, "signature": "Red = 1", "enumMember": true
     },
     {
       "id": "m:Paint.Core|Paint.Core.Color.Green", "type": "t:Paint.Core|Paint.Core.Color", "name": "Green", "kind": "field", "access": "public",

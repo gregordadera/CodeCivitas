@@ -6,6 +6,7 @@
   "description": "Structure and metrics of a solution, written by a provider. Paths are relative to the solution directory with forward slashes; lines are 1-based and inclusive. Readers ignore unknown fields.",
   "type": "object",
   "required": ["schema", "source", "projects", "types", "edges"],
+  "dependentRequired": { "memberEdges": ["members"], "memberEdgesCompact": ["members"] },
   "properties": {
     "schema": { "const": "codecivitas.model/0.1" },
     "source": {
@@ -44,7 +45,8 @@
         },
         "parts": { "type": "array", "items": { "type": "string", "minLength": 1 }, "description": "The parts the file holds, as the export call named them. With refactorLimit and buildInputs a provider can tell from the head of the file whether a new export would write the same file." },
         "refactorLimit": { "$ref": "#/$defs/count", "description": "With the part refactorPriority: how many items it lists at most (0: every candidate)." },
-        "buildInputs": { "type": "string", "minLength": 1, "description": "A stamp of the build inputs the analysis read (restore output, build files)." }
+        "buildInputs": { "type": "string", "minLength": 1, "description": "A stamp of the build inputs the analysis read (restore output, build files)." },
+        "mappingVersion": { "type": "integer", "minimum": 1, "description": "The version of the provider's public rules that map code to projects, types, members and IDs. It rises exactly when the same code would get other IDs or be split otherwise; new optional fields and analyses do not raise it. A provider without published mapping rules leaves it out: absent means not said, not 1." }
       }
     },
     "projects": { "type": "array", "items": { "$ref": "#/$defs/project" } },
@@ -84,7 +86,8 @@
         "lifecycle": { "$ref": "#/$defs/lifecycleAnalysis" },
         "injection": { "$ref": "#/$defs/injectionAnalysis" },
         "insights": { "$ref": "#/$defs/insightsAnalysis" },
-        "routes": { "$ref": "#/$defs/routesAnalysis" }
+        "routes": { "$ref": "#/$defs/routesAnalysis" },
+        "httpCalls": { "$ref": "#/$defs/httpCallsAnalysis" }
       }
     }
   },
@@ -95,6 +98,7 @@
     "hash": { "type": "string", "pattern": "^[0-9a-f]+$", "description": "A content fingerprint, lower-case hex; analyses.fingerprints.format says which (AICB: the first 16 hex digits of a SHA-256)." },
     "word": { "type": "string", "pattern": "^[a-z][a-zA-Z0-9]*$" },
     "count": { "type": "integer", "minimum": 0 },
+    "nativeKind": { "type": "string", "minLength": 1, "maxLength": 60, "description": "What the language itself calls a type or member whose kind is only the nearest of the known kinds, e.g. trait, object, module, union, type alias, function. Shown as written; absent when kind says it all." },
     "limits": { "type": "array", "items": { "type": "string" } },
     "reachedVia": {
       "type": "object",
@@ -152,6 +156,7 @@
         "folder": { "type": ["string", "null"] },
         "isTest": { "type": "boolean" },
         "analyzed": { "type": "boolean" },
+        "language": { "$ref": "#/$defs/word", "description": "The programming language of the project's code as one lower-case word: csharp, vb, fsharp, java, kotlin, typescript, javascript, python, go, rust, cpp. Absent: not said. Nothing is derived from it." },
         "targetFrameworks": { "type": "array", "items": { "type": "string" } },
         "outputKind": { "enum": ["exe", "library", "test"] },
         "publicApi": { "$ref": "#/$defs/classified", "description": "value: external or internal." },
@@ -234,7 +239,25 @@
             "unknown": { "type": "array", "items": { "type": "string" } },
             "unknownWithoutRestore": { "$ref": "#/$defs/count", "description": "Of the projects in unknown, how many have no restore output (the ones analyses.references.notRead names)." },
             "noAuditData": { "type": "array", "items": { "type": "string" } },
-            "narrowed": { "type": "array", "items": { "type": "string" } },
+            "narrowed": {
+              "type": "array",
+              "description": "Audited projects whose audit was narrowed: a level above low, or a mode other than all (direct packages only). Each entry is a project ID, or an object with the project ID and the values read (AICB writes objects since 0.5.530.212; level or mode absent: not recorded).",
+              "items": {
+                "anyOf": [
+                  { "type": "string" },
+                  {
+                    "type": "object",
+                    "required": ["project"],
+                    "additionalProperties": false,
+                    "properties": {
+                      "project": { "type": "string", "minLength": 1, "description": "The project ID." },
+                      "level": { "type": "string", "description": "The lowest severity the audit reports, as read (NuGetAuditLevel), such as moderate." },
+                      "mode": { "type": "string", "description": "Which packages the audit covers, as read (NuGetAuditMode), such as direct." }
+                    }
+                  }
+                ]
+              }
+            },
             "vulnerablePackages": { "$ref": "#/$defs/count" },
             "bySeverity": { "type": "object", "additionalProperties": { "$ref": "#/$defs/count" } }
           }
@@ -248,10 +271,11 @@
       "properties": {
         "id": { "$ref": "#/$defs/id" },
         "project": { "type": "string", "minLength": 1 },
-        "ns": { "type": "string" },
-        "name": { "type": "string", "minLength": 1 },
-        "qualifiedName": { "type": "string", "minLength": 1 },
-        "kind": { "enum": ["class", "struct", "interface", "enum", "record", "recordStruct", "delegate"] },
+        "ns": { "type": "string", "description": "The namespace or package, its segments separated by dots whatever the language writes (shop.orders, not shop::orders or shop/orders): readers nest by these segments. Empty for none." },
+        "name": { "type": "string", "minLength": 1, "description": "The short name, with type parameters in angle brackets where there are any: Repository<T>." },
+        "qualifiedName": { "type": "string", "minLength": 1, "description": "The full name as the provider's own tools accept it: an agent passes it on to ask about what a user selected." },
+        "kind": { "enum": ["class", "struct", "interface", "enum", "record", "recordStruct", "delegate"], "description": "The nearest of the known kinds; see nativeKind for what the language calls it." },
+        "nativeKind": { "$ref": "#/$defs/nativeKind" },
         "access": { "$ref": "#/$defs/access" },
         "modifiers": { "type": "array", "items": { "type": "string" } },
         "outer": { "type": ["string", "null"] },
@@ -330,7 +354,8 @@
         "id": { "$ref": "#/$defs/id" },
         "type": { "type": "string", "minLength": 1 },
         "name": { "type": "string", "minLength": 1 },
-        "kind": { "enum": ["method", "constructor", "property", "indexer", "field", "event", "operator", "destructor"] },
+        "kind": { "enum": ["method", "constructor", "property", "indexer", "field", "event", "operator", "destructor"], "description": "The nearest of the known kinds; see nativeKind for what the language calls it." },
+        "nativeKind": { "$ref": "#/$defs/nativeKind" },
         "access": { "$ref": "#/$defs/access" },
         "modifiers": { "type": "array", "items": { "type": "string" } },
         "file": { "type": ["integer", "null"], "minimum": 0 },
@@ -449,20 +474,22 @@
       "type": "object",
       "required": ["source"],
       "properties": {
-        "source": { "$ref": "#/$defs/word", "description": "controller or minimalApi." },
+        "source": { "$ref": "#/$defs/word", "description": "How the route is declared: controller (a method of a controller class), minimalApi (a call that maps an address onto a handler) or routeHandler (a handler file of a file-based router). Readers keep other words as written." },
         "verbs": { "type": "array", "items": { "type": "string", "minLength": 1 }, "description": "HTTP methods, * for every one; absent when they are not constants." },
-        "template": { "type": "string", "minLength": 1, "description": "With a leading slash and the prefixes joined; absent when a part is no constant." },
+        "template": { "type": "string", "minLength": 1, "description": "The address a client calls, with a leading slash and the prefixes joined; placeholders as the framework writes them ({id}, {id:int}, :id, [id]). Absent when a part is no constant." },
         "templateExpression": { "type": "string", "minLength": 1, "description": "Without template: the source text of the argument that is no constant." },
-        "prefixKnown": { "type": "boolean", "description": "false: a group the call is mapped on was not followed, so a prefix may be missing." },
-        "member": { "type": "string", "minLength": 1 },
-        "type": { "type": "string", "minLength": 1 },
-        "file": { "type": "string", "minLength": 1 },
+        "prefixKnown": { "type": "boolean", "description": "false: an outer part (a group the call is mapped on, a parent router) was not followed, so a prefix may be missing." },
+        "operationId": { "type": "string", "minLength": 1, "description": "The ID this route has in the API description of the service (OpenAPI), exactly as written there. Only where the provider knows it; never derived from a method name. Compared with the operationId of an outgoing call (analyses.httpCalls)." },
+        "name": { "type": "string", "minLength": 1, "description": "The name of the route as the framework knows it. Shown; never compared on its own: a route name is not always the operationId." },
+        "member": { "type": "string", "minLength": 1, "description": "The ID of the member that answers the route (an action, a handler method or function). It may be a member the route's type inherits: it is then declared in a base type of that type." },
+        "type": { "type": "string", "minLength": 1, "description": "The ID of the type the route belongs to: the controller or the module of handlers that answers at this address. Usually the type that declares the member. Where several types answer with a member they inherit, a provider may write one entry per concrete type: type is then the concrete type, member the inherited member of the base type." },
+        "file": { "type": "string", "minLength": 1, "description": "The file the route is declared in, relative, with forward slashes: where the member or the mapping call stands (for an inherited member the file of the base type)." },
         "line": { "$ref": "#/$defs/line" },
-        "handler": { "$ref": "#/$defs/word", "description": "Minimal API: method, lambda or other." },
+        "handler": { "$ref": "#/$defs/word", "description": "Where a call maps the route, how its handler is written: method, lambda or other." },
         "authorization": {
           "type": "object",
           "required": ["effective"],
-          "description": "Absent: no attribute or call states it, which does not mean open.",
+          "description": "Absent: nothing the analysis read states it (an attribute, an annotation, a call), which does not mean open.",
           "properties": {
             "effective": { "enum": ["required", "anonymous"] },
             "from": { "$ref": "#/$defs/word", "description": "member, type, route or group." }
@@ -553,7 +580,8 @@
           }
         },
         "triage": { "$ref": "#/$defs/word", "description": "read or notRead." },
-        "session": { "type": "string" },
+        "solutionKnown": { "type": "boolean", "description": "With triage read: whether the provider's triage store knows the solution. false: it holds nothing for this solution, so every line is open for that reason." },
+        "session": { "type": "string", "description": "live (analysed in this run) or recalled (taken from a stored session)." },
         "states": { "type": "array", "items": { "type": "string" } },
         "severities": { "type": "array", "items": { "type": "string" } },
         "fields": { "type": "string" },
@@ -578,25 +606,59 @@
             }
           }
         },
+        "degradedProducers": { "type": "array", "items": { "type": "string", "minLength": 1 }, "description": "The IDs of producers that failed in this run: their findings are missing, which is not the same as no findings." },
         "limits": { "$ref": "#/$defs/limits" }
       }
     },
     "routesAnalysis": {
       "type": "object",
-      "description": "HTTP routes (include routes): controller actions and minimal-API Map calls.",
+      "description": "HTTP routes (include routes): the addresses a service answers at, however its framework declares them (methods of controllers, calls that map an address onto a handler, handler files of a file-based router). The counterpart of analyses.httpCalls.",
       "required": ["version"],
       "properties": {
         "version": { "type": "integer", "minimum": 1 },
         "total": { "$ref": "#/$defs/count", "description": "Every route, also those beyond cap." },
-        "controller": { "$ref": "#/$defs/count" },
-        "minimalApi": { "$ref": "#/$defs/count" },
-        "conventionalActions": { "$ref": "#/$defs/count" },
+        "controller": { "$ref": "#/$defs/count", "description": "Routes of the source controller." },
+        "minimalApi": { "$ref": "#/$defs/count", "description": "Routes of the source minimalApi." },
+        "bySource": { "type": "object", "additionalProperties": { "$ref": "#/$defs/count" }, "description": "Routes per source word, every one; for frameworks the two counts above do not name." },
+        "conventionalActions": { "$ref": "#/$defs/count", "description": "ASP.NET: public methods of controllers without a route template, reached through conventional routing only (not listed)." },
         "minimalApiVerdict": { "$ref": "#/$defs/word", "description": "read, or notRun (only controller routes are listed)." },
         "unboundCalls": { "$ref": "#/$defs/count" },
         "handlersNotMembers": { "$ref": "#/$defs/count" },
         "cap": { "$ref": "#/$defs/count" },
         "meaning": { "type": "string" },
         "items": { "type": "array", "items": { "$ref": "#/$defs/route" } },
+        "limits": { "$ref": "#/$defs/limits" }
+      }
+    },
+    "httpCall": {
+      "type": "object",
+      "description": "One place in the code that sends an HTTP request: where verb and address are named. In a generated client that is the generated method that sends the request; who calls that method is in the relations of the model.",
+      "required": ["client"],
+      "properties": {
+        "client": { "$ref": "#/$defs/word", "description": "The kind of client: fetch, xhr, httpClient (a client object of the platform or framework), axios, generated (the call stands in a generated client) or other. Readers keep other words as written." },
+        "verb": { "type": "string", "minLength": 1, "description": "The HTTP method where it is a constant, upper case; the default of the API counts as one. Absent when it is no constant." },
+        "verbExpression": { "type": "string", "minLength": 1, "description": "Without verb: the source text of the expression that gives the method." },
+        "path": { "type": "string", "minLength": 1, "description": "The address as far as it is constant: constant parts joined, parts that are no constant as placeholders the way the code writes them (/api/orders/${id}). A constant base address the provider followed stands in front. Absent when nothing of it is constant." },
+        "pathExpression": { "type": "string", "minLength": 1, "description": "Without path: the source text of the expression that gives the address." },
+        "baseKnown": { "type": "boolean", "description": "false: something may stand before the path that the analysis did not follow (a base address from configuration, an interceptor, a client object with a base of its own)." },
+        "operationId": { "type": "string", "minLength": 1, "description": "With a generated client: the ID of the operation exactly as the API description (OpenAPI) writes it, read from the generated code or from the description. Never derived from a method name." },
+        "member": { "type": "string", "minLength": 1, "description": "The ID of the member that makes the call; absent for code outside a member." },
+        "type": { "type": "string", "minLength": 1, "description": "The ID of the type the call stands in." },
+        "file": { "type": "string", "minLength": 1, "description": "Relative to the solution directory, forward slashes." },
+        "line": { "$ref": "#/$defs/line" }
+      }
+    },
+    "httpCallsAnalysis": {
+      "type": "object",
+      "description": "Outgoing HTTP calls (include httpCalls): the addresses the code calls, one entry per place. A provider states what its own code says and knows nothing of the service that answers; a reader links calls to the routes of another model (analyses.routes).",
+      "required": ["version"],
+      "properties": {
+        "version": { "type": "integer", "minimum": 1 },
+        "total": { "$ref": "#/$defs/count", "description": "Every call, also those beyond cap." },
+        "cap": { "$ref": "#/$defs/count" },
+        "byClient": { "type": "object", "additionalProperties": { "$ref": "#/$defs/count" }, "description": "Calls per client word, every one." },
+        "meaning": { "type": "string" },
+        "items": { "type": "array", "items": { "$ref": "#/$defs/httpCall" } },
         "limits": { "$ref": "#/$defs/limits" }
       }
     },
@@ -632,11 +694,41 @@
       "description": "memberEdges in a compact form (include memberEdgesCompact, AICB 0.5.530.230); requires members. Readers turn it into memberEdges; a file with both keeps memberEdges.",
       "required": ["kinds", "rows"],
       "properties": {
-        "kinds": { "type": "array", "items": { "type": "string", "minLength": 1 }, "description": "The distinct kinds of the rows, sorted (call, use, event; open: readers keep unknown kinds)." },
+        "kinds": { "type": "array", "maxItems": 1000, "uniqueItems": true, "items": { "type": "string", "minLength": 1, "maxLength": 100 }, "description": "The distinct kinds of the rows, sorted (call, use, event; open: readers keep unknown kinds). At most 1,000, each at most 100 characters." },
         "rows": {
           "type": "array",
-          "description": "One row per relation: [fromIndex, toIndex, kindIndex, count, generatedCount?]. fromIndex and toIndex are positions in members as this file lists them, kindIndex a position in kinds, count at least 1; generatedCount only when above 0.",
-          "items": { "type": "array", "items": { "type": "integer", "minimum": 0 }, "minItems": 4, "maxItems": 5 }
+          "maxItems": 10000000,
+          "description": "One row per relation, one per (fromIndex, toIndex, kindIndex): [fromIndex, toIndex, kindIndex, count, generatedCount?]. fromIndex and toIndex are positions in members as this file lists them, kindIndex a position in kinds, count at least 1; generatedCount only when above 0, and never above count. A schema cannot check the positions against the lists; the model check does (docs/contracts.md).",
+          "items": {
+            "$comment": "Two exact tuples rather than one with an optional fifth entry, so that a validator in strict mode takes the schema as it is.",
+            "anyOf": [
+              {
+                "type": "array",
+                "minItems": 4,
+                "maxItems": 4,
+                "prefixItems": [
+                  { "type": "integer", "minimum": 0, "description": "fromIndex" },
+                  { "type": "integer", "minimum": 0, "description": "toIndex" },
+                  { "type": "integer", "minimum": 0, "description": "kindIndex" },
+                  { "type": "integer", "minimum": 1, "description": "count" }
+                ],
+                "items": false
+              },
+              {
+                "type": "array",
+                "minItems": 5,
+                "maxItems": 5,
+                "prefixItems": [
+                  { "type": "integer", "minimum": 0, "description": "fromIndex" },
+                  { "type": "integer", "minimum": 0, "description": "toIndex" },
+                  { "type": "integer", "minimum": 0, "description": "kindIndex" },
+                  { "type": "integer", "minimum": 1, "description": "count" },
+                  { "type": "integer", "minimum": 0, "description": "generatedCount" }
+                ],
+                "items": false
+              }
+            ]
+          }
         }
       }
     },
@@ -940,17 +1032,7 @@
               "items": {
                 "type": "array",
                 "description": "At most 20 per file, errors first.",
-                "items": {
-                  "type": "object",
-                  "required": ["id", "severity", "message", "line"],
-                  "properties": {
-                    "id": { "type": "string", "minLength": 1 },
-                    "severity": { "$ref": "#/$defs/word" },
-                    "message": { "type": "string" },
-                    "line": { "$ref": "#/$defs/line" },
-                    "column": { "$ref": "#/$defs/line" }
-                  }
-                }
+                "items": { "$ref": "#/$defs/diagnosticItem" }
               }
             }
           }
@@ -967,12 +1049,43 @@
               "items": {
                 "type": "object",
                 "required": ["id", "severity", "message"],
-                "properties": { "id": { "type": "string", "minLength": 1 }, "severity": { "$ref": "#/$defs/word" }, "message": { "type": "string" } }
+                "properties": {
+                  "id": { "type": "string", "minLength": 1 },
+                  "severity": { "$ref": "#/$defs/word" },
+                  "message": { "type": "string" },
+                  "staleRestore": { "const": true, "description": "As on the items of a file." }
+                }
               }
             }
           }
         },
+        "staleRestore": {
+          "type": "array",
+          "description": "Projects whose restore output is out of date: a declared package version differs from the restored one (AICB 0.5.530.213). Their diagnostics are likely gone after a restore and are no errors of the code.",
+          "items": {
+            "type": "object",
+            "required": ["project", "packages"],
+            "properties": {
+              "project": { "type": "string", "minLength": 1, "description": "The project's name." },
+              "packages": { "type": "array", "items": { "type": "string", "minLength": 1 }, "description": "The packages whose versions differ." }
+            }
+          }
+        },
+        "inStaleRestore": { "$ref": "#/$defs/diagnosticCounts", "description": "How many of errorCount, warningCount and infoCount stand in the projects of staleRestore." },
         "limits": { "$ref": "#/$defs/limits" }
+      }
+    },
+    "diagnosticItem": {
+      "type": "object",
+      "description": "One compiler diagnostic in a file.",
+      "required": ["id", "severity", "message", "line"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "description": "The compiler's ID, e.g. CS0168." },
+        "severity": { "$ref": "#/$defs/word", "description": "error, warning or info; readers keep unknown values as written." },
+        "message": { "type": "string" },
+        "line": { "$ref": "#/$defs/line" },
+        "column": { "$ref": "#/$defs/line" },
+        "staleRestore": { "const": true, "description": "The item stands in a project of analyses.diagnostics.staleRestore. Only ever true; absent otherwise." }
       }
     },
     "refactorPriorityAnalysis": {

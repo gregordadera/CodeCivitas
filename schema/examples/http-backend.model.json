@@ -1,0 +1,248 @@
+{
+  "schema": "codecivitas.model/0.1",
+  "source": {
+    "provider": "example",
+    "solution": "Shop.Api",
+    "analyzedAt": "2026-12-14T12:00:00Z",
+    "counts": {
+      "projects": 1,
+      "types": 3,
+      "members": 5,
+      "edges": 1,
+      "memberEdges": 0
+    },
+    "parts": [
+      "members",
+      "routes"
+    ]
+  },
+  "projects": [
+    {
+      "id": "p:Shop.Api",
+      "name": "Shop.Api",
+      "path": "Shop.Api/Shop.Api.csproj",
+      "folder": null,
+      "isTest": false,
+      "analyzed": true,
+      "language": "csharp"
+    }
+  ],
+  "types": [
+    {
+      "id": "t:Shop.Api|Shop.Api.Contracts.OrderRequest",
+      "project": "p:Shop.Api",
+      "ns": "Shop.Api.Contracts",
+      "name": "OrderRequest",
+      "qualifiedName": "Shop.Api.Contracts.OrderRequest",
+      "kind": "record",
+      "access": "public",
+      "outer": null,
+      "generated": false,
+      "files": [
+        {
+          "path": "Shop.Api/Contracts/OrderRequest.cs",
+          "start": 1,
+          "end": 6
+        }
+      ],
+      "metrics": {
+        "loc": 4,
+        "members": 0
+      }
+    },
+    {
+      "id": "t:Shop.Api|Shop.Api.Controllers.CustomersController",
+      "project": "p:Shop.Api",
+      "ns": "Shop.Api.Controllers",
+      "name": "CustomersController",
+      "qualifiedName": "Shop.Api.Controllers.CustomersController",
+      "kind": "class",
+      "access": "public",
+      "outer": null,
+      "generated": false,
+      "files": [
+        {
+          "path": "Shop.Api/Controllers/CustomersController.cs",
+          "start": 1,
+          "end": 28
+        }
+      ],
+      "metrics": {
+        "loc": 22,
+        "members": 2
+      }
+    },
+    {
+      "id": "t:Shop.Api|Shop.Api.Controllers.OrdersController",
+      "project": "p:Shop.Api",
+      "ns": "Shop.Api.Controllers",
+      "name": "OrdersController",
+      "qualifiedName": "Shop.Api.Controllers.OrdersController",
+      "kind": "class",
+      "access": "public",
+      "outer": null,
+      "generated": false,
+      "files": [
+        {
+          "path": "Shop.Api/Controllers/OrdersController.cs",
+          "start": 1,
+          "end": 40
+        }
+      ],
+      "metrics": {
+        "loc": 32,
+        "members": 3
+      }
+    }
+  ],
+  "members": [
+    {
+      "id": "m:Shop.Api|Shop.Api.Controllers.CustomersController.GetByCode(string)",
+      "type": "t:Shop.Api|Shop.Api.Controllers.CustomersController",
+      "name": "GetByCode",
+      "kind": "method",
+      "access": "public",
+      "file": 0,
+      "start": 18,
+      "end": 24,
+      "loc": 7,
+      "complexity": 1,
+      "signature": "public Customer GetByCode(string code)"
+    },
+    {
+      "id": "m:Shop.Api|Shop.Api.Controllers.CustomersController.GetById(int)",
+      "type": "t:Shop.Api|Shop.Api.Controllers.CustomersController",
+      "name": "GetById",
+      "kind": "method",
+      "access": "public",
+      "file": 0,
+      "start": 10,
+      "end": 16,
+      "loc": 7,
+      "complexity": 1,
+      "signature": "public Customer GetById(int id)"
+    },
+    {
+      "id": "m:Shop.Api|Shop.Api.Controllers.OrdersController.Create(OrderRequest)",
+      "type": "t:Shop.Api|Shop.Api.Controllers.OrdersController",
+      "name": "Create",
+      "kind": "method",
+      "access": "public",
+      "file": 0,
+      "start": 28,
+      "end": 37,
+      "loc": 10,
+      "complexity": 1,
+      "signature": "public Order Create(OrderRequest request)"
+    },
+    {
+      "id": "m:Shop.Api|Shop.Api.Controllers.OrdersController.Get(int)",
+      "type": "t:Shop.Api|Shop.Api.Controllers.OrdersController",
+      "name": "Get",
+      "kind": "method",
+      "access": "public",
+      "file": 0,
+      "start": 12,
+      "end": 18,
+      "loc": 7,
+      "complexity": 1,
+      "signature": "public Order Get(int id)"
+    },
+    {
+      "id": "m:Shop.Api|Shop.Api.Controllers.OrdersController.List()",
+      "type": "t:Shop.Api|Shop.Api.Controllers.OrdersController",
+      "name": "List",
+      "kind": "method",
+      "access": "public",
+      "file": 0,
+      "start": 20,
+      "end": 26,
+      "loc": 7,
+      "complexity": 1,
+      "signature": "public IReadOnlyList<Order> List()"
+    }
+  ],
+  "edges": [
+    {
+      "from": "t:Shop.Api|Shop.Api.Controllers.OrdersController",
+      "to": "t:Shop.Api|Shop.Api.Contracts.OrderRequest",
+      "kind": "use",
+      "count": 1
+    }
+  ],
+  "analyses": {
+    "routes": {
+      "version": 1,
+      "total": 5,
+      "controller": 5,
+      "minimalApi": 0,
+      "bySource": {
+        "controller": 5
+      },
+      "meaning": "One entry per address and verb the service answers at.",
+      "items": [
+        {
+          "source": "controller",
+          "verbs": [
+            "GET"
+          ],
+          "template": "/api/orders/{id:int}",
+          "operationId": "Orders_GetById",
+          "name": "GetOrder",
+          "member": "m:Shop.Api|Shop.Api.Controllers.OrdersController.Get(int)",
+          "type": "t:Shop.Api|Shop.Api.Controllers.OrdersController",
+          "file": "Shop.Api/Controllers/OrdersController.cs",
+          "line": 12
+        },
+        {
+          "source": "controller",
+          "verbs": [
+            "GET"
+          ],
+          "template": "/api/orders",
+          "member": "m:Shop.Api|Shop.Api.Controllers.OrdersController.List()",
+          "type": "t:Shop.Api|Shop.Api.Controllers.OrdersController",
+          "file": "Shop.Api/Controllers/OrdersController.cs",
+          "line": 20
+        },
+        {
+          "source": "controller",
+          "verbs": [
+            "POST"
+          ],
+          "template": "/api/orders",
+          "member": "m:Shop.Api|Shop.Api.Controllers.OrdersController.Create(OrderRequest)",
+          "type": "t:Shop.Api|Shop.Api.Controllers.OrdersController",
+          "file": "Shop.Api/Controllers/OrdersController.cs",
+          "line": 28
+        },
+        {
+          "source": "controller",
+          "verbs": [
+            "GET"
+          ],
+          "template": "/api/customers/{id:int}",
+          "member": "m:Shop.Api|Shop.Api.Controllers.CustomersController.GetById(int)",
+          "type": "t:Shop.Api|Shop.Api.Controllers.CustomersController",
+          "file": "Shop.Api/Controllers/CustomersController.cs",
+          "line": 10
+        },
+        {
+          "source": "controller",
+          "verbs": [
+            "GET"
+          ],
+          "template": "/api/customers/{code:alpha}",
+          "member": "m:Shop.Api|Shop.Api.Controllers.CustomersController.GetByCode(string)",
+          "type": "t:Shop.Api|Shop.Api.Controllers.CustomersController",
+          "file": "Shop.Api/Controllers/CustomersController.cs",
+          "line": 18
+        }
+      ],
+      "limits": [
+        "Routes added while the program runs are not seen.",
+        "An operationId is written only where the code states it for the API description."
+      ]
+    }
+  }
+}

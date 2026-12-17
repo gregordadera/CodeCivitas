@@ -27,7 +27,10 @@ import {
   accessWord,
   codeTitle,
   MEMBER_KIND_SHORT,
+  memberKindShort,
   memberTitle,
+  relationGroupLabel,
+  relationSideLabel,
   relationsBar,
   sourceProblemText,
 } from "../src/ui/code.js";
@@ -155,11 +158,33 @@ describe("the code panel in German", () => {
 
   it("says callers, callees and the part of the file", () => {
     withLocale("de", () => {
-      const bar = relationsBar({ id: "m:x", known: true, callers: [rel("InvoiceController", "Post", 1200, { uncertain: true })], callees: [rel("Bus", "Paid", 1, { edge: "event", kind: "event" })], moreCallers: 0, moreCallees: 0 }, SERVICE)!;
-      expect(bar.callers[0]!.title).toBe("InvoiceController.Post ruft diesen Member auf · 1.200× · Methode · unsicher");
-      expect(bar.callees[0]!.title).toBe("abonniert Bus.Paid · 1× · Ereignis");
+      const bar = relationsBar({ id: "m:x", known: true, callers: [rel("InvoiceController", "Post", 1200, { uncertain: true })], callees: [rel("Bus", "Paid", 1, { edge: "event", kind: "event" })], moreCallers: 0, moreCallees: 0, moreByGroup: { callers: {}, callees: {} } }, SERVICE)!;
+      expect(bar.callers[0]!.chips[0]!.title).toBe("InvoiceController.Post ruft diesen Member auf · 1.200× · Methode · unsicher");
+      expect(bar.callees[0]!.chips[0]!.title).toBe("abonniert Bus.Paid · 1× · Ereignis");
       expect(codeTitle(source({ file: 1, files: 2, startLine: 10, totalLines: 4000 }), "Shop.A").detail).toBe("Datei 2 von 2 · Zeilen 10–12 von 4.000");
     });
+  });
+
+  it("says calls and uses apart in the labels of the relations bar", () => {
+    const labels = (incoming: boolean) => (["call", "use", "event"] as const).map((group) => relationGroupLabel({ group, total: 4 }, incoming));
+    withLocale("de", () => {
+      expect(labels(true)).toEqual(["Aufgerufen von 4", "Benutzt von 4", "Abonniert von 4"]);
+      expect(labels(false)).toEqual(["Ruft 4 auf", "Benutzt 4", "Abonniert 4"]);
+      expect([relationSideLabel(true), relationSideLabel(false)]).toEqual(["Aufgerufen oder benutzt von", "Ruft auf oder benutzt"]);
+    });
+    expect(labels(true)).toEqual(["Called by 4", "Used by 4", "Subscribed to by 4"]);
+    expect(labels(false)).toEqual(["Calls 4", "Uses 4", "Subscribes to 4"]);
+    expect([relationSideLabel(true), relationSideLabel(false)]).toEqual(["Called or used by", "Calls or uses"]);
+  });
+
+  it("signs a member by the language's own word in both languages, a C# member as before", () => {
+    withLocale("de", () => {
+      expect(memberKindShort({ kind: "method", nativeKind: "function" })).toBe("function");
+      expect(memberKindShort({ kind: "method" })).toBe("Methode");
+      expect(memberKindShort({ kind: "constructor" })).toBe("Konstr.");
+    });
+    expect(memberKindShort({ kind: "method", nativeKind: "function" })).toBe("function");
+    expect(memberKindShort({ kind: "method" })).toBe("method");
   });
 
   it("says why there is no source text, the server's own words as they are", () => {

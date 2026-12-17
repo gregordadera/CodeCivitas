@@ -56,6 +56,7 @@ import type { ServerHost } from "./host.js";
 /** What this part reads and calls of the server and its other parts (`host.ts`). */
 export type ResurveyDeskHost = Pick<
   ServerHost,
+  | "folds"
   | "analysisNo"
   | "backupPlan"
   | "buildLog"
@@ -170,11 +171,11 @@ export class ResurveyDesk {
     try {
       await this.host.backupPlan(path, before);
     } catch (e) {
-      dropPendingBackup(planPathFor(this.host.home, path));
+      dropPendingBackup(planPathFor(this.host.home, this.host.folds.planKey(path)));
       this.endResurvey(run);
       return { code: "failed", text: `The plan could not be kept as a backup (${(e as NodeJS.ErrnoException).code ?? (e as Error).message}); nothing changed.` };
     }
-    const file = planPathFor(this.host.home, path);
+    const file = planPathFor(this.host.home, this.host.folds.planKey(path));
     if (this.resurveying !== run) {
       dropPendingBackup(file);
       return null;
@@ -215,7 +216,7 @@ export class ResurveyDesk {
     const run: Resurveying = { kind: "undo", path, before: now, city: loaded.store.city, requestId, reply, laid: false, undone: last };
     this.resurveying = run;
     this.publishResurvey();
-    const plan = last.before ?? (await this.host.readBackupPlan(planPathFor(this.host.home, path)));
+    const plan = last.before ?? (await this.host.readBackupPlan(planPathFor(this.host.home, this.host.folds.planKey(path))));
     if (this.resurveying !== run) return null;
     if (!plan) {
       this.host.resurveys.delete(path);
@@ -250,7 +251,7 @@ export class ResurveyDesk {
     if (this.resurveying !== run) return;
     if (run.kind === "resurvey") {
       if (this.host.plans.get(run.path) === null) this.host.plans.set(run.path, run.before);
-      dropPendingBackup(planPathFor(this.host.home, run.path));
+      dropPendingBackup(planPathFor(this.host.home, this.host.folds.planKey(run.path)));
     }
     if (run.kind === "undo" && run.undone) {
       this.host.keepPlan(run.path, run.before);
@@ -288,7 +289,7 @@ export class ResurveyDesk {
     const { moved, buildings } = moves;
     const changed = movedAnything(moves);
     const info: ResurveyInfo = { kind: run.kind, at: new Date().toISOString(), moved, buildings, before: landOf(run.city), after: landOf(store.city), groups: moves.groups, ways: moves.ways };
-    const file = planPathFor(this.host.home, run.path);
+    const file = planPathFor(this.host.home, this.host.folds.planKey(run.path));
     try {
       if (run.kind === "undo") dropBackup(file);
       else if (changed) {
@@ -378,9 +379,11 @@ export class ResurveyDesk {
       return entry.done;
     }
     const layoutZoning = store.zoning?.layout ?? null;
+    // Folded as the city shown: a fresh layout of the other state would not be this city surveyed anew.
+    const fold = store.city.folded !== undefined;
     const worker = this.host.modelWorker;
     if (worker) {
-      const run = worker.fresh({ model: store.model, file: { path: loaded.path, mtimeMs: loaded.mtimeMs }, zoning: layoutZoning, shown: { kind: store.city.kind, lot: store.city.lot, ways: waysPrint(store.city) } });
+      const run = worker.fresh({ model: store.model, file: { path: loaded.path, mtimeMs: loaded.mtimeMs }, zoning: layoutZoning, fold, shown: { kind: store.city.kind, lot: store.city.lot, ways: waysPrint(store.city) } });
       entry.run = run;
       entry.done = run.done.then(
         (r) => {
@@ -395,7 +398,7 @@ export class ResurveyDesk {
         },
       );
     } else if (store.model.types.length <= FRESH_MAIN_TYPES) {
-      const fresh = buildCity(store.model, { plan: null, zoning: layoutZoning }).city;
+      const fresh = buildCity(store.model, { plan: null, zoning: layoutZoning, fold }).city;
       entry.land = landOf(fresh);
       entry.same = sameLots({ kind: store.city.kind, lot: store.city.lot, ways: waysPrint(store.city) }, fresh);
       this.publishResurvey();

@@ -5,6 +5,7 @@
  * (`keepKnown`), so no empty card stays behind. Pure logic without DOM.
  */
 
+import { shortNameOfId } from "@codecivitas/core";
 import type { CityChanges, ResolvedScene } from "@codecivitas/core";
 import { messages } from "../i18n/i18n.js";
 
@@ -66,7 +67,7 @@ export function keepKnown(scene: ResolvedScene, has: (id: string) => boolean): R
  * of either city (the old one by the last part of its ID).
  */
 export function probablyFollowedText(pairs: readonly [string, string][], label: (id: string) => string): string {
-  const old = (id: string) => id.slice(Math.max(id.lastIndexOf("|"), id.lastIndexOf(".")) + 1);
+  const old = (id: string) => shortNameOfId(id) ?? id.slice(Math.max(id.lastIndexOf("|"), id.lastIndexOf(".")) + 1);
   const [from, to] = pairs[0]!;
   return pairs.length > 1 ? m("followedMany", { from: old(from), to: label(to), count: pairs.length - 1 }) : m("followedOne", { from: old(from), to: label(to) });
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { MemberRelation, MemberRelations, SourceText, TypeDetails } from "@codecivitas/core";
+import { languageOfPath, type MemberRelation, type MemberRelations, type SourceText, type TypeDetails } from "@codecivitas/core";
 import {
   anchorLine,
   codeTitle,
@@ -8,6 +8,9 @@ import {
   floorAt,
   floorsOf,
   markPieces,
+  memberHeadline,
+  memberKindMark,
+  memberKindShort,
   memberLabel,
   memberRows,
   relationsBar,
@@ -16,6 +19,7 @@ import {
   shownLine,
   scrollTopFor,
   stepMatch,
+  type RelationGroup,
 } from "../src/ui/code.js";
 import { canHighlight, highlight } from "../src/ui/highlight.js";
 
@@ -48,6 +52,19 @@ describe("members as floors", () => {
     expect(floorsOf(details, 0).map((m) => m.id)).toEqual(["Field", "Ctor", "Late"]);
     expect(floorsOf(details, 1).map((m) => m.id)).toEqual(["Export"]);
     expect(memberRows(null)).toEqual([]);
+  });
+
+  it("keeps the language's own word of a member for its titles, and adds none where the model wrote none", () => {
+    const component: TypeDetails = {
+      ...details,
+      files: [{ path: "order-list.component.ts", start: 4, end: 14 }, { path: "order-list.component.html", start: 1, end: 8 }],
+      members: [{ ...member("~template", 1, 1, 8), nativeKind: "template" }, member("open", 0, 11, 13)],
+    };
+    const rows = memberRows(component);
+    expect(rows.find((m) => m.id === "~template")!.nativeKind).toBe("template");
+    expect(memberHeadline(rows.find((m) => m.id === "~template")!)).toBe("public template");
+    expect("nativeKind" in rows.find((m) => m.id === "open")!).toBe(false);
+    expect(memberRows(details).some((m) => "nativeKind" in m)).toBe(false);
   });
 
   it("finds the member a line belongs to", () => {
@@ -191,6 +208,21 @@ describe("highlighting with Shiki", () => {
     expect(comment.light).not.toBe(keyword.light);
   });
 
+  it("colours the template of a component as HTML, with the language from its path", async () => {
+    const language = languageOfPath("src/app/orders/order-list.component.html");
+    expect(canHighlight(language)).toBe(true);
+    const lines = ['<ul class="orders">', '  <li (click)="open(order)">{{ order.number }}</li>', "</ul>"];
+    const rows: { text: string; light?: string; dark?: string }[][] = [];
+    expect(await highlight(lines.join("\n"), language, (first, got) => got.forEach((r, k) => (rows[first + k] = r))).done).toBe(true);
+    expect(rows).toHaveLength(3);
+    rows.forEach((r, k) => expect(r.map((t) => t.text).join("")).toBe(lines[k]));
+    const tag = rows[0]!.find((t) => t.text === "ul")!;
+    const text = rows[1]!.find((t) => t.text.includes("order.number"))!;
+    expect(tag.light).toMatch(/^#[0-9a-f]{6}$/i);
+    expect(tag.dark).toMatch(/^#[0-9a-f]{6}$/i);
+    expect(text.light).not.toBe(tag.light);
+  });
+
   it("leaves unknown languages plain and can be cancelled", async () => {
     expect(canHighlight("csharp")).toBe(true);
     expect(canHighlight("text")).toBe(false);
@@ -218,28 +250,90 @@ describe("relationsBar", () => {
     count,
     ...extra,
   });
-  const relations = (callers: MemberRelation[], callees: MemberRelation[], more = 0): MemberRelations => ({ id: "m:x", known: true, callers, callees, moreCallers: more, moreCallees: 0 });
+  const relations = (callers: MemberRelation[], callees: MemberRelation[], moreUses = 0): MemberRelations => ({
+    id: "m:x",
+    known: true,
+    callers,
+    callees,
+    moreCallers: moreUses,
+    moreCallees: 0,
+    moreByGroup: { callers: moreUses > 0 ? { use: moreUses } : {}, callees: {} },
+  });
+  const labels = (groups: RelationGroup[]) => groups.map((g) => [g.group, g.total, g.chips.map((c) => c.label)]);
 
   it("names callers with their type, members of the same type by name, and counts above one", () => {
     const bar = relationsBar(relations([rel("InvoiceController", "Post", 2, { uncertain: true })], [rel("InvoiceService", "Export", 1), rel("InvoiceService", ".ctor", 1, { kind: "constructor" })]), SERVICE)!;
-    expect(bar.callers.map((c) => c.label)).toEqual(["InvoiceController.Post ×2"]);
-    expect(bar.callers[0]!.title).toBe("InvoiceController.Post calls this · 2× · method · uncertain");
-    expect(bar.callees.map((c) => c.label)).toEqual(["Export", "new InvoiceService"]);
-    expect(bar.callees[0]!.title).toBe("calls InvoiceService.Export · 1× · method");
+    expect(labels(bar.callers)).toEqual([["call", 1, ["InvoiceController.Post ×2"]]]);
+    expect(bar.callers[0]!.chips[0]!.title).toBe("InvoiceController.Post calls this · 2× · method · uncertain");
+    expect(labels(bar.callees)).toEqual([["call", 2, ["Export", "new InvoiceService"]]]);
+    expect(bar.callees[0]!.chips[0]!.title).toBe("calls InvoiceService.Export · 1× · method");
   });
 
-  it("shows at most a few of each and counts the rest, also those the server left out", () => {
+  it("shows at most a few of each group and counts the rest, also those the server left out", () => {
     const many = Array.from({ length: 9 }, (_, k) => rel(`T${k}`, "Run", 9 - k, { edge: "use", kind: "property" }));
     const bar = relationsBar(relations(many, [], 4), SERVICE, 6)!;
-    expect(bar.callers).toHaveLength(6);
-    expect(bar.moreCallers).toBe(3 + 4);
-    expect(bar.callers[0]!.title).toBe("T0.Run uses this · 9× · property");
+    expect(bar.callers).toHaveLength(1);
+    expect(bar.callers[0]!.chips).toHaveLength(6);
+    expect(bar.callers[0]!.more).toBe(3 + 4);
+    expect(bar.callers[0]!.total).toBe(9 + 4);
+    expect(bar.callers[0]!.chips[0]!.title).toBe("T0.Run uses this · 9× · property");
+  });
+
+  it("tells calls and uses apart: a use is never counted as a call, each group has its own limit, empty groups are left out", () => {
+    // EcmaScope A2: "Calls 7" for a member that called 4 and read 3. Most frequent first would have let the uses
+    // crowd out the calls; each group keeps its own few.
+    const callees = [
+      rel("Store", "items", 20, { edge: "use", kind: "property" }),
+      rel("Store", "total", 15, { edge: "use", kind: "field" }),
+      rel("Store", "tax", 12, { edge: "use", kind: "field" }),
+      rel("Cart", "add", 3),
+      rel("Cart", "remove", 2),
+      rel("Cart", "clear", 1),
+      rel("Cart", "save", 1),
+    ];
+    const bar = relationsBar(relations([], callees), SERVICE, 3)!;
+    expect(labels(bar.callees)).toEqual([
+      ["call", 4, ["Cart.add ×3", "Cart.remove ×2", "Cart.clear"]],
+      ["use", 3, ["Store.items ×20", "Store.total ×15", "Store.tax ×12"]],
+    ]);
+    expect(bar.callees.map((g) => g.more)).toEqual([1, 0]);
+    expect(bar.callers).toEqual([]);
+    const subscribed = relationsBar(relations([rel("Bus", "Paid", 1, { edge: "event", kind: "event" })], []), SERVICE)!;
+    expect(labels(subscribed.callers)).toEqual([["event", 1, ["Bus.Paid"]]]);
+  });
+
+  it("counts what the server left out in the group it belongs to", () => {
+    const r: MemberRelations = { ...relations([rel("A", "Run", 2)], [rel("B", "Go", 1)]), moreCallers: 5, moreCallees: 2, moreByGroup: { callers: { use: 5 }, callees: { call: 2 } } };
+    const bar = relationsBar(r, SERVICE)!;
+    // No use was sent, yet five lie beyond the limit: the group is there, with its count and without chips.
+    expect(labels(bar.callers)).toEqual([["call", 1, ["A.Run ×2"]], ["use", 5, []]]);
+    expect(labels(bar.callees)).toEqual([["call", 3, ["B.Go"]]]);
   });
 
   it("is absent when the model knows no relations between members", () => {
     expect(relationsBar(null, SERVICE)).toBeNull();
     expect(relationsBar({ ...relations([], []), known: false }, SERVICE)).toBeNull();
-    expect(relationsBar(relations([], []), SERVICE)).toEqual({ callers: [], callees: [], moreCallers: 0, moreCallees: 0 });
+    expect(relationsBar(relations([], []), SERVICE)).toEqual({ callers: [], callees: [] });
+  });
+
+  it("titles a related member by the language's own word where the model has one", () => {
+    const bar = relationsBar(relations([rel("cart", "useCart", 1, { nativeKind: "function" })], []), SERVICE)!;
+    expect(bar.callers[0]!.chips[0]!.title).toBe("cart.useCart calls this · 1× · function");
+  });
+});
+
+describe("memberKindShort", () => {
+  // EcmaScope A2: a free TS function read "method" in the lists while its title said "function".
+  it("takes the language's own word first, the short sign of the kind otherwise", () => {
+    expect(memberKindShort({ kind: "method", nativeKind: "function" })).toBe("function");
+    expect(memberKindShort({ kind: "field", nativeKind: "enum member" })).toBe("enum member");
+    expect(memberKindShort({ kind: "method" })).toBe("method");
+    expect(memberKindShort({ kind: "constructor" })).toBe("ctor");
+  });
+
+  it("marks the language's own word, which may be longer than the column is made for", () => {
+    expect(memberKindMark({ kind: "method", nativeKind: "function" })).toEqual({ cls: "kind native", text: "function" });
+    expect(memberKindMark({ kind: "method" })).toEqual({ cls: "kind", text: "method" });
   });
 });
 

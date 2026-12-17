@@ -1,0 +1,107 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:codecivitas:schema:export-model:0.1",
+  "title": "export_model 0.1: the provider tool",
+  "$comment": "Open format: anyone may implement this schema in any software, open or closed, without permission or attribution. The schema file itself is licensed under Apache-2.0. See docs/contracts.md, section Implementing the formats.",
+  "description": "The one tool a provider implements: export_model writes a model file (codecivitas.model/0.1) and answers with one short JSON object as text. This file describes both sides: $defs.arguments is what the tool takes (a provider may use it as the inputSchema of its MCP tool), $defs.result the JSON text it answers with. The root describes the answer, so a saved answer validates against this file as it is. How the tool is carried (MCP over stdio, another process, a script) is not part of the contract.",
+  "$ref": "#/$defs/result",
+  "$defs": {
+    "part": {
+      "description": "An optional part of the model. The known parts are listed; a provider may know others, and refuses the ones it does not know (see arguments.include).",
+      "anyOf": [
+        {
+          "enum": [
+            "members",
+            "memberEdges",
+            "notes",
+            "usage",
+            "fingerprints",
+            "references",
+            "tests",
+            "summaries",
+            "semantics",
+            "cycles",
+            "returnsSemantic",
+            "attributes",
+            "testedBy",
+            "refactorPriority",
+            "diagnostics",
+            "packageAudit",
+            "effects",
+            "lifecycle",
+            "injection",
+            "insights",
+            "routes",
+            "layerRules",
+            "effectsVia",
+            "memberEdgesCompact",
+            "httpCalls"
+          ]
+        },
+        { "type": "string", "pattern": "^[a-z][a-zA-Z0-9]*$" }
+      ]
+    },
+    "arguments": {
+      "type": "object",
+      "description": "The arguments of export_model. Further arguments of a provider's own are allowed; a caller that does not know them leaves them out.",
+      "required": ["sessionId", "outputPath"],
+      "properties": {
+        "sessionId": {
+          "type": "string",
+          "minLength": 1,
+          "description": "What to analyse: the absolute path of the solution (or of the provider's own project or workspace file), or a reference to a session of the provider. A provider that has no sessions takes the path. Older providers named this argument solution; a caller reads the name from the tool's own input schema."
+        },
+        "outputPath": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Absolute path the model file is written to. Parent directories are created; an existing file is replaced atomically (written beside it, then renamed), so a reader never sees half a file."
+        },
+        "include": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/part" },
+          "description": "The optional parts the caller asks for. Without it the model holds projects, types and the relations between types only. A provider that does not know a part refuses the whole call with an error text that contains \"Unknown include value(s): a, b\" (the names, comma separated); the caller then asks again without them. A provider never writes a part silently empty in place of refusing it."
+        },
+        "unlessRevision": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Optional. The revision the caller's file already holds: a provider that would write the same revision with the same parts writes nothing and answers unchanged: true. A provider may ignore it and write the file."
+        },
+        "refactorLimit": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Optional, with the part refactorPriority: how many items it lists at most (0: every candidate)."
+        }
+      }
+    },
+    "result": {
+      "type": "object",
+      "description": "The answer of export_model: one JSON object, sent as the text of the tool result. Kept short on purpose, since a language model reads it. Readers ignore further members.",
+      "required": ["outputPath", "schema"],
+      "properties": {
+        "outputPath": { "type": "string", "minLength": 1, "description": "The file that was written (or that is current, with unchanged)." },
+        "schema": { "const": "codecivitas.model/0.1" },
+        "revision": { "type": "string", "description": "The revision of the analysed state, the same as source.revision in the file." },
+        "parts": { "type": "array", "items": { "type": "string", "minLength": 1 }, "description": "The parts the file holds, the same as source.parts in the file." },
+        "counts": {
+          "type": "object",
+          "description": "How many of each the file holds: the rows of projects, types, members (0 without them) and edges (relations between types). Required unless the answer is unchanged.",
+          "required": ["projects", "types", "members", "edges"],
+          "properties": {
+            "projects": { "type": "integer", "minimum": 0 },
+            "types": { "type": "integer", "minimum": 0 },
+            "members": { "type": "integer", "minimum": 0 },
+            "edges": { "type": "integer", "minimum": 0 },
+            "memberEdges": { "type": "integer", "minimum": 0 }
+          }
+        },
+        "warnings": { "type": "array", "items": { "type": "string" }, "description": "Problems that did not stop the export, one sentence each. Absent means none." },
+        "unchanged": { "const": true, "description": "The file was not written: it already holds this revision with these parts (see arguments.unlessRevision). Only ever true." },
+        "loaded": { "type": "boolean", "description": "false: the provider decided unchanged before loading the solution, from the head of the existing file. Such an answer may name no counts." }
+      },
+      "$comment": "counts is required unless the answer says unchanged. The branches name their field under properties so that a validator in strict mode takes the schema as it is.",
+      "if": { "type": "object", "properties": { "unchanged": true }, "required": ["unchanged"] },
+      "else": { "type": "object", "properties": { "counts": true }, "required": ["counts"] }
+    }
+  }
+}

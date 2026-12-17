@@ -1,8 +1,8 @@
 {
   "name": "codecivitas",
-  "version": "0.2.2",
-  "description": "Your .NET solution as a 3D city, explored together with your AI assistant.",
-  "keywords": ["dotnet", "csharp", "visualization", "code-city", "mcp", "architecture"],
+  "version": "0.3.0",
+  "description": "Your codebase as a 3D city, explored together with your AI assistant: C# / .NET with AICB, TypeScript and JavaScript with EcmaScope.",
+  "keywords": ["dotnet", "csharp", "typescript", "javascript", "visualization", "code-city", "mcp", "architecture"],
   "license": "Apache-2.0",
   "author": "Gregor Dadera",
   "homepage": "https://github.com/gregordadera/CodeCivitas#readme",
@@ -21,6 +21,8 @@
     "@codecivitas/sample": "workspace:*",
     "@codecivitas/server": "workspace:*",
     "@modelcontextprotocol/sdk": "^1.32.2",
+    "ajv": "^8.20.0",
+    "ajv-formats": "^3.0.1",
     "rolldown": "1.2.19"
   }
 }

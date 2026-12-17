@@ -1,6 +1,7 @@
 # CodeCivitas
 
-Your .NET solution as a 3D city, explored together with your AI assistant.
+Your codebase as a 3D city, explored together with your AI assistant: a C# / .NET solution, or a TypeScript or
+JavaScript project.
 
 Every type is a building, every namespace a district, every project a city. Relations are roads and arcs. The window
 runs in your browser on `localhost`; an agent (Claude Code, Codex, OpenCode or any other MCP host) can steer it and
@@ -36,12 +37,31 @@ dotnet tool install -g aicb-roslyn-mcp
 CodeCivitas starts AICB itself, shows its progress on the building land and builds the city when the analysis is
 done. The next start shows the last city at once while AICB brings it up to date. Ctrl+C ends both.
 
-A model file that an analysis wrote earlier opens directly: `npx codecivitas Shop.model.json`.
+A model file that an analysis wrote earlier opens directly: `npx codecivitas Shop.model.json`. When it names no
+solution file on this computer (the model of another language, or one a colleague sent you), add the folder its paths
+start from, and the window shows the code too: `npx codecivitas shop.model.json --source path/to/shop`. The window can
+then show every file in that folder that the model names, so give the folder of the project, not one above it.
+The window colours and edits C#, VB, F#, TypeScript, JavaScript and Vue files, and opens them in your editor.
 
 One CodeCivitas per solution: started again on a solution that a window shows already (from another terminal, or
 your agent's), `codecivitas` brings up that window and ends, instead of running a second AICB. A CodeCivitas that
 crashed or was killed does not stand in the way; the next start notices and takes over. `--new-window` starts a
 window of its own anyway.
+
+## Open a TypeScript or JavaScript project
+
+A TypeScript or JavaScript project is read by **[EcmaScope](https://github.com/gregordadera/EcmaScope)**, which writes
+its model. Install it once, let it write the model, then open the model with the folder of its code:
+
+```sh
+npm install -g ecmascope
+ecmascope export path/to/shop --out shop.model.json
+npx codecivitas shop.model.json --source path/to/shop
+```
+
+`ecmascope export` takes a folder, a `package.json` or a `tsconfig.json`. Run the installed `ecmascope`, not
+`npx ecmascope` in the folder of the project: there npm follows the project's `.npmrc`. Export again when the code has
+changed.
 
 ## Connect an agent
 
@@ -148,6 +168,7 @@ codecivitas recipes install [folder] [--user] [--for <agent>] [--force]   Add th
 
 --port <n>      Port of the window (default 47800, or a free one if that is taken)
 --no-browser    Do not open the browser; only print the address
+--source <dir>  With a .model.json: the folder its paths start from, so the window shows the code
 --no-aicb       Do not start AICB; wait for the model file an agent writes
 --aicb <cmd>    The AICB executable (default: aicb from the PATH)
 --aicb-shared   Share one AICB with your agent, so a solution is loaded once (sets AICB_SHARED=1 for AICB;
@@ -163,7 +184,7 @@ the window itself), and `--open <file>` is an older spelling of naming the file.
 
 Under `mcp` only `--port`, `--no-browser` and `--view-dir` apply: the agent opens the window, and the agent's own
 AICB entry analyses. An option that would do nothing there (`--aicb`, `--no-aicb`, `--aicb-shared`, `--verbose`,
-`--new-window`), or any AICB option beside `--sample`, is refused with exit code 2 instead of being ignored.
+`--new-window`, `--source`), or any AICB option beside `--sample`, is refused with exit code 2 instead of being ignored.
 
 Environment: `CODECIVITAS_HOME` (default `~/.codecivitas`: models, city plans, bookmarks, notes, the sample, and in
 `running/` which window shows which solution),
@@ -336,7 +357,26 @@ prints (e.g. `%APPDATA%\npm\codecivitas.cmd`), Arguments `show "$(ItemPath)" $(C
 
 The model, tours, scenes and proposals are open, documented formats with JSON Schemas: anyone may write a provider
 for another language or read the files in another tool. See
-[Formats and interfaces](https://github.com/gregordadera/CodeCivitas/blob/main/docs/formats.md).
+[Formats and interfaces](https://github.com/gregordadera/CodeCivitas/blob/main/docs/formats.md), and for writing a
+provider [the guide beside the schemas](https://github.com/gregordadera/CodeCivitas/blob/main/schema/README.md).
+
+## Check a file of the formats
+
+```sh
+codecivitas validate <file>... [--strict] [--json] [--model <file>] [--result <file>]
+```
+
+Checks model, scene, tour and proposal files (and `.codecivitas/zoning.json`, `.codecivitas/bookmarks.json`) against
+their schema and against the rules a schema cannot express: unique IDs, references that lead somewhere, lines inside
+their files, counts and parts that match the file, analyses that do not contradict the structure. It is made for
+authors of providers and for CI; it needs no window, no AICB and no network.
+
+Each finding has a level (`error`, `warning`, `info`), a code, the place in the file, and what was expected and found.
+`--strict` lets warnings fail too. `--json` writes one JSON object for a program. `--model` names the model a scene,
+tour or proposal speaks about, so that its symbols are looked up. `--result` names the saved answer of the
+`export_model` call that wrote a model, and compares the two. The format of a file is taken from its `schema` field.
+Exit code 1 when a file has errors (with `--strict`: or warnings), 2 when the call lacks something, else 0.
+`validate` is a command word: to open a folder named `validate`, write `codecivitas ./validate`.
 
 ## Troubleshooting
 
@@ -349,6 +389,7 @@ the usual causes and what helps. `--verbose` prints the details of a start.
 - Node.js 24 or later.
 - For your own solutions: AICB 0.5.600.1 or later (`dotnet tool update -g aicb-roslyn-mcp` updates it) and the .NET
   SDK your solution builds with.
+- For TypeScript and JavaScript: EcmaScope 0.1 or later (`npm install -g ecmascope`).
 
 ## Security
 

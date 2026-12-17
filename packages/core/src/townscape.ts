@@ -471,6 +471,15 @@ export function isUiProject(projectName: string): boolean {
   return false;
 }
 
+/**
+ * Whether a type counts as static for its building form. The module of a file (`nativeKind: "module"`, a file of
+ * TypeScript, JavaScript or another language of modules) carries `static` because the format has no other word for "no
+ * instances", but it holds the code of its file, not tools beside it: it is no shed. Everything else as its modifiers say.
+ */
+export function staticForForm(t: { modifiers?: readonly string[] | undefined; nativeKind?: string | undefined }): boolean {
+  return t.modifiers?.includes("static") === true && t.nativeKind !== "module";
+}
+
 /** The building form of a type, see the module comment for the order of the rules. */
 export function classifyBuilding(input: FormInput): FormResult {
   if (input.kind === "interface") return { form: F.Frame, guessed: false, by: "kind" };

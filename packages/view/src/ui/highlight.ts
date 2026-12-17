@@ -17,6 +17,14 @@ const LANGUAGES: Record<string, () => Promise<unknown>> = {
   json: () => import("@shikijs/langs/json"),
   vb: () => import("@shikijs/langs/vb"),
   fsharp: () => import("@shikijs/langs/fsharp"),
+  typescript: () => import("@shikijs/langs/typescript"),
+  tsx: () => import("@shikijs/langs/tsx"),
+  javascript: () => import("@shikijs/langs/javascript"),
+  jsx: () => import("@shikijs/langs/jsx"),
+  // Vue brings the grammars it embeds (HTML, CSS, TypeScript …) with it.
+  vue: () => import("@shikijs/langs/vue"),
+  // The template of an Angular component; brings the CSS and JavaScript it embeds.
+  html: () => import("@shikijs/langs/html"),
 };
 const THEMES = { light: "github-light", dark: "github-dark" } as const;
 const CHUNK_ROWS = 120;

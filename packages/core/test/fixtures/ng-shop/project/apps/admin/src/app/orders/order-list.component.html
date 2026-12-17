@@ -1,0 +1,8 @@
+<h2>Orders</h2>
+<ul>
+  @for (order of orders; track order) {
+    <li (click)="open(order)">{{ order }}</li>
+  } @empty {
+    <li>No orders yet.</li>
+  }
+</ul>

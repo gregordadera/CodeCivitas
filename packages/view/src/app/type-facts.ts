@@ -12,6 +12,7 @@
 
 import {
   ROOT_KINDS,
+  shortNameOfId,
   type CodeSignEntry,
   type CodeSignsOfType,
   type KnownRootKind,
@@ -126,7 +127,7 @@ export function summaryOf(d: TypeDetails | null | undefined): string | null {
   const s = d?.summary;
   if (typeof s !== "string" || s.trim() === "") return null;
   const text = s.trim();
-  return sameWords(text, d!.qualifiedName.split(".").pop() ?? "") ? null : text;
+  return sameWords(text, shortNameOfId(d!.id) ?? d!.qualifiedName.split(".").pop() ?? "") ? null : text;
 }
 
 /** Two texts with the same letters and digits, case and punctuation aside ("Mixer." and "mixer"). */

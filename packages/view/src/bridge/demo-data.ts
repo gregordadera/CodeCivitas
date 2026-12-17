@@ -9,6 +9,8 @@
  */
 
 import {
+  limitMemberRelations,
+  nativeKindOf,
   normalizeEdgeKind,
   type Access,
   type EdgeKind,
@@ -52,8 +54,8 @@ export interface DemoType {
 export interface DemoMembers {
   /** [type ID, simple name, qualified name] */
   types: [string, string, string][];
-  /** [member ID, type index, name, kind, access, file index or null, start line] */
-  members: [string, number, string, MemberKind, Access, number | null, number][];
+  /** [member ID, type index, name, kind, access, file index or null, start line, nativeKind if the model has one] */
+  members: [string, number, string, MemberKind, Access, number | null, number, string?][];
   /** [from member index, to member index, kind, count, uncertain reason ("" = uncertain without one) or null] */
   edges: [number, number, EdgeKind, number, string | null][];
   known: boolean;
@@ -83,7 +85,12 @@ export function demoMembers(model: Model): DemoMembers {
   }
   return {
     types: model.types.map((t) => [t.id, t.name, t.qualifiedName]),
-    members: all.map((m) => [m.id, typeAt.get(m.type)!, m.name, m.kind, m.access, m.file, m.start]),
+    members: all.map((m) => {
+      const row: DemoMembers["members"][number] = [m.id, typeAt.get(m.type)!, m.name, m.kind, m.access, m.file, m.start];
+      const native = nativeKindOf(m).nativeKind;
+      if (native !== undefined) row.push(native);
+      return row;
+    }),
     edges,
     known: model.memberEdges !== undefined,
   };
@@ -158,8 +165,8 @@ export class DemoMemberIndex {
       bucket.sort((a, b) => Number(all[a]![4] !== "public") - Number(all[b]![4] !== "public") || all[a]![2].length - all[b]![2].length || a - b);
       for (const k of bucket) {
         if (out.length >= limit) return out;
-        const [id, type, name, kind, access, file, line] = all[k]!;
-        out.push({ id, type: this.data.types[type]![0], name, kind, access, file, line });
+        const [id, type, name, kind, access, file, line, nativeKind] = all[k]!;
+        out.push({ id, type: this.data.types[type]![0], name, kind, ...(nativeKind !== undefined ? { nativeKind } : {}), access, file, line });
       }
     }
     return out;
@@ -172,9 +179,9 @@ export class DemoMemberIndex {
     const list = (edges: DemoMembers["edges"] | undefined, end: 0 | 1) => {
       const out: MemberRelation[] = [];
       for (const e of edges ?? []) {
-        const [memberId, type, name, kind, access, file, line] = this.data.members[e[end]]!;
+        const [memberId, type, name, kind, access, file, line, nativeKind] = this.data.members[e[end]]!;
         const t = this.data.types[type]!;
-        const r: MemberRelation = { id: memberId, type: t[0], owner: t[1], name, kind, access, file, line, edge: normalizeEdgeKind(e[2]), count: e[3] };
+        const r: MemberRelation = { id: memberId, type: t[0], owner: t[1], name, kind, ...(nativeKind !== undefined ? { nativeKind } : {}), access, file, line, edge: normalizeEdgeKind(e[2]), count: e[3] };
         if (e[4] !== null) {
           r.uncertain = true;
           if (e[4] !== "") r.uncertainReason = e[4];
@@ -183,9 +190,17 @@ export class DemoMemberIndex {
       }
       return out.sort((a, b) => b.count - a.count || a.owner.localeCompare(b.owner) || a.name.localeCompare(b.name));
     };
-    const callers = list(this.in.get(at), 0);
-    const callees = list(this.out.get(at), 1);
-    return { id, known: this.data.known, callers: callers.slice(0, limit), callees: callees.slice(0, limit), moreCallers: Math.max(0, callers.length - limit), moreCallees: Math.max(0, callees.length - limit) };
+    const callers = limitMemberRelations(list(this.in.get(at), 0), limit);
+    const callees = limitMemberRelations(list(this.out.get(at), 1), limit);
+    return {
+      id,
+      known: this.data.known,
+      callers: callers.shown,
+      callees: callees.shown,
+      moreCallers: callers.more,
+      moreCallees: callees.more,
+      moreByGroup: { callers: callers.byGroup, callees: callees.byGroup },
+    };
   }
 }
 

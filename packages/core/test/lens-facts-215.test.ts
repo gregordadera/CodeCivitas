@@ -274,6 +274,12 @@ describe("export result and the head of a model file", () => {
     }
   });
 
+  it("reads the version of the mapping, an integer from 1, and nothing else in its place", () => {
+    const head = (value: string) => readModelHead(`{"schema":"codecivitas.model/0.1","source":{"provider":"ecmascope","mappingVersion":${value},"revision":"r"}}`);
+    expect(head("2")!.source).toEqual({ provider: "ecmascope", mappingVersion: 2, revision: "r" });
+    for (const v of ["0", "1.5", '"2"', "[1]", "-1"]) expect(head(v)!.source).toEqual({ provider: "ecmascope", revision: "r" });
+  });
+
   it("finds no head in what is no model, a cut text, or a source that is no object", () => {
     expect(readModelHead("[]")).toBeNull();
     expect(readModelHead('{"schema":"codecivitas.model/0.1"}')).toBeNull();

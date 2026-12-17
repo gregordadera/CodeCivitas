@@ -57,6 +57,7 @@ import type { Proposals } from "../proposals.js";
 import type { LiveRequests } from "../live.js";
 import type { CityActions } from "../city-actions.js";
 import type { LayerStyleRequests } from "../layer-style.js";
+import type { FoldRequests } from "../fold-choice.js";
 import type { SceneryChoice } from "../scenery-choice.js";
 import type { ZoningOriginRequests } from "../zoning-origin.js";
 import type { ShareRequests } from "../share-requests.js";
@@ -84,6 +85,7 @@ export interface ViewAppHost {
   readonly codeFacts: CodeFactsSource;
   readonly firstStart: FirstStart;
   readonly layerStyles: LayerStyleRequests;
+  readonly folds: FoldRequests;
   readonly live: LiveRequests;
   readonly proposals: Proposals;
   readonly sceneries: SceneryChoice;

@@ -25,6 +25,9 @@ This helps to judge what counts as a vulnerability:
   directory and next to your solution. Two more files are written only when you ask for them: the analyzer's settings
   file beside the solution (`<solution>.aicb.json`), when you save layer rules or a domain map in the window, and the
   skill files of `codecivitas recipes install`.
+- It starts other programs (AICB, Git, the browser) by their full path, never by a bare name that Windows would look
+  up in the folder of the solution first. Before 0.3.0 it started Git by its bare name, so on Windows a `git.exe` in
+  the folder of an opened solution ran in its place.
 - Your AI agent talks to it through the Model Context Protocol on your machine. What the agent sends to its own
   vendor is up to the agent, not to CodeCivitas.
 - CodeCivitas has no telemetry and no account.

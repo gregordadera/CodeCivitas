@@ -25,6 +25,10 @@ import type {
 } from "@codecivitas/core";
 import type { IdFollow, ModelChanges } from "../changes.js";
 import type { OldRulesPlan } from "../plans.js";
+import type { FoldSwitch } from "../fold-setting.js";
+
+/** What the parts read of a map of the plan keeper by model path (`app.ts` passes the key of the state shown). */
+export type PlanMap<V> = Pick<Map<string, V>, "get" | "set" | "has" | "delete">;
 import type { ChronicleKeeper } from "../chronicle.js";
 import type { StoredProposal } from "../proposals.js";
 import type { ModelWorker } from "../model-worker.js";
@@ -33,6 +37,7 @@ import type { SolutionSettings } from "../settings.js";
 import type { SolutionInfo } from "../solution.js";
 import type { ModelStore } from "../store.js";
 import type { ZoningStore } from "../zoning.js";
+import type { LandPlace } from "../land-files.js";
 import type { SourceTracker } from "../source-watch.js";
 import type { FreshnessTracker, DueReason } from "../freshness.js";
 import type { LiveCalls } from "../live.js";
@@ -83,6 +88,16 @@ export interface ServerHost {
   exportDone: Promise<void>;
   lastAcceptance: { ms: number; judged: number; reused: number; missing: number } | null;
   modelPathFor(solutionPath: string): string;
+  /**
+   * Where the repository files of the land with this key lie (`landPlaceOf`): beside a solution, or in the folder a model
+   * file was opened with (`--source`), never one the model names. Null when there is none.
+   */
+  landPlace(key: string | null): LandPlace | null;
+  /**
+   * The land with this key is shown: a model file opened with its folder watches and shares its repository files from
+   * now on (`ShareDesk.follow`); a solution did so when it opened.
+   */
+  followLand(key: string | null): void;
   trailEnvFor(solutionPath: string): Record<string, string>;
 
   // --- loading and showing a city (`city-loader.ts`) ---
@@ -114,9 +129,11 @@ export interface ServerHost {
   changesSettled(): Promise<ModelChanges | null>;
   followLists(changes: ModelChanges, store: ModelStore): void;
 
-  // --- the city plans (`plan-keeper.ts`) ---
-  readonly plans: Map<string, CityPlan | null>;
-  readonly resurveys: Map<string, Resurveyed>;
+  // --- the city plans (`plan-keeper.ts`), by model path: the plan of the state of folding shown (`fold-setting.ts`) ---
+  readonly plans: PlanMap<CityPlan | null>;
+  readonly resurveys: PlanMap<Resurveyed>;
+  /** Whether each model file's city folds its data types (`fold-setting.ts`). */
+  readonly folds: FoldSwitch;
   planFor(modelPath: string): CityPlan | null;
   readPlanAhead(modelPath: string): Promise<void>;
   keepPlan(modelPath: string, plan: CityPlan, text?: Uint8Array | null): void;

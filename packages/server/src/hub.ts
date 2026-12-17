@@ -14,10 +14,15 @@
 import { randomInt, randomUUID } from "node:crypto";
 import { reason, reasonOf, withReason } from "./refusal.js";
 import {
+  CAMERA_DISTANCES,
+  CAMERA_TRANSITIONS,
   CITY_FOLLOW_MAX,
   DEFAULT_ACK_TIMEOUT_MS,
   EDGE_KINDS,
   EMPTY_SCENE,
+  FOCUS_DEPTH_MAX,
+  FOCUS_DIRECTIONS,
+  FOCUS_RESTS,
   LENS_METRICS,
   LENSES,
   mergeScene,
@@ -30,6 +35,7 @@ import {
   sceneRefs,
   type Camera,
   type CameraDistance,
+  type CameraTransition,
   type ChronicleInfo,
   type CityChanges,
   type DomainPick,
@@ -61,7 +67,7 @@ import type { ProposalStore } from "./proposals.js";
 import { proposalEntries } from "./proposal-entries.js";
 import type { IdFollow } from "./changes.js";
 import type { ConstructionInfo } from "@codecivitas/core";
-import { encodeChurn, type CityChurn, type CityPackage } from "@codecivitas/core";
+import { encodeChurn, pathMemberRef, type CityChurn, type CityPackage } from "@codecivitas/core";
 import { withMemberComplexity } from "./lens-look.js";
 import { codeSignsOf, withTypeFacts, withUncertainReasons } from "./details-facts.js";
 import { codeFactsComing, codeFactsOf, codeFactsText } from "./code-facts.js";
@@ -111,8 +117,8 @@ export function readViewScene(data: unknown): ResolvedScene | null {
   if ((PATH_MODES as readonly unknown[]).includes(data.path)) scene.path = data.path as PathMode;
   if ((HEALTH_VIEWS as readonly unknown[]).includes(data.healthView)) scene.healthView = data.healthView as HealthView;
   const f = data.focus;
-  if (isPlainObject(f) && ["in", "out", "both"].includes(f.direction as string) && ["dim", "isolate"].includes(f.rest as string)) {
-    const focus: Focus = { direction: f.direction as Focus["direction"], depth: Number.isInteger(f.depth) ? Math.min(5, Math.max(1, f.depth as number)) : 1, rest: f.rest as Focus["rest"] };
+  if (isPlainObject(f) && (FOCUS_DIRECTIONS as readonly unknown[]).includes(f.direction) && (FOCUS_RESTS as readonly unknown[]).includes(f.rest)) {
+    const focus: Focus = { direction: f.direction as Focus["direction"], depth: Number.isInteger(f.depth) ? Math.min(FOCUS_DEPTH_MAX, Math.max(1, f.depth as number)) : 1, rest: f.rest as Focus["rest"] };
     if (Array.isArray(f.kinds)) {
       const kinds = f.kinds.filter((k): k is KnownEdgeKind => (EDGE_KINDS as readonly unknown[]).includes(k));
       if (kinds.length > 0) focus.kinds = [...new Set(kinds)];
@@ -122,8 +128,8 @@ export function readViewScene(data: unknown): ResolvedScene | null {
   const c = data.camera;
   if (isPlainObject(c)) {
     const camera: Camera = { frame: ids(c.frame, VIEW_STATE_LIMITS.frame) };
-    if (["land", "city", "district", "building", "close"].includes(c.distance as string)) camera.distance = c.distance as CameraDistance;
-    if (c.transition === "fly" || c.transition === "cut") camera.transition = c.transition;
+    if ((CAMERA_DISTANCES as readonly unknown[]).includes(c.distance)) camera.distance = c.distance as CameraDistance;
+    if ((CAMERA_TRANSITIONS as readonly unknown[]).includes(c.transition)) camera.transition = c.transition as CameraTransition;
     scene.camera = camera;
   }
   const o = data.open;
@@ -426,6 +432,8 @@ export class ViewHub {
   shareHandler: ((message: Extract<ViewMessage, { type: "share" }>, reply: (m: ServerMessage) => void) => void) | null = null;
   /** Answers the window's `scenery`. Set by the server; without it the hub refuses it. */
   sceneryHandler: ((message: { requestId?: string; scenery: unknown }, reply: (m: ServerMessage) => void) => void) | null = null;
+  /** Answers the window's `fold` (`fold-setting.ts`). Set by the server; without it the hub refuses it. */
+  foldHandler: ((message: { requestId?: string; fold: unknown }, reply: (m: ServerMessage) => void) => void) | null = null;
   /** Answers the window's `exportParts`. Set by the server; without it the hub refuses it. */
   exportPartsHandler: ((message: { requestId?: string; testedBy?: boolean; diagnostics?: boolean; memberEdges?: boolean; insights?: boolean }, reply: (m: ServerMessage) => void) => void) | null = null;
   /** Answers the window's `layerRules.preview` and `layerRules.write`. Without it the hub refuses them. */
@@ -1062,6 +1070,15 @@ export class ViewHub {
         this.sceneryHandler({ ...(requestId !== undefined ? { requestId } : {}), scenery: (message as { scenery?: unknown }).scenery }, (m) => view.send(m));
         return;
       }
+      case "fold": {
+        const requestId = typeof message.requestId === "string" ? message.requestId.slice(0, 200) : undefined;
+        if (!this.foldHandler) {
+          view.send({ type: "error", ...(requestId !== undefined ? { requestId } : {}), code: "no-model", message: "No model is shown." });
+          return;
+        }
+        this.foldHandler({ ...(requestId !== undefined ? { requestId } : {}), fold: (message as { fold?: unknown }).fold }, (m) => view.send(m));
+        return;
+      }
       case "codeFacts.request": {
         // The lens data of the model, built once per model; of a large model in the model worker,
         // which the request waits for, then answered for the model shown by then.
@@ -1472,10 +1489,12 @@ export class ViewHub {
         const r = one(scene.open.symbol);
         if (!Array.isArray(r)) {
           // "PaymentValidator.SendBatch" with two types of that name: say so, so the LLM names the type more exactly.
+          const path = pathMemberRef(scene.open.symbol);
           const dot = scene.open.symbol.lastIndexOf(".");
-          const owner = dot > 0 ? store!.index.resolve(scene.open.symbol.slice(0, dot)) : null;
+          const ownerName = path ? path.owner : dot > 0 ? scene.open.symbol.slice(0, dot) : null;
+          const owner = ownerName !== null ? store!.index.resolve(ownerName) : null;
           if (owner && !owner.ok && owner.reason === "ambiguous") {
-            const name = scene.open.symbol.slice(0, dot);
+            const name = ownerName!;
             return { ok: false, message: `"${name}" names several types; write more of its name, e.g. its namespace.`, candidates: owner.candidates.map((id) => store!.index.label(id) ?? id) };
           }
           return { ok: false, ...r };

@@ -63,10 +63,37 @@ describe("JSON Schema: packages and references beside the solution", () => {
     expect(model(open)).toBe(true);
   });
 
-  it("uses no anyOf, oneOf or null in the new definitions", () => {
+  // The rule keeps the data simple to read. One documented exception: an entry of audit.narrowed is a project ID or an
+  // object {project, level?, mode?} (schema/README.md), because providers write both forms. Any other anyOf fails.
+  const narrowedChoice = "referencesAnalysis/properties/audit/properties/narrowed/items/anyOf";
+
+  it("uses no anyOf, oneOf or null in the new definitions, apart from the two forms of a narrowed entry", () => {
     const schema = readJson<any>("schema/model-0.1.schema.json");
     const defs = schema.$defs;
-    const text = JSON.stringify([defs.packageUse, defs.outsideProject, defs.unresolvedReference, defs.referencesAnalysis, defs.project.properties.packages]);
-    expect(text).not.toMatch(/anyOf|oneOf|"null"/);
+    const parts: Record<string, unknown> = {
+      packageUse: defs.packageUse,
+      outsideProject: defs.outsideProject,
+      unresolvedReference: defs.unresolvedReference,
+      referencesAnalysis: defs.referencesAnalysis,
+      "project/properties/packages": defs.project.properties.packages,
+    };
+    const choices: string[] = [];
+    const walk = (node: unknown, path: string) => {
+      if (!node || typeof node !== "object") return;
+      for (const [key, value] of Object.entries(node)) {
+        if (key === "anyOf" || key === "oneOf") choices.push(`${path}/${key}`);
+        walk(value, `${path}/${key}`);
+      }
+    };
+    for (const [name, part] of Object.entries(parts)) walk(part, name);
+    expect(choices).toEqual([narrowedChoice]);
+
+    const branches = defs.referencesAnalysis.properties.audit.properties.narrowed.items.anyOf;
+    expect(branches.map((b: any) => b.type)).toEqual(["string", "object"]);
+    expect(JSON.stringify(branches)).not.toMatch(/anyOf|oneOf|"null"/);
+
+    const rest = structuredClone(parts) as any;
+    rest.referencesAnalysis.properties.audit.properties.narrowed.items = {};
+    expect(JSON.stringify(rest)).not.toMatch(/anyOf|oneOf|"null"/);
   });
 });

@@ -7,7 +7,7 @@
 
 import type { MemberHit } from "@codecivitas/core";
 import { describeBookmark, matchBookmarks, placeOf, suggestBookmarkName } from "../../ui/bookmarks.js";
-import { MEMBER_KIND_SHORT, memberLabel } from "../../ui/code.js";
+import { memberKindShort, memberLabel } from "../../ui/code.js";
 import { searchDomains } from "../domain-lens.js";
 import { SearchBox } from "../../ui/search-box.js";
 import { w } from "../window-text.js";
@@ -93,13 +93,14 @@ export function setupBookmarks(ctx: WindowContext): void {
       app.setSelection(c ? hit.nodes.map((n) => c.strings[c.idRef[n]!]!) : [], { fly: true });
     },
     commands,
-    pickNode: (index) => app.select(index, { fly: true, via: "search" }),
+    // A folded type is selected by its own ID: the card shows it, the city its building.
+    pickNode: (index, hit) => (hit.folded ? app.setSelection([hit.folded.id], { fly: true }) : app.select(index, { fly: true, via: "search" })),
     pickCommand: runCommand,
     findMembers: (query) => app.findMembers(query, 20),
     describeMember: (hit: MemberHit) => {
       const i = app.indexOf(hit.type);
       const type = typeSimpleName(hit.type);
-      return { label: memberLabel(hit.name, hit.kind, type), where: i === undefined ? hit.type : [type, whereOf(i)].filter((t) => t).join(" · "), kind: MEMBER_KIND_SHORT[hit.kind] };
+      return { label: memberLabel(hit.name, hit.kind, type), where: i === undefined ? hit.type : [type, whereOf(i)].filter((t) => t).join(" · "), kind: memberKindShort(hit) };
     },
     pickMember: (hit: MemberHit) => {
       const i = app.indexOf(hit.type);

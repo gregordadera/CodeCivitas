@@ -19,15 +19,25 @@
  * Ties: production before tests, landmarks first, then the shorter name, then cities before districts before
  * buildings, then the taller.
  *
+ * IDs in path form (a provider for TypeScript and JavaScript: `t:<package>|<module>#<Type>`): the name of a building is
+ * its whole name, a dot in it belongs to a file name ("order.service"); a full name splits at "/", "#" and "|" as at
+ * dots, and a query with "#" or "|" is a full name, not a location.
+ *
+ * Folded types (`CityPackage.folded`, pure data types folded into the building of their file) are found like buildings,
+ * by their own name, in the place of their host and below it ("player › types"); a hit names them and leads to the host.
+ *
  * Target: first hits in under 100 ms. One linear pass over plain strings; the index is built once per
  * city package.
  */
 
-import { Flag, NodeKind, type CityPackage } from "@codecivitas/core";
+import { Flag, foldedTypes, NodeKind, type CityPackage, type FoldedType } from "@codecivitas/core";
 import { placeText } from "./places.js";
 
 export interface SearchHit {
+  /** The node to select and fly to; for a folded type the building it is folded into. */
   index: number;
+  /** Only for a folded type (`CityPackage.folded`): its ID, which the selection takes, and what it is ("interface"). */
+  folded?: { id: string; what: string };
   label: string;
   kind: NodeKind;
   /** Location without the land, e.g. "Shop.Core › Billing". Empty for cities directly on the land. */
@@ -56,6 +66,16 @@ function tierOf(score: number, test: boolean): number {
 }
 const TIERS = LOCATION_ONLY + 5;
 
+/** Characters after which a part of a full name starts. */
+const PART_START = new Set([".", "/", "#", "|"]);
+
+/** True for a type ID in path form: its key (after "|") names a module with "/" or a type in it with "#". */
+function pathFormId(id: string): boolean {
+  if (!id.startsWith("t:")) return false;
+  const key = id.slice(id.indexOf("|") + 1);
+  return key.includes("#") || key.includes("/");
+}
+
 export class SearchIndex {
   private readonly lower: string[] = [];
   private readonly initials: string[] = [];
@@ -69,44 +89,77 @@ export class SearchIndex {
   private qualified: string[] | null = null;
   /** A district with the name of the city or district it lies in: its hit would say the same as its parent's. */
   private readonly sameAsParent: Uint8Array;
+  /** The city holds IDs in path form (see the header). */
+  private pathCity = false;
+  /** Folded types: entry `city.nodeCount + k` of the index is `folded[k]`. */
+  private readonly folded: FoldedType[];
+  /** Entries of the index: the nodes, then the folded types. */
+  private readonly entries: number;
 
   constructor(private readonly city: CityPackage) {
     const n = city.nodeCount;
-    this.sameAsParent = new Uint8Array(n);
+    this.folded = foldedTypes(city);
+    this.entries = n + this.folded.length;
+    this.sameAsParent = new Uint8Array(this.entries);
+    // A city of IDs in path form names its buildings by their whole labels, also a module at the root of its package
+    // ("next.config"). A provider writes one form for all its IDs; AICB's are dotted and have none.
+    let pathCity = false;
+    for (let i = 0; i < n && !pathCity; i++) pathCity = city.kind[i] === NodeKind.Building && pathFormId(city.strings[city.idRef[i]!] ?? "");
+    this.pathCity = pathCity;
     // Names repeat a lot (Internal, Models, Options …): split each distinct name once.
     const split = new Map<string, { initials: string; words: number[]; segment: number; segmentInitials: string }>();
-    for (let i = 0; i < n; i++) {
+    for (let i = 0; i < this.entries; i++) {
       const label = this.labelOf(i);
-      let parts = split.get(label);
+      // A building whose ID is in path form is named by its whole label ("order.service"): no earlier segment.
+      const whole = pathCity && city.kind[this.nodeOf(i)] === NodeKind.Building;
+      const cacheKey = whole ? `\u0000${label}` : label;
+      let parts = split.get(cacheKey);
       if (!parts) {
         const words = wordStarts(label);
-        const segment = label.lastIndexOf(".") + 1;
+        const segment = whole ? 0 : label.lastIndexOf(".") + 1;
         const initials = (from: number) => words.filter((k) => k >= from).map((k) => label[k]!).join("").toLowerCase();
         parts = { initials: initials(0), words, segment, segmentInitials: initials(segment) };
-        split.set(label, parts);
+        split.set(cacheKey, parts);
       }
       this.lower.push(label.toLowerCase());
       this.initials.push(parts.initials);
       this.words.push(parts.words);
       this.segment.push(parts.segment);
       this.segmentInitials.push(parts.segmentInitials);
-      const p = city.parent[i]!;
+      // A folded type lies in its host: its location is the host's and the host itself.
+      const p = i < n ? city.parent[i]! : this.folded[i - n]!.host;
       this.location.push(p <= 0 ? "" : (this.location[p] ? `${this.location[p]} ` : "") + this.lower[p]);
-      if (p > 0 && city.kind[i] === NodeKind.District && (city.kind[p] === NodeKind.City || city.kind[p] === NodeKind.District) && label === this.labelOf(p)) this.sameAsParent[i] = 1;
+      if (i < n && p > 0 && city.kind[i] === NodeKind.District && (city.kind[p] === NodeKind.City || city.kind[p] === NodeKind.District) && label === this.labelOf(p)) this.sameAsParent[i] = 1;
     }
   }
 
   labelOf(i: number): string {
+    const n = this.city.nodeCount;
+    if (i >= n) return this.folded[i - n]!.name;
     return this.city.strings[this.city.labelRef[i]!] ?? "";
   }
 
-  /** Location of a node as shown in the hit list; see `placeText`. */
+  /** The node of an entry: the node itself, for a folded type its host. */
+  private nodeOf(i: number): number {
+    const n = this.city.nodeCount;
+    return i < n ? i : this.folded[i - n]!.host;
+  }
+
+  /** Location of a node as shown in the hit list; see `placeText`. A folded type lies in its host. */
   whereOf(i: number): string {
-    return placeText(this.city, i);
+    const n = this.city.nodeCount;
+    if (i < n) return placeText(this.city, i);
+    const host = this.folded[i - n]!.host;
+    const where = placeText(this.city, host);
+    return where ? `${where} › ${this.labelOf(host)}` : this.labelOf(host);
   }
 
   query(text: string, limit = SEARCH_LIMIT): SearchHit[] {
-    const typed = text.split(/[\s›>/]+/).filter((t) => t.length > 0);
+    // A full name in path form ("src/orders/cart#Cart", "@shop/web|src/orders/cart") is one word: "/" in it is no
+    // step of a location.
+    const trimmedText = text.trim();
+    const pathName = /[#|]/.test(trimmedText) && !/\s/.test(trimmedText);
+    const typed = pathName ? [trimmedText] : text.split(/[\s›>/]+/).filter((t) => t.length > 0);
     const tokens = typed.map((t) => t.toLowerCase());
     if (tokens.length === 0) return [];
     const last = tokens[tokens.length - 1]!;
@@ -119,8 +172,8 @@ export class SearchIndex {
     const scores = new Map<number, number>();
     // The query as a full name: without a trailing dot, and only when it has a dot inside.
     const trimmed = last.replace(/\.+$/, "");
-    const dotted = trimmed.includes(".") ? trimmed : "";
-    for (let i = 1; i < city.nodeCount; i++) {
+    const dotted = trimmed.includes(".") || pathName ? trimmed : "";
+    for (let i = 1; i < this.entries; i++) {
       // A district named like its city (the root namespace of a project) is found as the city, not twice.
       if (this.sameAsParent[i]) continue;
       let score = this.nameScore(i, last, lastTyped);
@@ -137,7 +190,7 @@ export class SearchIndex {
         const where = this.location[i]!;
         if (!narrow.every((t) => where.includes(t) || (t.includes(".") && this.fullNames()[i]!.includes(t)))) continue;
       }
-      buckets[tierOf(score, (city.flags[i]! & Flag.Test) !== 0)]!.push(i);
+      buckets[tierOf(score, (city.flags[this.nodeOf(i)]! & Flag.Test) !== 0)]!.push(i);
       scores.set(i, score);
     }
     const found: { index: number; score: number }[] = [];
@@ -145,13 +198,13 @@ export class SearchIndex {
       const bucket = buckets[tier]!.sort((a, b) => this.tieBreak(a, b));
       for (const index of bucket.slice(0, limit - found.length)) found.push({ index, score: scores.get(index)! });
     }
-    return found.map(({ index, score }) => ({
-      index,
-      score,
-      label: this.labelOf(index),
-      kind: city.kind[index] as NodeKind,
-      where: this.whereOf(index),
-    }));
+    const n = city.nodeCount;
+    return found.map(({ index, score }) => {
+      const node = this.nodeOf(index);
+      const hit: SearchHit = { index: node, score, label: this.labelOf(index), kind: city.kind[node] as NodeKind, where: this.whereOf(index) };
+      if (index >= n) hit.folded = { id: this.folded[index - n]!.id, what: this.folded[index - n]!.what };
+      return hit;
+    });
   }
 
   private nameScore(i: number, t: string, typed: string = t): number | null {
@@ -196,7 +249,14 @@ export class SearchIndex {
       }
       // A type ID of the recommended form carries the qualified name; else namespace of the district and name.
       const bar = id.startsWith("t:") ? id.indexOf("|") : -1;
-      out.push(bar >= 0 ? id.slice(bar + 1).toLowerCase() : inherited ? `${inherited}.${this.lower[i]}` : "");
+      // In path form the qualified name is the whole ID after "t:", with its package ("@shop/web|src/orders/cart").
+      out.push(bar >= 0 ? (this.pathCity ? id.slice(2) : id.slice(bar + 1)).toLowerCase() : inherited ? `${inherited}.${this.lower[i]}` : "");
+    }
+    // A folded type by its own ID, in the form of the buildings beside it.
+    for (let k = 0; k < this.folded.length; k++) {
+      const id = this.folded[k]!.id;
+      const bar = id.startsWith("t:") ? id.indexOf("|") : -1;
+      out.push(bar >= 0 ? (this.pathCity ? id.slice(2) : id.slice(bar + 1)).toLowerCase() : "");
     }
     this.qualified = out;
     return out;
@@ -208,15 +268,20 @@ export class SearchIndex {
    */
   private fullNameScore(i: number, t: string): number | null {
     const full = this.fullNames()[i]!;
-    // The first occurrence that starts where a part of the name starts.
+    // The first occurrence that starts where a part of the name starts: after a dot, or after "/", "#" or "|" of a name
+    // in path form (C# names hold none of them).
     let at = full.indexOf(t);
-    while (at > 0 && full.charAt(at - 1) !== ".") at = full.indexOf(t, at + 1);
+    while (at > 0 && !PART_START.has(full.charAt(at - 1))) at = full.indexOf(t, at + 1);
     if (at < 0) return null;
     // Without the type parameters: "Shop.Billing.Ledger" is the full name of "Shop.Billing.Ledger<TEntry>".
     const generic = full.indexOf("<");
     const plain = generic < 0 ? full : full.slice(0, generic);
     if (full === t || plain === t) return 0;
-    if (plain.slice(at + t.length).includes(".")) return LOCATION_ONLY;
+    const rest = plain.slice(at + t.length);
+    // In path form a later part starts at "/", "#" or "|", and at a dot only after "#" (`Outer.Inner`): a dot of the
+    // last folder or file belongs to its name ("order.service").
+    const later = /[|#/]/.test(full) ? /[|#/]/.test(rest) || (rest.includes(".") && plain.slice(0, at).includes("#")) : rest.includes(".");
+    if (later) return LOCATION_ONLY;
     return at === 0 ? 1 : 3;
   }
 
@@ -241,14 +306,20 @@ export class SearchIndex {
 
   private tieBreak(a: number, b: number): number {
     const city = this.city;
-    const landmark = (i: number) => ((city.flags[i]! & Flag.Landmark) !== 0 ? 0 : 1);
+    const na = this.nodeOf(a);
+    const nb = this.nodeOf(b);
+    // A folded type is no landmark, whatever its host is.
+    const landmark = (i: number) => (i < city.nodeCount && (city.flags[i]! & Flag.Landmark) !== 0 ? 0 : 1);
     const test = (i: number) => ((city.flags[i]! & Flag.Test) !== 0 ? 1 : 0);
+    // A building before a type folded into one, at the same score and length.
+    const folded = (i: number) => (i >= city.nodeCount ? 1 : 0);
     return (
-      test(a) - test(b) ||
+      test(na) - test(nb) ||
       landmark(a) - landmark(b) ||
       this.lower[a]!.length - this.lower[b]!.length ||
-      city.kind[a]! - city.kind[b]! ||
-      city.height[b]! - city.height[a]! ||
+      city.kind[na]! - city.kind[nb]! ||
+      folded(a) - folded(b) ||
+      city.height[nb]! - city.height[na]! ||
       a - b
     );
   }

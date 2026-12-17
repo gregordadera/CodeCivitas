@@ -32,6 +32,12 @@ export interface LayoutOptions {
    * model; missing or `null`: nothing abroad.
    */
   abroad?: AbroadInput | null;
+  /**
+   * Fold pure data types into the building of their file (`fold.ts`, `konzept/19`): they get no building, the city
+   * package names them in `folded`. Without such types (every C# model) the city is the same as without the option,
+   * byte for byte. Default `false`.
+   */
+  fold?: boolean;
 }
 
 export interface LayoutReport {

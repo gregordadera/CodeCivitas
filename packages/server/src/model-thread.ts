@@ -131,7 +131,7 @@ export type ModelSource =
 export type ThreadMessage =
   | { kind: "model"; key: number; source: ModelSource }
   | { kind: "drop"; keys: number[] }
-  | { kind: "ground"; key: number; plan: CityPlan; zoning: LayoutZoning | null; groups: GroupBoxes }
+  | { kind: "ground"; key: number; plan: CityPlan; zoning: LayoutZoning | null; groups: GroupBoxes; fold: boolean }
   | { kind: "lots"; job: number; model: number; ground: number; steps: ProposalPreview["steps"]; asks: LotAsk[] }
   /** `lots`: the lot of every type of the previous model in the previous city, by its index in its types (NaN: none). */
   | { kind: "compare"; job: number; before: number; after: number; since: string; lots: Float32Array }
@@ -157,6 +157,8 @@ export type ThreadMessage =
       job: number;
       model: number;
       zoning: unknown;
+      /** `LayoutOptions.fold`, as the city shown. */
+      fold: boolean;
       /** The kinds and lots of the city shown: the reply says whether the fresh layout puts every building where it stands.
  * */
       shown?: { kind: Uint8Array; lot: Float32Array; ways?: string };
@@ -173,7 +175,7 @@ export type ThreadMessage =
    * with `PLAN_GONE` when it let that one go). A new plan is kept under `outToken`. `planOnDisk`: the plan sent is the
    * one in the plan file, so a layout that keeps it needs no text of it.
    */
-  | { kind: "lay"; job: number; model: number; plan: unknown; planRef: number | null; planToken: number; outToken: number; planOnDisk: boolean; zoning: unknown; derived: boolean }
+  | { kind: "lay"; job: number; model: number; plan: unknown; planRef: number | null; planToken: number; outToken: number; planOnDisk: boolean; zoning: unknown; fold: boolean; derived: boolean }
   /** Part `index` of the answer of the `lay` job `of`; the last one ends it. */
   | { kind: "pull"; job: number; of: number; index: number }
   /** The job is not wanted any more: left out when it did not start yet. */
@@ -299,7 +301,7 @@ interface Held {
 /** The logic of the thread: holds models and the ground of the layout, runs the jobs in order. */
 export class ModelThread {
   private readonly models = new Map<number, Held>();
-  private ground: { key: number; plan: CityPlan; zoning: LayoutZoning | null; groups: GroupBoxes } | null = null;
+  private ground: { key: number; plan: CityPlan; zoning: LayoutZoning | null; groups: GroupBoxes; fold: boolean } | null = null;
   private readonly queue: ThreadMessage[] = [];
   /** The derived model and the analysis of use of the model built or laid out last, by its key (one at most). */
   private made: { key: number; derived: Derived; usage: UsageReading } | null = null;
@@ -379,7 +381,7 @@ export class ModelThread {
         return out;
       }
       if (m.kind === "ground") {
-        this.ground = { key: m.key, plan: m.plan, zoning: m.zoning, groups: m.groups };
+        this.ground = { key: m.key, plan: m.plan, zoning: m.zoning, groups: m.groups, fold: m.fold };
         continue;
       }
       if (m.kind === "model") {
@@ -549,8 +551,8 @@ export class ModelThread {
       let city: CityPackage;
       if (held.full) {
         const { derived, usage } = this.ready(m.model);
-        city = buildCityOn(held.model!, derived, usage, { plan: null, zoning }).city;
-      } else city = buildCity(held.model!, { plan: null, zoning }).city;
+        city = buildCityOn(held.model!, derived, usage, { plan: null, zoning, fold: m.fold }).city;
+      } else city = buildCity(held.model!, { plan: null, zoning, fold: m.fold }).city;
       this.counts.fresh++;
       const same = m.shown ? sameLots(m.shown, city) : undefined;
       return { job: m.job, ok: true, kind: "fresh", land: { width: city.lot[2]!, depth: city.lot[3]! }, ms: performance.now() - start, readMs, ...(same !== undefined ? { same } : {}) };
@@ -621,7 +623,7 @@ export class ModelThread {
       } else plan = unpack(m.plan) as CityPlan | null;
       if (plan) this.keepPlan(m.planToken, plan);
       const zoning = unpack(m.zoning) as LayoutZoning | null;
-      const built = buildCityOn(model, derived, usage, { plan, zoning });
+      const built = buildCityOn(model, derived, usage, { plan, zoning, fold: m.fold });
       const t2 = performance.now();
       const encoded = encodeCity(built.city);
       // The message the hub sends, as it would write it.
@@ -694,7 +696,7 @@ export class ModelThread {
       const ground = this.ground;
       if (!ground || ground.key !== m.ground) throw new Error("no city plan for the job");
       const model = held.full ? layoutModelOf(held.model!) : held.model!;
-      const layout = layoutLots({ steps: m.steps }, model, ground.plan, m.asks, { zoning: ground.zoning, groups: ground.groups });
+      const layout = layoutLots({ steps: m.steps }, model, ground.plan, m.asks, { zoning: ground.zoning, groups: ground.groups, fold: ground.fold });
       const readMs = held.readMs;
       // The time to read the model counts once, for the first job after it.
       held.readMs = 0;

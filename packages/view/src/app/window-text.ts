@@ -339,6 +339,12 @@ export const w = messages("window", {
   },
   diagramNone: { en: "No diagram: the city does not carry the relations between its types.", de: "Kein Diagramm: Die Stadt trägt die Beziehungen zwischen ihren Typen nicht mit." },
   inPlace: { en: " · in ", de: " · in " },
+  foldedHere: {
+    en: "Folded into this building, data types of its file:",
+    de: "In dieses Gebäude eingeklappt, Datentypen seiner Datei:",
+  },
+  foldedMore: { en: "{count} more", de: "{count} weitere" },
+  foldedOpen: { en: "Selects {name} ({what}) and opens its code", de: "Wählt {name} ({what}) aus und öffnet seinen Code" },
   weakEstimate: { en: "An estimate from weak evidence, not a fact of the comparison", de: "Eine Schätzung aus schwachen Hinweisen, keine Tatsache des Vergleichs" },
   oldLot: { en: "Show the old lot", de: "Altes Grundstück zeigen" },
   oldLotHint: { en: "Looks at the brownfield the building left", de: "Zeigt die Brache, die das Gebäude hinterlassen hat" },

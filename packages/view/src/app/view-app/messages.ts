@@ -17,6 +17,7 @@ const REQUEST_KINDS: Record<string, RequestKind> = { a: "arcs", d: "details", s:
 /** What this part reads and calls of the view app and its other parts (`host.ts`). */
 export type MessageDeskHost = Pick<
   ViewAppHost,
+  | "folds"
   | "activity"
   | "agentName"
   | "applyConstruction"
@@ -116,6 +117,7 @@ export class MessageDesk {
     if (this.host.proposals.receive(m, this.host.agentName)) return this.host.emit({ type: "changed" });
     if (this.host.cityActions.receive(m)) return this.host.emit({ type: "changed" });
     if (this.host.layerStyles.receive(m)) return;
+    if (this.host.folds.receive(m)) return;
     if (this.host.sceneries.receive(m)) return;
     if (this.host.live.receive(m)) return;
     if (m.type === "coverage") this.host.coverageArrived(m.coverage);
@@ -199,6 +201,7 @@ export class MessageDesk {
         this.host.modelStatus = m.status;
         this.host.cityActions.statusChanged(m.status);
         this.host.layerStyles.statusChanged(m.status);
+        this.host.folds.statusChanged(m.status);
         this.host.sceneries.statusChanged(m.status);
         this.host.zoningOrigin.statusChanged(m.status);
         this.host.teamShare.statusChanged(m.status);
@@ -326,7 +329,7 @@ export class MessageDesk {
           // Nothing is known about this member: the lens shows the relations of the type instead.
           const id = this.host.memberRequests.get(m.requestId);
           this.host.memberRequests.delete(m.requestId);
-          if (id !== undefined) this.host.memberRelations.set(id, { id, known: false, callers: [], callees: [], moreCallers: 0, moreCallees: 0 });
+          if (id !== undefined) this.host.memberRelations.set(id, { id, known: false, callers: [], callees: [], moreCallers: 0, moreCallees: 0, moreByGroup: { callers: {}, callees: {} } });
           this.host.flushAcks();
         }
         // A failed request that a newer one replaced says nothing about what is shown now.

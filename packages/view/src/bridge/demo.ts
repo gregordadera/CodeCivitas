@@ -113,6 +113,7 @@ export const UNAVAILABLE: Record<Exclude<ViewMessageType, Answered>, HostTopic> 
   exportParts: "analyse",
   // The landscape: where nothing is saved the window keeps the choice itself and never sends it.
   scenery: "save",
+  fold: "save",
   "domainRules.preview": "analyse",
   "domainRules.write": "analyse",
   "layerRules.preview": "analyse",

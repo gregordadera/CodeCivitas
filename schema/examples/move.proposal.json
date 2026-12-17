@@ -1,0 +1,13 @@
+{
+  "schema": "codecivitas.proposal/0.1",
+  "title": "Give the invoice states a namespace of their own",
+  "origin": "agent",
+  "reason": "The states are used by billing and by the web project; a namespace of their own makes that visible.",
+  "steps": [
+    {
+      "op": "move",
+      "target": "Shop.Billing.InvoiceState",
+      "to": "Shop.Billing.States"
+    }
+  ]
+}

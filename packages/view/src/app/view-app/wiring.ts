@@ -10,6 +10,7 @@ import type { Proposals } from "../proposals.js";
 import type { LiveRequests } from "../live.js";
 import type { CityActions } from "../city-actions.js";
 import type { LayerStyleRequests } from "../layer-style.js";
+import type { FoldRequests } from "../fold-choice.js";
 import type { SceneryChoice } from "../scenery-choice.js";
 import type { ZoningOriginRequests } from "../zoning-origin.js";
 import type { ShareRequests } from "../share-requests.js";
@@ -52,6 +53,7 @@ export interface ViewAppParts {
     readonly proposals: Proposals;
     readonly cityActions: CityActions;
     readonly layerStyles: LayerStyleRequests;
+    readonly folds: FoldRequests;
     readonly sceneries: SceneryChoice;
     readonly zoningOrigin: ZoningOriginRequests;
     readonly teamShare: ShareRequests;
@@ -69,6 +71,7 @@ export function makeHost(p: ViewAppParts): ViewAppHost {
     get codeFacts() { return p.app.codeFacts; },
     get firstStart() { return p.app.firstStart; },
     get layerStyles() { return p.app.layerStyles; },
+    get folds() { return p.app.folds; },
     get live() { return p.app.live; },
     get proposals() { return p.app.proposals; },
     get sceneries() { return p.app.sceneries; },

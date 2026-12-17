@@ -48,6 +48,7 @@ export type ZoningDeskHost = Pick<
   | "closed"
   | "home"
   | "keepPlan"
+  | "landPlace"
   | "loadedFile"
   | "planFor"
   | "planning"
@@ -76,7 +77,7 @@ export class ZoningDesk {
    */
   useZoning(solution: string): ZoningStore {
     if (this.zoningStore?.path !== zoningPathFor(this.host.home, solution)) {
-      this.zoningStore = ZoningStore.open(this.host.home, solution, { seed: repositoryZoningSeed(solution, this.options.log), repository: repositoryZoningReader(solution) });
+      this.zoningStore = ZoningStore.open(this.host.home, solution, { seed: repositoryZoningSeed(this.host.landPlace(solution), this.options.log), repository: repositoryZoningReader(this.host.landPlace(solution)) });
       // What the user did in the build mode belongs to the solution it was done in.
       this.buildLog.clear();
       this.switchedAt = null;

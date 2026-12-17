@@ -34,6 +34,7 @@ export {
   BookmarkFileError,
   bookmarkFileOf,
   bookmarkFileText,
+  bookmarkFileToWrite,
   readBookmarkFile,
   readBookmarkText,
   repositoryBookmarks,
@@ -42,7 +43,7 @@ export {
   type BookmarkFileText,
 } from "./bookmark-file.js";
 export { bookmarkLookLines } from "./bookmark-look.js";
-export { planPathFor, readPlan, writePlan } from "./plans.js";
+export { planKey, planPathFor, readPlan, writePlan } from "./plans.js";
 export {
   ZoningStore,
   ZoningError,
@@ -57,6 +58,7 @@ export {
 } from "./zoning.js";
 export { zoningLook } from "./zoning-look.js";
 export {
+  idNamesAbsolutePath,
   namesAbsolutePath,
   readZoningFile,
   readZoningText,
@@ -64,7 +66,10 @@ export {
   writeZoningFile,
   zoningFileOf,
   zoningFileText,
+  zoningFileToWrite,
   zoningFolderOf,
+  landPlaceOf,
+  landNameOf,
   zoningSolutionName,
   ZoningFileError,
   ZONING_FILE,
@@ -78,11 +83,21 @@ export {
   repositoryFileStamp,
   shareBookmarks,
   shareFilesOf,
+  shareFilesStamp,
   shareZoning,
   type BookmarkShare,
   type NotWritten,
   type ZoningShare,
 } from "./share-files.js";
+export {
+  baseLandFile,
+  entryNameOf,
+  entryNameSlug,
+  LAND_FILE_DIR,
+  namedLandFile,
+  type LandFileKind,
+  type LandPlace,
+} from "./land-files.js";
 export { CityPlanning, PLANNING_ACTIVE_MS, type Proposal, type ProposeResult } from "./planning.js";
 export {
   aboutTokens,
@@ -105,7 +120,7 @@ export {
 } from "./proposals.js";
 export { acceptProposal, type Acceptance, type StepCheck } from "./acceptance.js";
 export { proposalLook } from "./proposal-look.js";
-export { keyPathOf, ModelStore, modelOfBytes, StoreError, type SearchHit, type StoreOptions } from "./store.js";
+export { keyPathOf, solutionKeyOf, ModelStore, modelOfBytes, StoreError, type SearchHit, type StoreOptions } from "./store.js";
 export {
   readSolution,
   parseSln,

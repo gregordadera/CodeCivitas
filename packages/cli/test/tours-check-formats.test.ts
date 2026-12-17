@@ -35,7 +35,7 @@ describe("tours check: arguments of the formats and the word tours", () => {
     expect(parseArgs(["tours", "check", "--json"])).toEqual({ kind: "tours-check", target: null, format: "json" });
     expect(parseArgs(["tours", "check", "src", "--github", "--model", "m.json"])).toEqual({ kind: "tours-check", target: "src", model: "m.json", format: "github" });
     expect(parseArgs(["tours", "check", "--json", "--github"])).toMatchObject({ kind: "error", message: expect.stringContaining("do not go together") });
-    expect(parseArgs(["Shop.sln", "--json"])).toMatchObject({ kind: "error", message: '--json goes with "codecivitas tours check".' });
+    expect(parseArgs(["Shop.sln", "--json"])).toMatchObject({ kind: "error", message: '--json goes with "codecivitas tours check" and "codecivitas validate".' });
     expect(parseArgs(["--github"])).toMatchObject({ kind: "error" });
   });
 

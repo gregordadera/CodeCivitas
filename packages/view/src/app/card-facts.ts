@@ -8,7 +8,7 @@
  * Without the part (`testsKnown` absent) the card says nothing, or offers to load them when the server can.
  */
 
-import { methodKindClass, type NodeTestsInfo, type TypeDetails } from "@codecivitas/core";
+import { methodKindClass, shortNameOfId, type NodeTestsInfo, type TypeDetails } from "@codecivitas/core";
 import { formatList, messages } from "../i18n/i18n.js";
 import { moreTextDe, NOM_F, NOM_M } from "../i18n/core/more-de.js";
 import { memberRows, type Floor } from "../ui/code.js";
@@ -63,6 +63,8 @@ const m = messages("card.facts61", {
 
 /** The simple name of a test method from its ID: "m:Shop.Tests|Shop.OrderTests.Places_order()" → "Places_order". */
 export function testMethodName(id: string): string {
+  const path = shortNameOfId(id);
+  if (path !== null) return path;
   const key = id.includes("|") ? id.slice(id.lastIndexOf("|") + 1) : id.replace(/^m:/, "");
   const head = key.includes("(") ? key.slice(0, key.indexOf("(")) : key;
   return head.slice(head.lastIndexOf(".") + 1) || head;
@@ -73,6 +75,8 @@ export function testMethodName(id: string): string {
  * after "|". "t:Shop.Tests|Shop.Tests.InvoiceTests" → "InvoiceTests".
  */
 export function testClassShortName(id: string): string {
+  const path = shortNameOfId(id);
+  if (path !== null) return path;
   const key = id.includes("|") ? id.slice(id.lastIndexOf("|") + 1) : id.replace(/^t:/, "");
   return key.slice(key.lastIndexOf(".") + 1) || key;
 }

@@ -14,6 +14,7 @@ import {
   type Project,
   type TypeNode,
 } from "./model.js";
+import { isPathName } from "./path-ids.js";
 import { compareStrings } from "./text.js";
 
 // --- helpers on names ----------------------------------------------------------------------------
@@ -102,7 +103,9 @@ export function readSide(model: Model, otherMembers?: readonly Member[]): Side {
   }
   const tc = types.length;
   const typeProject = Int32Array.from(types, (t) => projectRow.get(t.project)!);
-  const plain = types.map((t) => simpleTypeName(t.name));
+  // A type in path form has its simple name already: a dot in it belongs to a file name ("order.service" is not
+  // "service", which "user.service" would share).
+  const plain = types.map((t) => (isPathName(t.qualifiedName) ? t.name : simpleTypeName(t.name)));
   const fileCount = new Map<string, number>();
   for (const t of types) {
     const paths = new Set((t.files ?? []).map((f) => f.path));

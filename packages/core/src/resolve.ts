@@ -1,5 +1,6 @@
 import type { Model } from "./model.js";
 import { isDerivedId, namespaceChain, namespaceId } from "./ids.js";
+import { endsAtPart } from "./path-ids.js";
 import type { SymbolRef } from "./scene.js";
 
 /**
@@ -164,16 +165,18 @@ function* indexWork(model: Model): Generator<undefined, SymbolIndex, undefined> 
       // Names as people write them: with or without type parameters ("Repository<T>", "Repository`1"), and the end
       // of a qualified name ("Caching.PaymentValidator"), which also narrows an ambiguous simple name.
       const plain = plainName(ref);
+      // Parts end at dots, and in the path form of a file-based provider also at "/", "#" and "|"
+      // ("orders/order.service", "src/orders/cart#Cart", "app/(shop)/page").
       const byEnd = (): string[] | undefined => {
         const want = plain.toLowerCase();
-        const hits = plainQualified.filter((t) => t.plain === want || t.plain.endsWith("." + want)).map((t) => t.id);
+        const hits = plainQualified.filter((t) => endsAtPart(t.plain, want)).map((t) => t.id);
         return hits.length > 0 ? hits : undefined;
       };
       return (
         fromList(ref, byDisplay.get(ref)) ??
         fromList(ref, bySimple.get(plain)) ??
         fromList(ref, bySimpleLower.get(plain.toLowerCase())) ??
-        (plain.includes(".") ? fromList(ref, byEnd()) : undefined) ?? { ok: false, reason: "not-found", ref }
+        (/[./#|]/.test(plain) ? fromList(ref, byEnd()) : undefined) ?? { ok: false, reason: "not-found", ref }
       );
     },
     label(id) {

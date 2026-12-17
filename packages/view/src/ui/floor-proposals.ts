@@ -31,7 +31,7 @@ import {
 import type { ViewApp } from "../app/view-app.js";
 import { button, h } from "./dom.js";
 import { localTable, messages } from "../i18n/i18n.js";
-import { memberKindWord } from "../i18n/core/proposal.js";
+import { memberKindText } from "./code.js";
 
 const t = messages("floor.proposals", {
   remove: { en: "Remove…", de: "Entfernen …" },
@@ -103,7 +103,7 @@ export function currentFloor(
   if (!reading || select.length !== 1 || select[0] !== reading.type) return null;
   const { floor, type } = reading;
   const name = typeName(type);
-  const target: FloorTarget = { id: floor.id, name: floor.name, kind: floor.kind, typeName: name };
+  const target: FloorTarget = { id: floor.id, name: floor.name, kind: floor.kind, ...(floor.nativeKind !== undefined ? { nativeKind: floor.nativeKind } : {}), typeName: name };
   const shown = memberDisplaySignature(memberSignature(floor.id, type, floor.name), floor.name, floor.kind, name);
   return { target, shown, relations: reading.relations, type, open: proposalsOnMember(proposals, floor.id) };
 }
@@ -174,7 +174,7 @@ export class FloorProposals {
     const doc = this.doc;
     const app = this.app;
     const box = h(doc, "div", { cls: "notes floor-proposals", attrs: { role: "group", "aria-label": t("group") } });
-    box.append(h(doc, "h3", { text: t("floor", { name: plainLine(c.shown, 160) }), title: t("kindOf", { kind: memberKindWord(c.target.kind), type: c.target.typeName }) }));
+    box.append(h(doc, "h3", { text: t("floor", { name: plainLine(c.shown, 160) }), title: t("kindOf", { kind: memberKindText(c.target), type: c.target.typeName }) }));
     for (const p of c.open) box.append(h(doc, "div", { cls: `noteline ${p.origin === "agent" ? "order" : ""}`, text: `${plainLine(p.title, 120)} · ${PROPOSAL_STATE_WORDS[p.state]} · ${proposalAuthor(p, app.agent)}` }));
     const actions = h(doc, "div", { cls: "actions" });
     for (const op of floorOps(c.target)) {

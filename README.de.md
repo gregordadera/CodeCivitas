@@ -7,7 +7,8 @@
 
 **Erkunde deinen Code als Stadt, gemeinsam mit deinem KI-Agenten.**
 
-> **Version 0.2.2 ist da:** siehe [was neu ist](#neu-in-022) und [Loslegen](#loslegen).
+> **Version 0.3.0 ist da, mit einer Sicherheitskorrektur für Windows: bitte aktualisieren.** Siehe
+> [was neu ist](#neu-in-030) und [Loslegen](#loslegen).
 
 [English](README.md) · Deutsch
 
@@ -90,6 +91,39 @@ spricht.
   gewachsen ist, was umbenannt wurde und was nicht mehr benutzt wird.
 - **Vermerke.** Markiere, was du bewusst behältst, und die Stadt und dein Agent merken es sich.
 - **Auf Deutsch und Englisch.**
+
+## Neu in 0.3.0
+
+- **Eine Sicherheitskorrektur für Windows: bitte aktualisieren.** CodeCivitas 0.1.0 bis 0.2.2 startete Git mit
+  bloßem Namen, und Windows sucht ein solches Programm zuerst im Ordner der Solution. Eine Datei `git.exe` in diesem
+  Ordner, etwa aus einem Download oder einem Repository, dem du nicht traust, lief, sobald die Stadt sich öffnete.
+  CodeCivitas startet Git, AICB und den Browser jetzt über ihren vollen Pfad.
+- **Prüfe die Dateien, die dein eigenes Werkzeug schreibt.** `npx codecivitas validate App.model.json --strict` sagt, ob
+  ein Modell, eine Szene, eine Tour oder ein Vorschlag sein Format einhält, und nennt jeden Fehler mit seiner Stelle in
+  der Datei. Das geht in deinen Tests und in der CI, und was der Befehl zusagt, bleibt von Version zu Version gleich. Er
+  braucht weder AICB noch das Fenster.
+- **Binde deine eigene Sprache an.** Die [Anleitung für Provider](schema/README.md) (Englisch) erklärt das offene
+  Modellformat Schritt für Schritt, und ein [kleiner Provider](examples/reference-provider) ohne Abhängigkeiten zeigt,
+  wie es geht.
+- **Modelle von TypeScript und JavaScript öffnen sich allein.** [EcmaScope](https://github.com/gregordadera/EcmaScope)
+  schreibt das Modell eines Projekts in TypeScript oder JavaScript; öffne es mit dem Ordner seines Codes:
+  `npx codecivitas shop.model.json --source pfad/zu/shop`. Das Fenster zeigt den Code, das HTML-Template einer
+  Angular-Komponente als zweite Datei ihres Typs und die Wörter der Sprache (eine Funktion, ein Typ-Alias). Deine
+  Lesezeichen, dein Bebauungsplan und deine Touren kommen ins Repository wie bei einer Solution, und
+  `npx codecivitas city export shop.model.json --source pfad/zu/shop` nimmt sie in die geteilte Seite mit.
+- **Weniger Gebäude, und der Code tritt hervor.** In einer Stadt aus TypeScript oder JavaScript klappen Interfaces,
+  Typ-Aliase und Enums ohne Code in das Gebäude ihrer Datei ein. Die Karte dieses Gebäudes listet sie: Ein Klick wählt
+  einen aus und öffnet seinen Code. Die Suche findet sie mit Namen. Unter Einstellungen › Datentypen bekommt jeder
+  wieder ein eigenes Gebäude.
+- **Ausgehende HTTP-Aufrufe im Modell.** Ein Modell kann jetzt sagen, welche Adressen eine Oberfläche aufruft. So
+  lassen sich ein Dienst und seine Oberfläche später Aufruf für Aufruf verbinden. Das Fenster zeichnet diese
+  Verbindungen noch nicht.
+- **Aufrufe und Benutzungen getrennt.** Über dem Code zeigt der gelesene Member, was er aufruft, getrennt von dem,
+  was er nur benutzt, etwa ein Feld: „Ruft 5 auf | Benutzt 21“ statt „Ruft 26 auf“. Listen und Chips nennen einen
+  Member mit dem Wort seiner Sprache, etwa function oder constant, wo das Modell eines hat.
+
+Für eine C#-Solution sieht die Stadt aus und funktioniert wie in 0.2.2, nur trennt das Codefenster Aufrufe und
+Benutzungen.
 
 ## Neu in 0.2.2
 
@@ -187,8 +221,9 @@ Versionen sollen für sie mehr tun und auch allen helfen, die lernen wollen, wie
 CodeCivitas rät nicht, wie dein Code zusammenhängt. Ein Analysewerkzeug, das den Code so liest wie der Compiler,
 zeigt ihm, was wirklich da ist.
 
-Heute gibt es ein solches Werkzeug: **[AICB](https://github.com/gregordadera/aicb-roslyn-mcp)** (AIContextBuilder), das **C# / .NET**-Solutions
-liest. Darum zeigt CodeCivitas vorerst C#-Code. Eine Beispielstadt, die sonst nichts braucht, ist dabei, sodass du dich sofort umsehen kannst.
+Heute gibt es zwei solche Werkzeuge: **[AICB](https://github.com/gregordadera/aicb-roslyn-mcp)** (AIContextBuilder), das **C# / .NET**-Solutions
+liest, und **[EcmaScope](https://github.com/gregordadera/EcmaScope)**, das Projekte in **TypeScript und JavaScript**
+liest. Eine Beispielstadt, die sonst nichts braucht, ist bei CodeCivitas dabei, sodass du dich sofort umsehen kannst.
 
 Weitere Analysewerkzeuge sind in Arbeit. Jedes ist ein eigener lokaler MCP-Server und schreibt dasselbe offene
 Modell, damit die Stadt mehr Sprachen zeigen kann:
@@ -196,7 +231,7 @@ Modell, damit die Stadt mehr Sprachen zeigen kann:
 | Werkzeug | Sprachen | Quelltext | Stand |
 |---|---|---|---|
 | [AICB](https://github.com/gregordadera/aicb-roslyn-mcp) | C# / .NET | geschlossen | verfügbar |
-| [EcmaScope](https://github.com/gregordadera/EcmaScope) | TypeScript, JavaScript | offen (Apache-2.0) | in Arbeit |
+| [EcmaScope](https://github.com/gregordadera/EcmaScope) | TypeScript, JavaScript | offen (Apache-2.0) | verfügbar |
 | [SerpentScope](https://github.com/gregordadera/SerpentScope) | Python | offen (Apache-2.0) | in Arbeit |
 | [AICB for Java and Kotlin](https://github.com/gregordadera/aicb-jvm-mcp) | Java, Kotlin | geschlossen | in Arbeit |
 | [AICB for C and C++](https://github.com/gregordadera/aicb-cpp-mcp) | C, C++ | geschlossen | in Arbeit |
@@ -232,8 +267,8 @@ Was du brauchst:
 
 - [Node.js](https://nodejs.org) 24 oder neuer.
 - Einen aktuellen Browser. Eine Grafikkarte hilft; ohne sie zeigt CodeCivitas eine flache Karte statt der 3D-Stadt.
-- Für deinen eigenen Code: eine C# / .NET-Solution und das Analysewerkzeug AICB. Für die Beispielstadt: nichts
-  weiter.
+- Für deinen eigenen Code: eine C# / .NET-Solution und das Analysewerkzeug AICB oder ein Projekt in TypeScript oder
+  JavaScript und das Analysewerkzeug EcmaScope. Für die Beispielstadt: nichts weiter.
 
 ## Loslegen
 
@@ -246,6 +281,18 @@ deiner Solution starten:
 
     dotnet tool install -g aicb-roslyn-mcp
     npx codecivitas
+
+**Das eigene Projekt in TypeScript oder JavaScript öffnen.** Einmal das Analysewerkzeug
+[EcmaScope](https://github.com/gregordadera/EcmaScope) installieren, es das Modell deines Projekts schreiben lassen und
+das Modell dann mit dem Ordner seines Codes öffnen:
+
+    npm install -g ecmascope
+    ecmascope export pfad/zu/shop --out shop.model.json
+    npx codecivitas shop.model.json --source pfad/zu/shop
+
+`ecmascope export` nimmt einen Ordner, eine `package.json` oder eine `tsconfig.json`. Starte das installierte
+`ecmascope`, nicht `npx ecmascope` im Ordner des Projekts: Dort folgt npm der `.npmrc` des Projekts. Exportiere neu,
+wenn sich der Code geändert hat.
 
 **Den Agenten anbinden.** CodeCivitas spricht das Model Context Protocol (MCP):
 

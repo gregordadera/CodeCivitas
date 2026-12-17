@@ -31,9 +31,10 @@
  */
 
 import { NodeKind, type CityPackage, type CitySource } from "../city.js";
-import { deriveModel, type Derived } from "../derive.js";
+import { deriveModel, sizeClassOf, type Derived } from "../derive.js";
 import { MODEL_SCHEMA, type Model, type Project } from "../model.js";
-import { normalizeModel } from "../normalize.js";
+import { normalizeModel, ProjectFlag, TypeFlag } from "../normalize.js";
+import { compareStrings } from "../text.js";
 import { rimsWanted } from "./landscape.js";
 import { indexPlan, plannedWays, planNode } from "./plan.js";
 import { carryArrangement, outdatedPlan } from "./plan-carry.js";
@@ -89,7 +90,8 @@ const RIM_ROUNDS = 3;
  * a river at a side without one, once more with that side added. Rims are only added, never taken away, so the rounds
  * end; and a layout with its own plan finds all its sides in the plan and needs no second round.
  */
-function layout(derived: Derived, options: LayoutOptions, stage: CityPackage["stage"]): LayoutResult {
+function layout(whole: Derived, options: LayoutOptions, stage: CityPackage["stage"]): LayoutResult {
+  const derived = foldedView(whole, options);
   const h = derived.hierarchy;
   const index = indexPlan(options.plan);
   const planRim = new Uint8Array(h.count);
@@ -115,4 +117,67 @@ function layout(derived: Derived, options: LayoutOptions, stage: CityPackage["st
     pass = layoutPass(derived, options, stage, index, planRim, rim, planned);
   }
   return pass.result;
+}
+
+/**
+ * The derived model as a folding layout sees it (`LayoutOptions.fold`, `fold.ts`): the districts list only the types
+ * that stay buildings, and a host's footprint counts each type folded into it as one member more (as a storey of its
+ * file). A type folds only into a host of its own district. Without the option, or with nothing to fold, the derived
+ * model itself.
+ */
+export function foldedView(derived: Derived, options: Pick<LayoutOptions, "fold">): Derived {
+  if (!options.fold) return derived;
+  const { model, hierarchy: h } = derived;
+  const { types } = model;
+  const tc = types.count;
+  let into: Int32Array | null = null;
+  const extra = new Map<number, number>();
+  for (let t = 0; t < tc; t++) {
+    const host = types.foldHost[t]!;
+    if (host < 0 || h.typeGroup[t]! < 0 || h.typeGroup[t] !== h.typeGroup[host]) continue;
+    (into ??= new Int32Array(tc).fill(-1))[t] = host;
+    extra.set(host, (extra.get(host) ?? 0) + 1);
+  }
+  if (into === null) return derived;
+  const folded = into;
+  const lists = h.types.map((list) => (list.some((t) => folded[t]! >= 0) ? list.filter((t) => folded[t]! < 0) : list));
+  const sizeClass = derived.sizeClass.slice();
+  for (const [host, n] of extra) sizeClass[host] = sizeClassOf(types.members[host]! + n);
+  const { landmarks, isLandmark } = landmarksAtHosts(derived, folded);
+  return { ...derived, hierarchy: { ...h, types: lists }, sizeClass, folded, landmarks, isLandmark };
+}
+
+/**
+ * The landmarks of the folded city, as many as the land has without folding: the most central buildings, a host as
+ * central as the most central of itself and the types folded into it. So a folded landmark hands its mark to its host,
+ * and where several fall into one building, the next most central buildings take the places left. A building is a
+ * candidate as a type is (`derive.ts`): not in a test project, not generated, not nested, used from outside itself.
+ */
+function landmarksAtHosts(derived: Derived, folded: Int32Array): Pick<Derived, "landmarks" | "isLandmark"> {
+  const { model, centrality, inStart, inEdge } = derived;
+  const { types, projects, edges, strings } = model;
+  const tc = types.count;
+  const buildingOf = (t: number) => (folded[t]! >= 0 ? folded[t]! : t);
+  const inTest = (t: number) => (projects.flags[types.project[t]!]! & ProjectFlag.Test) !== 0;
+  const score = new Float64Array(tc).fill(-1);
+  const used = new Uint8Array(tc);
+  for (let t = 0; t < tc; t++) {
+    if (inTest(t)) continue;
+    const b = buildingOf(t);
+    if (centrality[t]! > score[b]!) score[b] = centrality[t]!;
+    for (let i = inStart[t]!, end = inStart[t + 1]!; i < end; i++) {
+      const source = edges.from[inEdge[i]!]!;
+      if (!inTest(source) && buildingOf(source) !== b) used[b] = 1;
+    }
+  }
+  const candidates: number[] = [];
+  for (let t = 0; t < tc; t++) {
+    if (folded[t]! >= 0 || inTest(t) || types.flags[t]! & TypeFlag.Generated || types.outer[t]! >= 0 || !used[t]) continue;
+    candidates.push(t);
+  }
+  candidates.sort((a, b) => score[b]! - score[a]! || compareStrings(strings[types.id[a]!]!, strings[types.id[b]!]!));
+  const landmarks = Uint32Array.from(candidates.slice(0, derived.landmarks.length));
+  const isLandmark = new Uint8Array(tc);
+  for (const t of landmarks) isLandmark[t] = 1;
+  return { landmarks, isLandmark };
 }

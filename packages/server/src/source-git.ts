@@ -24,6 +24,7 @@ import { isAbsolute, resolve } from "node:path";
 import { DiffReader, parseStatus, type FileHunks } from "./construction.js";
 import { inspectionChanged, inspectRepository, isNetworkPath, type GitInspection } from "./git-trust.js";
 import type { ConstructionChange, GitRefusal } from "@codecivitas/core";
+import { programPath } from "@codecivitas/provider-aicb";
 
 export interface GitRepo {
   /** The Git binary. */
@@ -117,6 +118,19 @@ export interface GitRun {
 // `core.fsmonitor` names a program Git runs on `status`; a `.git/config` from an unpacked archive must not start one.
 const STABLE = ["--no-pager", "-c", "core.fsmonitor=false", "-c", "core.quotepath=false", "-c", "color.ui=false", "-c", "diff.noprefix=false", "-c", "diff.mnemonicPrefix=false", "-c", "status.relativePaths=false"];
 
+/**
+ * The Git to start: a bare name ("git") found on the absolute folders of the PATH once and started by its path, since
+ * Git runs in the folder of the solution, and a `git.exe` there must not run instead (`programPath`). A path as given.
+ */
+function gitProgram(git: string): string {
+  if (git.includes("/") || git.includes("\\")) return git;
+  const key = `${git}\u0000${process.env.PATH ?? process.env.Path ?? ""}`;
+  let found = gitPrograms.get(key);
+  if (found === undefined) gitPrograms.set(key, (found = programPath(git)));
+  return found;
+}
+const gitPrograms = new Map<string, string>();
+
 /** A message of `runGit` when the time ran out (the output read so far may still be used). */
 export const GIT_TIMEOUT = "took longer than";
 
@@ -130,7 +144,7 @@ export function runGit(git: string, cwd: string, args: string[], timeoutMs: numb
   return new Promise((resolve, reject) => {
     let child;
     try {
-      child = spawn(git, [...STABLE, ...args], {
+      child = spawn(gitProgram(git), [...STABLE, ...args], {
         cwd,
         windowsHide: true,
         stdio: ["ignore", "pipe", "ignore"],

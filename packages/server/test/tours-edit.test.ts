@@ -146,8 +146,9 @@ describe("editing and reviewing a tour in the window", () => {
     // The file passes the schema and lists its fields in the usual order.
     const valid = validators().tour;
     expect(valid(raw), JSON.stringify(valid.errors)).toBe(true);
-    expect(Object.keys(raw)).toEqual(["schema", "title", "lang", "level", "origin", "author", "draftedBy", "createdAt", "updatedAt", "stations"]);
-    expect(raw).toMatchObject({ origin: "reviewed", author: "Jane Doe", draftedBy: expect.any(String) });
+    expect(Object.keys(raw)).toEqual(["schema", "title", "lang", "level", "origin", "solutionName", "author", "draftedBy", "createdAt", "updatedAt", "stations"]);
+    // The land it is for (world contract B-1, 3.4): the solution's name.
+    expect(raw).toMatchObject({ origin: "reviewed", solutionName: "Shop", author: "Jane Doe", draftedBy: expect.any(String) });
     expect(text).not.toContain("t:Shop.Core|");
     const back = readTour(raw);
     expect(back.problems).toEqual([]);

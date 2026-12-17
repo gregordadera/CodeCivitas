@@ -83,6 +83,7 @@ export const BUILD_LAYOUTS_MAX = 3;
 /** What this part reads and calls of the server and its other parts (`host.ts`). */
 export type CityLoaderHost = Pick<
   ServerHost,
+  | "folds"
   | "analysesItself"
   | "analysisTime"
   | "builtThere"
@@ -101,6 +102,7 @@ export type CityLoaderHost = Pick<
   | "followNext"
   | "followResurveyBackup"
   | "freshness"
+  | "followLand"
   | "home"
   | "keepPlan"
   | "live"
@@ -419,6 +421,8 @@ export class CityLoader {
       const zoning = taken.zoning;
       await planAhead;
       if (!live()) return false;
+      // Whether this city folds its data types decides which of its plans it continues (`fold-setting.ts`).
+      this.host.folds.note(path, model, solution ?? solutionKeyOf(model, path, join(this.host.home, "models")));
       const kept = this.host.planFor(path);
       let plan = kept;
       if (kept && early) {
@@ -428,7 +432,7 @@ export class CityLoader {
       // Packing the plan for the worker (some 25 ms at 100,000 types) in a turn of its own, not in the one that read it.
       await nextTurn();
       if (!live()) return false;
-      const lay = worker.lay({ model, plan, planOnDisk: plan !== null && plan === kept, zoning: zoning?.layout ?? null, derived: true });
+      const lay = worker.lay({ model, plan, planOnDisk: plan !== null && plan === kept, zoning: zoning?.layout ?? null, fold: this.host.folds.foldsAt(path), derived: true });
       run.cancel = () => {
         lay.cancel();
         build.cancel();
@@ -441,7 +445,7 @@ export class CityLoader {
       const store = new ModelStore(
         model,
         checked.solutionDir,
-        checked.solutionNote ? { solutionNote: checked.solutionNote, ...(checked.solutionKey ? { solutionKey: checked.solutionKey } : {}) } : {},
+        { ...(checked.solutionNote ? { solutionNote: checked.solutionNote } : {}), ...(checked.solutionKey ? { solutionKey: checked.solutionKey } : {}) },
         { prepared: { projectFiles: checked.projectFiles }, zoning, built: { ...city, derived: city.derived!, usage: await usage, nodeOf } },
       );
       await part;
@@ -563,13 +567,14 @@ export class CityLoader {
     for (let layouts = 1; ; layouts++) {
       const { zoning } = await this.zoningFor(this.host.useZoning(solution ?? solutionKeyOf(model, path, join(this.host.home, "models"))), model.types, live);
       // A plan file another CodeCivitas wrote is read without blocking too.
+      this.host.folds.note(path, model, solution ?? solutionKeyOf(model, path, join(this.host.home, "models")));
       await this.host.readPlanAhead(path);
       if (!live()) return false;
       const kept = this.host.planFor(path);
       // As for a new analysis: the plan is packed for the worker in a turn of its own (when the worker lacks it).
       await nextTurn();
       if (!live()) return false;
-      const lay = worker.lay({ model, plan: kept, planOnDisk: kept !== null, zoning: zoning?.layout ?? null, derived: false });
+      const lay = worker.lay({ model, plan: kept, planOnDisk: kept !== null, zoning: zoning?.layout ?? null, fold: this.host.folds.foldsAt(path), derived: false });
       run.cancel = () => lay.cancel();
       const laid = await lay.done;
       if (!live()) return false;
@@ -650,11 +655,15 @@ export class CityLoader {
         // The zoning is read for the solution the model belongs to, the same key as the bookmarks; a model file that may
         // not use the solution it names keeps its own (`solutionKeyOf`).
         zoning: (model: Model) => {
-          const zoning = this.host.useZoning(solution ?? solutionKeyOf(model, path, join(this.host.home, "models")));
+          const key = solution ?? solutionKeyOf(model, path, join(this.host.home, "models"));
+          const zoning = this.host.useZoning(key);
+          // Before the plan: whether the city folds its data types decides which of its plans it continues.
+          this.host.folds.note(path, model, key);
           const changes = compareFirst(model);
           if (changes) changes.followed.zoning = zoning.follow(model.types, sureSuccessor(changes.comparison)) + zoning.followDistricts(sureDistrictSuccessor(changes.comparison));
           return zoningSnapshot(zoning, model.types);
         },
+        fold: () => this.host.folds.foldsAt(path),
       };
       // A model file opened on its own names its solution; only the server's own model files may name one anywhere.
       const store = same ? same.relaid(options) : ModelStore.fromFile(path, solutionDir, { ...options, fileBytes, modelsDir: join(this.host.home, "models") });
@@ -753,6 +762,7 @@ export class CityLoader {
     if (fresh) status.freshness = fresh;
     status.planning = this.host.planning.state(store, this.host.zoningStore);
     this.host.useBookmarks(status.solution);
+    this.host.followLand(status.solution);
     // A new city (a new analysis, or the same one laid out again): the lots of the proposals follow from the worker.
     this.hub.proposals?.place();
     // The diagnostics after a save lie on the new analysis; a review of another one is outdated.

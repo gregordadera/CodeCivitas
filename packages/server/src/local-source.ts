@@ -9,16 +9,42 @@ import { StoreError } from "./store.js";
 
 // Leave room for JSON escaping in the existing 1 MiB WebSocket message limit.
 const EDIT_BYTES = 128 * 1024;
-const LOCAL_SOURCE_EXTENSIONS = new Set([".cs", ".vb", ".fs", ".fsi", ".xaml", ".razor", ".cshtml"]);
+const DOTNET_EXTENSIONS = new Set([".cs", ".vb", ".fs", ".fsi", ".xaml", ".razor", ".cshtml"]);
+const WEB_EXTENSIONS = new Set([
+  // TypeScript and JavaScript (a model of EcmaScope), and Vue single-file components.
+  ".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs", ".vue",
+  // The template of an Angular component, a second file of its type (HTML, or SVG).
+  ".html", ".htm", ".svg",
+]);
+/**
+ * Folders no source file of a model lies in, by the kind of file, as each provider never reads them. A .NET file: the
+ * stores of version control and of Visual Studio, and the build output of .NET (`bin`, `obj`). A TypeScript,
+ * JavaScript or template file: the stores of version control and of Visual Studio, installed packages and the caches
+ * of frameworks; not `bin`, where Node keeps its own scripts (`bin/www.js`), and not `dist`, `build` or `coverage`,
+ * which EcmaScope reads as source when they hold TypeScript.
+ */
+const DOTNET_NOT_SOURCE = new Set([".git", ".vs", "bin", "obj"]);
+const WEB_NOT_SOURCE = new Set([
+  ".git", ".vs", ".hg", ".svn",
+  "node_modules", "bower_components", "jspm_packages",
+  ".yarn", ".pnpm-store", ".next", ".nuxt", ".output", ".svelte-kit", ".astro", ".turbo", ".cache", ".vercel", ".netlify",
+]);
+
+/** The folders a file of this extension never lies in; undefined when CodeCivitas does not open such a file. */
+function notSourceFolders(extension: string): ReadonlySet<string> | undefined {
+  if (DOTNET_EXTENSIONS.has(extension)) return DOTNET_NOT_SOURCE;
+  if (WEB_EXTENSIONS.has(extension)) return WEB_NOT_SOURCE;
+  return undefined;
+}
 const run = promisify(execFile);
 type Source = { root: string; path: string };
 
 function checkSourcePath(source: Source, full: string): void {
   const name = (path: string) => process.platform === "win32" ? path.toLowerCase() : path;
   const parts = relative(source.root, full).split(sep);
-  if (name(resolve(source.root, source.path)) !== name(full) ||
-      parts.some((part) => [".git", ".vs", "bin", "obj"].includes(part.toLowerCase())) ||
-      !LOCAL_SOURCE_EXTENSIONS.has(extname(full).toLowerCase())) {
+  const notSource = notSourceFolders(extname(full).toLowerCase());
+  if (name(resolve(source.root, source.path)) !== name(full) || !notSource ||
+      parts.some((part) => notSource.has(part.toLowerCase()))) {
     throw new StoreError("unsupported-source", "This file is not a local source file that CodeCivitas can open or edit");
   }
 }

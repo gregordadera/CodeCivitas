@@ -18,6 +18,7 @@
 import {
   livesWithItsType,
   MEMBER_KIN_MAX,
+  nativeKindOf,
   normalizeEdgeKind,
   readEntry,
   readMemberTestReach,
@@ -345,7 +346,7 @@ function generatedOf(t: TypeNode, known: boolean): TypeDetails["generated"] | nu
 function refOf(index: FactsIndex, id: string): MemberRef | null {
   const m = index.members.get(id);
   if (!m) return null;
-  return { id, type: m.type, owner: index.types.get(m.type)?.name ?? "", name: m.name, kind: m.kind };
+  return { id, type: m.type, owner: index.types.get(m.type)?.name ?? "", name: m.name, kind: m.kind, ...nativeKindOf(m) };
 }
 
 function refsOf(index: FactsIndex, ids: readonly string[]): MemberRef[] {

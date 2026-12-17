@@ -16,6 +16,7 @@
 
 import { ACCESS_LEVELS, EDGE_KINDS, MEMBER_KINDS, ORIGINS, TYPE_KINDS, normalizeEdgeKind } from "./model.js";
 import type { Model, ModelSource } from "./model.js";
+import { foldHosts } from "./fold.js";
 
 /** Bits of `types.flags` and `members.flags`. */
 export const TypeFlag = {
@@ -63,6 +64,8 @@ export interface TypeColumns {
   outer: Int32Array;
   /** Index into `TYPE_KINDS`. */
   kind: Uint8Array;
+  /** String index of `nativeKind` ("type alias", "module", ...), -1 if absent. */
+  nativeKind: Int32Array;
   /** Index into `ACCESS_LEVELS`. */
   access: Uint8Array;
   flags: Uint8Array;
@@ -79,6 +82,11 @@ export interface TypeColumns {
   fileStart: Uint32Array;
   /** Members of type i are rows [memberStart[i], memberStart[i + 1]) of `members`. All zero without members. */
   memberStart: Uint32Array;
+  /**
+   * The type row a pure data type folds into when the city folds them (`fold.ts`, `konzept/19`), -1 for every other
+   * type. All -1 in a model without modules (every C# model).
+   */
+  foldHost: Int32Array;
 }
 
 export interface FileColumns {
@@ -215,6 +223,7 @@ export function normalizeModel(model: Model): NormalizedModel {
     project: new Uint32Array(tc),
     outer: new Int32Array(tc),
     kind: new Uint8Array(tc),
+    nativeKind: new Int32Array(tc),
     access: new Uint8Array(tc),
     flags: new Uint8Array(tc),
     role: new Int32Array(tc),
@@ -227,6 +236,7 @@ export function normalizeModel(model: Model): NormalizedModel {
     complexity: new Uint32Array(tc),
     fileStart: new Uint32Array(tc + 1),
     memberStart: new Uint32Array(tc + 1),
+    foldHost: new Int32Array(0),
   };
 
   let fileCount = 0;
@@ -252,8 +262,10 @@ export function normalizeModel(model: Model): NormalizedModel {
     const outer = t.outer === null || t.outer === undefined ? undefined : typeIndex.get(t.outer);
     types.outer[i] = outer === undefined || outer === i ? -1 : outer;
     types.kind[i] = indexOr(TYPE_KINDS, t.kind, classKind);
+    types.nativeKind[i] = t.nativeKind ? intern(t.nativeKind) : -1;
     types.access[i] = indexOr(ACCESS_LEVELS, t.access, internalAccess);
-    types.flags[i] = modifierFlags(t.modifiers) | (t.generated ? TypeFlag.Generated : 0);
+    // The module of a file is no static helper for its building form (`staticForForm`).
+    types.flags[i] = (modifierFlags(t.modifiers) & (t.nativeKind === "module" ? ~TypeFlag.Static : ~0)) | (t.generated ? TypeFlag.Generated : 0);
     types.role[i] = t.role ? intern(t.role.value) : -1;
     types.roleSource[i] = t.role ? indexOr(ORIGINS, t.role.source, inferred) : 0;
     types.layer[i] = t.layer ? intern(t.layer.value) : -1;
@@ -345,6 +357,7 @@ export function normalizeModel(model: Model): NormalizedModel {
       members.complexity[row] = uint(m.complexity);
     }
   }
+  types.foldHost = foldHosts(typeRows, types, files, members);
 
   return {
     source: model.source,

@@ -1,0 +1,99 @@
+{
+  "schema": "codecivitas.model/0.1",
+  "source": {
+    "provider": "example",
+    "solution": "orders"
+  },
+  "projects": [
+    {
+      "id": "p:orders",
+      "name": "orders",
+      "path": "orders/pom.xml",
+      "folder": null,
+      "isTest": false,
+      "analyzed": true
+    }
+  ],
+  "types": [
+    {
+      "id": "t:orders|shop.orders.Order",
+      "project": "p:orders",
+      "ns": "shop.orders",
+      "name": "Order",
+      "qualifiedName": "shop.orders.Order",
+      "kind": "record",
+      "access": "public",
+      "outer": null,
+      "generated": false,
+      "files": [
+        {
+          "path": "orders/src/main/java/shop/orders/Order.java",
+          "start": 1,
+          "end": 9
+        }
+      ],
+      "metrics": {
+        "loc": 5,
+        "members": 2
+      }
+    },
+    {
+      "id": "t:orders|shop.orders.OrderRepository",
+      "project": "p:orders",
+      "ns": "shop.orders",
+      "name": "OrderRepository",
+      "qualifiedName": "shop.orders.OrderRepository",
+      "kind": "interface",
+      "access": "public",
+      "outer": null,
+      "generated": false,
+      "files": [
+        {
+          "path": "orders/src/main/java/shop/orders/OrderRepository.java",
+          "start": 1,
+          "end": 12
+        }
+      ],
+      "metrics": {
+        "loc": 8,
+        "members": 2
+      }
+    },
+    {
+      "id": "t:orders|shop.orders.OrderService",
+      "project": "p:orders",
+      "ns": "shop.orders",
+      "name": "OrderService",
+      "qualifiedName": "shop.orders.OrderService",
+      "kind": "class",
+      "access": "public",
+      "outer": null,
+      "generated": false,
+      "files": [
+        {
+          "path": "orders/src/main/java/shop/orders/OrderService.java",
+          "start": 1,
+          "end": 64
+        }
+      ],
+      "metrics": {
+        "loc": 60,
+        "members": 5
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "t:orders|shop.orders.OrderService",
+      "to": "t:orders|shop.orders.Order",
+      "kind": "use",
+      "count": 4
+    },
+    {
+      "from": "t:orders|shop.orders.OrderService",
+      "to": "t:orders|shop.orders.OrderRepository",
+      "kind": "call",
+      "count": 3
+    }
+  ]
+}

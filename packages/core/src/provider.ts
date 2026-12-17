@@ -9,9 +9,16 @@ import type { MODEL_SCHEMA } from "./model.js";
 
 export const EXPORT_TOOL = "export_model" as const;
 
-/** Arguments of `export_model`. */
+/**
+ * What CodeCivitas asks a provider for, as its own code holds it. This is not the wire form: on the wire the tool takes
+ * `sessionId` where this says `solution`, and may take `unlessRevision` and `refactorLimit` beside these. The wire form
+ * is written down once, in `schema/export-model-0.1.schema.json` (`$defs.arguments` and `$defs.result`).
+ */
 export interface ExportModelInput {
-  /** Path of the solution file, or a provider session reference. */
+  /**
+   * What to analyse: the absolute path of the solution file, or a reference the provider gave out. Sent as the
+   * argument `sessionId` (a provider that only knows the older name `solution` is asked once more with that).
+   */
   solution: string;
   /** Absolute path the model file is written to. Parent directories are created. Existing files are replaced atomically. */
   outputPath: string;
@@ -33,7 +40,8 @@ export interface ExportModelInput {
    * "layerRules" (the namespace rules the layers were judged by, and per type the rule that decided; a rule's project
    * since 0.5.530.220). Since 0.5.530.221: "effectsVia" (per member and token that arrives only through calls, the step
    * towards its cause; implies effects and members). Since 0.5.530.230: "memberEdgesCompact" (the relations of
-   * "memberEdges" as rows of positions in `members`; implies members).
+   * "memberEdges" as rows of positions in `members`; implies members). "httpCalls" (the HTTP requests the code sends:
+   * verb, address, the member that calls; a part for providers of calling code, AICB does not know it and is not asked).
    */
   include?: ExportPart[];
 }
@@ -63,6 +71,7 @@ export const EXPORT_PARTS = [
   "layerRules",
   "effectsVia",
   "memberEdgesCompact",
+  "httpCalls",
 ] as const;
 export type ExportPart = (typeof EXPORT_PARTS)[number];
 

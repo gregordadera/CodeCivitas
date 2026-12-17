@@ -38,7 +38,7 @@ describe("the example with the parts of AICB 0.5.530.212", () => {
 
   it("is counted by modelEvidence", () => {
     const e = modelEvidence(example());
-    expect(e.refactor).toEqual({ listed: 3, candidates: 3 });
+    expect(e.refactor).toEqual({ listed: 2, candidates: 2 });
     expect(e.diagnostics).toEqual({ verdict: "complete", counts: { errors: 2, warnings: 1, infos: 0 }, types: 1 });
     expect(e.audit).toEqual({ audited: 1, notChecked: 1, findings: 2, bySeverity: { low: 0, moderate: 0, high: 1, critical: 1 } });
   });
@@ -46,7 +46,11 @@ describe("the example with the parts of AICB 0.5.530.212", () => {
 
 describe("refactor list", () => {
   it("resolves each member to its building and keeps the provider's order", () => {
-    const r = refactorList(example())!;
+    // A member the model does not list (the example has none: it passes --strict) keeps its rank, without a building.
+    const m = example();
+    m.analyses!.refactorPriority!.items!.push({ member: "m:Shop.Web|Shop.Web.Gone.Method()", complexity: 2, parameters: 0, testState: "unknown", why: ["unfollowedAccessor"] });
+    m.analyses!.refactorPriority!.candidates = 3;
+    const r = refactorList(m)!;
     expect(r.candidates).toBe(3);
     expect(r.entries.map((x) => [x.rank, x.type, x.name, x.testState])).toEqual([
       [1, INVOICE, "Pay", "indirect"],
@@ -59,7 +63,7 @@ describe("refactor list", () => {
   it("drops foreign items and says nothing without the analysis", () => {
     const m = example();
     m.analyses!.refactorPriority!.items!.push({ member: "", complexity: 1, testState: "none" }, { member: "m:x", complexity: -1, testState: "none" });
-    expect(readRefactorPriority(m)).toHaveLength(3);
+    expect(readRefactorPriority(m)).toHaveLength(2);
     delete m.analyses!.refactorPriority;
     expect(refactorList(m)).toBeNull();
   });

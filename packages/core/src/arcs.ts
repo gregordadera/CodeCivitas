@@ -35,6 +35,11 @@ export const MAX_ARC_DEPTH = 8;
 export interface ArcOptions {
   /** Maximum number of arcs returned; the strongest near arcs are kept. Default `DEFAULT_ARC_LIMIT`. */
   limit?: number;
+  /**
+   * Of a folding city (`foldedRowsOf`): per type row the row of the building it is folded into, -1 for its own. A
+   * folded type is an end of its host's arcs; arcs inside one building fall away.
+   */
+  foldedInto?: Int32Array | null;
 }
 
 export interface ArcResult {
@@ -108,7 +113,12 @@ export function queryArcs(derived: Derived, query: ArcQuery, options: ArcOptions
     open ??= new Uint8Array(tc);
     for (let i = h.typeStart[g]!, end = h.typeEnd[g]!; i < end; i++) open[h.typeOrder[i]!] = 1;
   }
+  const into = options.foldedInto ?? null;
   const nodeOf = (t: number): number => {
+    const own = nodeOfType(t);
+    return into !== null && own === t && into[t]! >= 0 ? into[t]! : own;
+  };
+  const nodeOfType = (t: number): number => {
     const own = focus[t]!;
     if (own >= 0) return own;
     if (collapse === "building" || (open !== null && open[t])) return t;

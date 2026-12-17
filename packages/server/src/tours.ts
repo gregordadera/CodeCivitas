@@ -78,6 +78,7 @@ import {
   type TourTitle,
   type TourSymbol,
   type ViewState,
+  tourIsForLand,
 } from "@codecivitas/core";
 import type { ShowOutcome, TourHooks, TourMessage, ViewHub } from "./hub.js";
 import type { ModelStore } from "./store.js";
@@ -116,6 +117,11 @@ export interface TourPlayerOptions {
   hub: ViewHub;
   /** The folder of the solution now open, where `.codecivitas/tours/` lies; null when unknown. */
   solutionDir: () => string | null;
+  /**
+   * The name of the entry of the land open (`landNameOf`): a tour naming another land (`Tour.solutionName`) is not
+   * listed nor played, and a tour saved here names this one. Absent or null: every tour of the folder, saved without it.
+   */
+  landName?: () => string | null;
   /** The text the agent reads about a shown scene (as after `codecivitas_show`). */
   report: (outcome: ShowOutcome) => string;
   /** Waits for the window the server has just opened, as `show` does. */
@@ -476,6 +482,8 @@ export class TourPlayer {
           broken.push({ name: f.name, problem: problems[0] ?? "It cannot play." });
           continue;
         }
+        // A tour of another land of this folder (world contract B-1, 3.4) is that land's.
+        if (!tourIsForLand(tour, this.landName())) continue;
         const before = this.files.find((x) => x.name === f.name);
         // While the index warms up, the counts stay as they were (see above).
         const checks = this.store && !later ? this.check(tour.stations) : null;
@@ -579,6 +587,17 @@ export class TourPlayer {
     return this.builtinFiles;
   }
 
+  /** The name of the entry of the land open (`TourPlayerOptions.landName`); null when unknown. */
+  private landName(): string | null {
+    return this.options.landName?.() ?? null;
+  }
+
+  /** A tour as CodeCivitas saves it: naming the land open, when it knows one (`Tour.solutionName`). */
+  private forLand(tour: Tour): Tour {
+    const land = this.landName();
+    return land === null ? tour : { ...tour, solutionName: land };
+  }
+
   /** The saved tours as listed now (read again). */
   tourFiles(): TourFileInfo[] {
     this.refreshFiles();
@@ -597,6 +616,9 @@ export class TourPlayer {
     }
     const { tour, problems, hash } = readTourFile(f.path);
     if (!tour) throw new TourError(`The tour file ${f.name}${TOUR_FILE_SUFFIX} cannot play: ${problems.slice(0, 3).join(" ")}`);
+    if (!tourIsForLand(tour, this.landName())) {
+      throw new TourError(`The tour file ${f.name}${TOUR_FILE_SUFFIX} is for another land of this folder (${JSON.stringify(tour.solutionName)}): open that one to play it.`);
+    }
     return { tour, file: f.name, problems, ...(hash ? { hash } : {}) };
   }
 
@@ -888,7 +910,7 @@ export class TourPlayer {
     }
     const stations = run.tour.stations.filter((_, i) => !run.branch[i]).map((s) => this.fileStation(s));
     if (stations.length === 0) throw withReason(new TourError("The tour has no stations to save (detours of the agent are not saved)."), "tour-no-stations");
-    const tour = savedByPerson({ ...run.tour, stations }, { reviewed: message.reviewed === true, author: message.author, now: new Date(this.now()) });
+    const tour = this.forLand(savedByPerson({ ...run.tour, stations }, { reviewed: message.reviewed === true, author: message.author, now: new Date(this.now()) }));
     // The own file changed on disk since it was read or saved here (a pull, another editor): the person decides.
     if (replace) {
       this.checkDisk(run, dir, file, message.overwrite === true, (kind) =>
@@ -1158,13 +1180,13 @@ export class TourPlayer {
     // The agent's own draft now: a draft author of an earlier review (`draftedBy`) is no longer what the file says.
     const { author: _author, draftedBy: _drafted, updatedAt: _updated, ...rest } = run.tour;
     const agent = this.options.agent();
-    const tour: Tour = {
+    const tour: Tour = this.forLand({
       ...rest,
       origin: "agent",
       ...(agent ? { author: agent } : {}),
       stations,
       createdAt: (!run.loaded || own) && run.tour.createdAt ? run.tour.createdAt : new Date(this.now()).toISOString(),
-    };
+    });
     const replace = own;
     // The file changed on disk since it was read or saved here (a pull, a person's editor): never replaced without a word.
     if (replace) {

@@ -7,6 +7,7 @@
 //   dist/THIRD_PARTY_LICENSES.txt  the npm packages inside the bundle, with their license texts
 //   dist/window/                the built window of packages/view (`pnpm build` bundles it first), without source maps
 //   dist/city.html              the page template of `codecivitas city export` (packages/view, vite.city.config.ts)
+//   dist/schema/                the JSON Schemas of the public formats (`schema/` of the repository), for `codecivitas validate`
 //
 // and copies LICENSE from the repository root. Run after `tsc -b` and the view bundle (`pnpm build` does all three).
 import {
@@ -96,6 +97,12 @@ for (const file of walk(join(out, "window"))) {
   const text = readFileSync(file, "utf8");
   const stripped = text.replace(/\n?\/[/*]# sourceMappingURL=\S+?(\s*\*\/)?\s*$/, "\n");
   if (stripped !== text) writeFileSync(file, stripped);
+}
+
+// The schemas of the public formats, for `codecivitas validate` and for whoever wants them without the repository.
+mkdirSync(join(out, "schema"), { recursive: true });
+for (const file of readdirSync(join(repo, "schema"))) {
+  if (file.endsWith(".schema.json")) copyFileSync(join(repo, "schema", file), join(out, "schema", file));
 }
 
 // One file that carries the window, its worker and the license texts inline; the command fills in a city.

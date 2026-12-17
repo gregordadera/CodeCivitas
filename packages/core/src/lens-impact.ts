@@ -647,8 +647,9 @@ export function impactTestTypes(city: CityPackage, r: ImpactResult, tests: Itera
  */
 export function testMethodOf(testType: string, testMethod: string): string | null {
   if (!testType.startsWith("t:") || !testMethod.startsWith("m:")) return null;
-  const prefix = `${testType.slice(2)}.`;
+  // A test function of a module in path form hangs at it with "#" ("m:<package>|<module>#<name>").
   const key = testMethod.slice(2);
+  const prefix = key.startsWith(`${testType.slice(2)}#`) ? `${testType.slice(2)}#` : `${testType.slice(2)}.`;
   if (!key.startsWith(prefix)) return null;
   const tail = key.slice(prefix.length);
   const name = tail.includes("(") ? tail.slice(0, tail.indexOf("(")) : tail;

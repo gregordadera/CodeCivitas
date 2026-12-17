@@ -121,6 +121,14 @@ export interface CityPackage {
   projectKind?: Uint8Array;
   /** Height of a building per line of code. With it a view can say how many lines one storey stands for. */
   metresPerLine?: number;
+  /**
+   * Pure data types folded into the building of their file (`fold.ts`, `konzept/19`), `FOLDED_STRIDE` numbers each:
+   * the type's ID and display name (indices into `strings`), what it is (index into `strings`: its `nativeKind`, else
+   * its kind, e.g. "type alias", "interface", "enum") and the node of the building it is folded into. Such a type has
+   * no node of its own; whoever looks for its ID finds that building (`foldedNodes`). Absent when nothing is folded,
+   * so the package of a C# solution has none.
+   */
+  folded?: Uint32Array;
 
   // --- landscape (optional; `landscape.ts`, missing in packages of older layouts) ---
 
@@ -302,9 +310,48 @@ export const LENS_COLUMNS = ["complexity", "cognitive", "complexityMax", "member
 export type LensColumn = (typeof LENS_COLUMNS)[number];
 
 /** Optional columns of the townscape, the landscape and the analysis of use. Those per node have the length of the package, the others any length. */
-const EXTRA_COLUMNS = ["form", "traits", "fanIn", "links", "brownfields", "plazas", "projectKind", "usage", "usageWhy", "areas", "crossings", "crossingPath", ...LENS_COLUMNS] as const;
+const EXTRA_COLUMNS = ["form", "traits", "fanIn", "links", "brownfields", "plazas", "projectKind", "usage", "usageWhy", "areas", "crossings", "crossingPath", "folded", ...LENS_COLUMNS] as const;
 type ExtraColumn = (typeof EXTRA_COLUMNS)[number];
 const EXTRA_PER_NODE = ["form", "traits", "fanIn", "projectKind", "usage", "usageWhy", ...LENS_COLUMNS] as const;
+
+/** Numbers per folded type in `CityPackage.folded`: ID, name, what it is, host node. */
+export const FOLDED_STRIDE = 4;
+
+/** A pure data type folded into a building (`CityPackage.folded`). */
+export interface FoldedType {
+  id: string;
+  name: string;
+  /** Its `nativeKind`, else its kind: "type alias", "interface", "enum", "namespace". */
+  what: string;
+  /** The node of the building it is folded into. */
+  host: number;
+}
+
+/** The folded types of a package, in its order (by host, then by name). Empty when nothing is folded. */
+export function foldedTypes(city: CityPackage): FoldedType[] {
+  const f = city.folded;
+  const out: FoldedType[] = [];
+  if (!f) return out;
+  for (let k = 0; k + FOLDED_STRIDE <= f.length; k += FOLDED_STRIDE) {
+    out.push({ id: city.strings[f[k]!] ?? "", name: city.strings[f[k + 1]!] ?? "", what: city.strings[f[k + 2]!] ?? "", host: f[k + 3]! });
+  }
+  return out;
+}
+
+/**
+ * Every ID of the package with its node: the nodes' own IDs, and the IDs of folded types with the node of their host.
+ * Whoever holds a type by its ID (a selection, a tour, a bookmark, the agent) finds the building that shows it.
+ */
+export function nodeIdIndex(city: CityPackage): Map<string, number> {
+  const map = new Map<string, number>();
+  for (let i = 0; i < city.nodeCount; i++) map.set(city.strings[city.idRef[i]!]!, i);
+  const f = city.folded;
+  if (f) for (let k = 0; k + FOLDED_STRIDE <= f.length; k += FOLDED_STRIDE) {
+    const id = city.strings[f[k]!]!;
+    if (!map.has(id)) map.set(id, f[k + 3]!);
+  }
+  return map;
+}
 
 /** Allocates a package with zeroed columns for `nodeCount` nodes. */
 export function allocateCity(nodeCount: number, source: CitySource, stage: CityPackage["stage"]): CityPackage {
@@ -348,6 +395,20 @@ export function checkCity(city: CityPackage, epsilon = 1e-3): string[] {
   if (city.crossings && city.crossings.length % 10 !== 0) problems.push("column crossings must hold ten numbers per crossing");
   if (city.crossingPath && city.crossingPath.length % 2 !== 0) problems.push("column crossingPath must hold two numbers per point");
   if (!!city.crossings !== !!city.crossingPath) problems.push("columns crossings and crossingPath come together");
+  if (city.folded) {
+    if (city.folded.length % FOLDED_STRIDE !== 0) problems.push(`column folded must hold ${FOLDED_STRIDE} numbers per type`);
+    for (let k = 0; k + FOLDED_STRIDE <= city.folded.length; k += FOLDED_STRIDE) {
+      const host = city.folded[k + 3]!;
+      if (city.folded[k]! >= city.strings.length || city.folded[k + 1]! >= city.strings.length || city.folded[k + 2]! >= city.strings.length) {
+        problems.push(`folded type ${k / FOLDED_STRIDE}: string reference out of range`);
+        break;
+      }
+      if (host >= n || city.kind[host] !== NodeKind.Building) {
+        problems.push(`folded type ${k / FOLDED_STRIDE}: host ${host} is no building`);
+        break;
+      }
+    }
+  }
   for (const c of ["layer", "role"] as const) {
     const column = city[c];
     const entries = c === "layer" ? city.layerInfo?.layers : city.layerInfo?.roles;
@@ -589,9 +650,9 @@ function decodeRelations(bytes: (c: RelationColumn) => ArrayBuffer): CityRelatio
 }
 
 export function encodeCity(city: CityPackage): EncodedCityPackage {
-  const { kind, parent, subtreeEnd, idRef, labelRef, lot, height, color, roof, flags, form, traits, fanIn, links, brownfields, plazas, projectKind, usage, usageWhy, areas, crossings, crossingPath, complexity, cognitive, complexityMax, memberCount, fanOut, lines, layer, role, relations, ...rest } = city;
+  const { kind, parent, subtreeEnd, idRef, labelRef, lot, height, color, roof, flags, form, traits, fanIn, links, brownfields, plazas, projectKind, usage, usageWhy, areas, crossings, crossingPath, folded, complexity, cognitive, complexityMax, memberCount, fanOut, lines, layer, role, relations, ...rest } = city;
   const arrays = { kind, parent, subtreeEnd, idRef, labelRef, lot, height, color, roof, flags };
-  const extras = { form, traits, fanIn, links, brownfields, plazas, projectKind, usage, usageWhy, areas, crossings, crossingPath, complexity, cognitive, complexityMax, memberCount, fanOut, lines, layer, role };
+  const extras = { form, traits, fanIn, links, brownfields, plazas, projectKind, usage, usageWhy, areas, crossings, crossingPath, folded, complexity, cognitive, complexityMax, memberCount, fanOut, lines, layer, role };
   const encode = (a: { buffer: ArrayBufferLike; byteOffset: number; byteLength: number }) => toBase64(new Uint8Array(a.buffer, a.byteOffset, a.byteLength));
   const columns = {} as EncodedCityPackage["columns"];
   for (const c of COLUMNS) columns[c] = encode(arrays[c]);
@@ -635,6 +696,7 @@ export function decodeCity(encoded: EncodedCityPackage): CityPackage {
   if (typeof columns.areas === "string") city.areas = new Float32Array(bytes("areas"));
   if (typeof columns.crossings === "string") city.crossings = new Uint32Array(bytes("crossings"));
   if (typeof columns.crossingPath === "string") city.crossingPath = new Float32Array(bytes("crossingPath"));
+  if (typeof columns.folded === "string") city.folded = new Uint32Array(bytes("folded"));
   for (const c of ["complexity", "cognitive", "complexityMax", "memberCount", "fanOut", "lines"] as const) if (typeof columns[c] === "string") city[c] = new Uint16Array(bytes(c));
   if (typeof columns.layer === "string") city.layer = new Uint8Array(bytes("layer"));
   if (typeof columns.role === "string") city.role = new Uint8Array(bytes("role"));

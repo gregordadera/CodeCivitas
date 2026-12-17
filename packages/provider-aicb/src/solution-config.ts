@@ -11,6 +11,7 @@ import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js"
 import type { AicbCaller } from "./caller.js";
 import { AicbError } from "./errors.js";
 import { forwardLines, inheritedEnvironment, startError, withoutHome } from "./launch.js";
+import { programPath } from "./program.js";
 import { LAYERING_POLICIES, type AicbLaunch, type AicbProviderOptions, type DomainRulesResult, type ExportOptions, type LayerRulesFile, type LayerRulesOptions, type LayerRulesResult, type ToolInfo } from "./types.js";
 import { CONFIG_TOOL, DEFAULT_AICB_LAUNCH, MIN_DOMAIN_RULES_VERSION, MIN_LAYER_RULE_PROJECT_VERSION, MIN_LAYER_RULES_VERSION, isAtLeast } from "./versions.js";
 
@@ -125,9 +126,9 @@ export function keepsRuleProjects(version: string): boolean {
  */
 export async function withLeanAicb<T>(launch: AicbLaunch, options: AicbProviderOptions, job: (client: Client, tools: readonly ToolInfo[]) => Promise<T>): Promise<T> {
   const lean: AicbLaunch = { ...launch, env: { ...launch.env, AICB_MCP_TOOLS: DEFAULT_AICB_LAUNCH.env!.AICB_MCP_TOOLS! } };
-  const transport = new StdioClientTransport({ command: lean.command, args: lean.args, env: { ...inheritedEnvironment(), ...lean.env }, stderr: "pipe" });
+  const transport = new StdioClientTransport({ command: programPath(lean.command), args: lean.args, env: { ...inheritedEnvironment(), ...lean.env }, stderr: "pipe" });
   const lastWords = forwardLines(transport, options.log);
-  const client = new Client({ name: "codecivitas", version: "0.2.2" });
+  const client = new Client({ name: "codecivitas", version: "0.3.0" });
   try {
     await client.connect(transport);
   } catch (e) {

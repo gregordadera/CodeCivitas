@@ -1,0 +1,57 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:codecivitas:schema:bookmarks:0.1",
+  "title": "CodeCivitas bookmarks 0.1 (the file a repository brings)",
+  "$comment": "Open format: anyone may implement this schema in any software, open or closed, without permission or attribution. The schema file itself is licensed under Apache-2.0. See docs/contracts.md, sections Implementing the formats and Bookmarks from the repository.",
+  "description": "Views of a solution a team shares: .codecivitas/bookmarks.json beside the solution. A bookmark is a named, complete view state: what is selected, the lens, the focus and what the camera frames, by the IDs of the model. It is close to a scene (codecivitas.scene/0.1) but not one: it is complete rather than partial, names symbols by ID only, and carries no code panel and no marks. The file names no machine: no path of a solution, no absolute path in a name or ID. A reader skips a bookmark it cannot use and drops fields it does not know; this schema describes a file as it should be written.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "bookmarks"],
+  "properties": {
+    "schema": { "const": "codecivitas.bookmarks/0.1" },
+    "solutionName": { "type": "string", "minLength": 1, "description": "The file name of the solution without its ending. A reader leaves a file for another solution aside (case does not matter)." },
+    "bookmarks": {
+      "type": "array",
+      "maxItems": 200,
+      "items": { "$ref": "#/$defs/bookmark" }
+    }
+  },
+  "$defs": {
+    "id": { "type": "string", "minLength": 1, "maxLength": 500, "description": "An ID of the model (a type, a project) or a derived ID (a district)." },
+    "bookmark": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "lens"],
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 80, "description": "Unique in the file, compared without regard to case." },
+        "select": { "type": "array", "maxItems": 50, "items": { "$ref": "#/$defs/id" }, "description": "The selected symbols. Absent or empty: none." },
+        "lens": { "enum": ["overview", "relations", "unused", "changes", "complexity", "layers", "impact", "architecture", "path", "hotspots", "domain", "security", "health", "effects", "wiring"] },
+        "metric": {
+          "enum": ["complexity", "cognitive", "complexityMax", "lines", "members", "fanIn", "fanOut", "layer", "role", "effects", "database", "network", "io", "messaging", "cache", "serialization", "logging", "unclassified", "made", "container", "entrances", "routes"],
+          "description": "What the lens colours by, as in a scene. Absent: the lens's default."
+        },
+        "path": { "enum": ["gate", "between", "onward"], "description": "The question of the lens path, as in a scene." },
+        "healthView": { "enum": ["compiler", "refactor", "coverage", "findings"], "description": "The view of the lens health, as in a scene." },
+        "focus": {
+          "description": "The relations around the selection, as in a scene; null or absent: none.",
+          "oneOf": [
+            { "type": "null" },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["direction", "depth", "rest"],
+              "properties": {
+                "direction": { "enum": ["in", "out", "both"] },
+                "depth": { "type": "integer", "minimum": 1, "maximum": 5 },
+                "kinds": { "type": "array", "uniqueItems": true, "items": { "enum": ["call", "inherit", "use", "inject", "event"] } },
+                "rest": { "enum": ["dim", "isolate"] }
+              }
+            }
+          ]
+        },
+        "frame": { "type": "array", "maxItems": 50, "items": { "$ref": "#/$defs/id" }, "description": "What the camera frames. Absent or empty: the whole solution." },
+        "savedAt": { "type": "string", "format": "date-time", "description": "When it was saved. The export leaves it out, so the same bookmarks give the same file." }
+      }
+    }
+  }
+}

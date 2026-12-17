@@ -20,6 +20,7 @@ export type SolutionListsHost = Pick<
   ServerHost,
   | "dropAcceptance"
   | "home"
+  | "landPlace"
   | "loadedFile"
   | "modelWorker"
   | "orderedFrom"
@@ -49,7 +50,7 @@ export class SolutionLists {
       if (bookmarks.refreshShared()) this.hub.broadcastLists();
       return;
     }
-    this.hub.setBookmarks(BookmarkStore.open(this.host.home, solution, { shared: repositoryBookmarks(solution, this.options.log) }));
+    this.hub.setBookmarks(BookmarkStore.open(this.host.home, solution, { shared: repositoryBookmarks(this.host.landPlace(solution), this.options.log) }));
   }
 
   /** So does the to-do list. */

@@ -12,7 +12,7 @@
  * types), shared by the levels type, district and project.
  */
 
-import { Flag, NodeKind, type CityPackage } from "./city.js";
+import { Flag, FOLDED_STRIDE, NodeKind, type CityPackage } from "./city.js";
 import type { Derived } from "./derive.js";
 import type { Flow } from "./graph.js";
 import { EDGE_KINDS, type KnownEdgeKind } from "./model.js";
@@ -102,6 +102,44 @@ export function cityGraph(city: CityPackage | null): CityGraph | null {
   return graph;
 }
 
+/**
+ * Rows of one target with the same source and kind as one row (`cityGraphFrom` of a folding city), in place of `start`;
+ * null when there are none. Keeps the order of `sortRelationRows`.
+ */
+function mergeRelationRows(start: Uint32Array, from: Uint32Array, bits: Uint8Array, locations: Uint32Array): { from: Uint32Array; bits: Uint8Array; locations: Uint32Array } | null {
+  const n = start.length - 1;
+  const outFrom: number[] = [];
+  const outBits: number[] = [];
+  const outLocations: number[] = [];
+  let changed = false;
+  const slot = new Map<number, number>();
+  for (let v = 0; v < n; v++) {
+    const s = start[v]!;
+    const e = start[v + 1]!;
+    start[v] = outFrom.length;
+    slot.clear();
+    for (let k = s; k < e; k++) {
+      const key = from[k]! * 8 + (bits[k]! & KIND_MASK);
+      const at = slot.get(key);
+      if (at === undefined) {
+        slot.set(key, outFrom.length);
+        outFrom.push(from[k]!);
+        outBits.push(bits[k]!);
+        outLocations.push(locations[k]!);
+        continue;
+      }
+      changed = true;
+      outLocations[at] = outLocations[at]! + locations[k]!;
+      if (!(bits[k]! & RelationBit.Uncertain)) outBits[at] = outBits[at]! & ~RelationBit.Uncertain;
+    }
+  }
+  start[n] = outFrom.length;
+  if (!changed) return null;
+  const merged = { from: Uint32Array.from(outFrom), bits: Uint8Array.from(outBits), locations: Uint32Array.from(outLocations) };
+  sortRelationRows(start, merged.from, merged.bits, merged.locations);
+  return merged;
+}
+
 /** The graph of a package from the derived model it was built from. */
 export function cityGraphFrom(city: CityPackage, derived: Derived): CityGraph {
   const n = city.nodeCount;
@@ -114,6 +152,17 @@ export function cityGraphFrom(city: CityPackage, derived: Derived): CityGraph {
     const node = nodeOfId.get(strings[types.id[t]!]!);
     if (node !== undefined && city.kind[node] === NodeKind.Building) nodeOfType[t] = node;
   }
+  // A folded type (`CityPackage.folded`) is its host: its relations are the host's, those to the host itself fall away.
+  const folded = new Uint8Array(city.folded ? types.count : 0);
+  if (city.folded) {
+    for (let k = 0; k + FOLDED_STRIDE <= city.folded.length; k += FOLDED_STRIDE) {
+      const t = model.typeIndex.get(city.strings[city.folded[k]!]!);
+      const host = city.folded[k + 3]!;
+      if (t === undefined || nodeOfType[t]! >= 0 || host >= n || city.kind[host] !== NodeKind.Building) continue;
+      nodeOfType[t] = host;
+      folded[t] = 1;
+    }
+  }
 
   // Incoming relations per node.
   const inStart = new Uint32Array(n + 1);
@@ -124,10 +173,10 @@ export function cityGraphFrom(city: CityPackage, derived: Derived): CityGraph {
     inStart[b + 1]!++;
   }
   for (let i = 0; i < n; i++) inStart[i + 1]! += inStart[i]!;
-  const m = inStart[n]!;
-  const inFrom = new Uint32Array(m);
-  const inBits = new Uint8Array(m);
-  const inLocations = new Uint32Array(m);
+  let m = inStart[n]!;
+  let inFrom: Uint32Array = new Uint32Array(m);
+  let inBits: Uint8Array = new Uint8Array(m);
+  let inLocations: Uint32Array = new Uint32Array(m);
   const cursor = inStart.slice(0, n);
   for (let e = 0; e < edges.count; e++) {
     const a = nodeOfType[edges.from[e]!]!;
@@ -140,12 +189,19 @@ export function cityGraphFrom(city: CityPackage, derived: Derived): CityGraph {
   }
   // The same order for every row order of the model: the package carries it, and ties in the cuts follow it.
   sortRelationRows(inStart, inFrom, inBits, inLocations);
+  // Folded types make rows of the same pair and kind (two interfaces of one file, used from one class): one row each,
+  // with the code locations added up, uncertain only when all were.
+  if (city.folded) {
+    const merged = mergeRelationRows(inStart, inFrom, inBits, inLocations);
+    if (merged) ({ from: inFrom, bits: inBits, locations: inLocations } = merged);
+    m = inStart[n]!;
+  }
 
   // Outermost type of a nested one.
   const outermost = new Int32Array(n).fill(-1);
   for (let t = 0; t < types.count; t++) {
     const node = nodeOfType[t]!;
-    if (node < 0) continue;
+    if (node < 0 || folded[t]) continue;
     let top = t;
     for (let guard = 0; types.outer[top]! >= 0 && guard < 64; guard++) top = types.outer[top]!;
     outermost[node] = nodeOfType[top]! >= 0 ? nodeOfType[top]! : node;

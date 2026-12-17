@@ -1845,6 +1845,19 @@
       #card details.files .path {
         padding-left: 12px;
       }
+      /* The data types folded into a building (package B0e): one button each, the rest behind one line. */
+      #card .folded-types {
+        margin: 2px 0 4px;
+      }
+      #card .folded-types button.folded-type {
+        font-size: 12px;
+        margin-right: 4px;
+      }
+      #card details.folded-types summary {
+        cursor: pointer;
+        color: var(--muted);
+        font-size: 12px;
+      }
       /* "Changed together": partners from the Git history, folded; the button shows their dotted arcs. */
       #card details.together {
         margin: 4px 0;
@@ -2844,6 +2857,19 @@
         white-space: nowrap;
         flex-shrink: 0;
       }
+      /* A group of a side ("Calls 4", "Uses 3"): its chips are cut off at its right, never the label of the next. */
+      #code .relations .group {
+        display: flex;
+        flex: 0 1 auto;
+        gap: 6px;
+        align-items: center;
+        min-width: 0;
+        overflow: hidden;
+      }
+      #code .relations .group + .group {
+        padding-left: 6px;
+        border-left: 1px solid var(--line);
+      }
       #code .relations button {
         display: inline-flex;
         flex-shrink: 0;
@@ -3004,6 +3030,16 @@
         color: var(--muted);
         width: 40px;
         flex-shrink: 0;
+      }
+      /* The language's own word ("function", "enum member") may be longer than the short signs the column is made for. */
+      #code .rail .kind.native,
+      #card .members .kind.native {
+        width: auto;
+        min-width: 40px;
+        max-width: 76px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
       }
       #code .rail button:not(.public) {
         color: var(--muted);

@@ -1,0 +1,58 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:codecivitas:schema:zoning:0.1",
+  "title": "CodeCivitas zoning 0.1 (the file a repository brings)",
+  "$comment": "Open format: anyone may implement this schema in any software, open or closed, without permission or attribution. The schema file itself is licensed under Apache-2.0. See docs/contracts.md, sections Implementing the formats and Zoning from the repository.",
+  "description": "The decisions of a team about how their code is laid out as a city: .codecivitas/zoning.json beside the solution. One entry per type or district (a namespace of a project) with what a person chose (user) and what an agent suggested (agent). The file names no machine: no path of a solution, no absolute path in any text. It belongs to CodeCivitas' own view of a model (forms, places and rings are the city's vocabulary), not to the model. A reader skips an entry it cannot use and keeps the rest; this schema describes a file as it should be written.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "entries"],
+  "properties": {
+    "schema": { "const": "codecivitas.zoning/0.1" },
+    "solutionName": { "type": "string", "minLength": 1, "description": "The file name of the solution without its ending. Keeps two solutions in one folder apart: a reader leaves a file for another solution aside (case does not matter)." },
+    "entries": {
+      "type": "array",
+      "maxItems": 50000,
+      "items": { "$ref": "#/$defs/entry" }
+    }
+  },
+  "$defs": {
+    "entry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["target", "name", "kind"],
+      "$comment": "At least one of user and agent. The branches name their field under properties so that a validator in strict mode takes the schema as it is.",
+      "anyOf": [
+        { "type": "object", "properties": { "user": true }, "required": ["user"] },
+        { "type": "object", "properties": { "agent": true }, "required": ["agent"] }
+      ],
+      "properties": {
+        "target": { "type": "string", "minLength": 1, "maxLength": 1000, "description": "The ID of a type of the model, or of a district (a derived ID, which starts with ~). Each target once." },
+        "name": { "type": "string", "minLength": 1, "maxLength": 1000, "description": "The full name of the type, or the name of the district: how a reader finds a type again after its ID changed, and what it shows." },
+        "kind": { "enum": ["class", "struct", "interface", "enum", "record", "recordStruct", "delegate", "district"], "description": "The kind of the type as the model says it, or district." },
+        "user": { "$ref": "#/$defs/layer", "description": "What a person chose. It wins over agent." },
+        "agent": { "$ref": "#/$defs/layer", "description": "What an agent suggested; its layer may name the agent." }
+      }
+    },
+    "layer": {
+      "type": "object",
+      "description": "The choice of one author. It says at least one of form, place, ring and keep.",
+      "required": ["at"],
+      "anyOf": [
+        { "type": "object", "properties": { "form": true }, "required": ["form"] },
+        { "type": "object", "properties": { "place": true }, "required": ["place"] },
+        { "type": "object", "properties": { "ring": true }, "required": ["ring"] },
+        { "type": "object", "properties": { "keep": true }, "required": ["keep"] }
+      ],
+      "properties": {
+        "form": { "enum": ["office", "hall", "station", "warehouse", "factory", "house", "shop", "shed", "police", "fire", "hospital", "post", "power", "customs"], "description": "Types only: the form of the building." },
+        "place": { "enum": ["square", "normal", "edge"], "description": "Types only: where in its district the building stands." },
+        "ring": { "enum": ["core", "middle", "edge"], "description": "Districts only: how near the centre of its city the district lies." },
+        "keep": { "const": true, "description": "Types only, never with form: the author looked at the type and the form the rules give stays. It changes nothing in the city; it marks the type as planned." },
+        "reason": { "type": "string", "maxLength": 200, "description": "Why, one line of plain text." },
+        "agent": { "type": "string", "minLength": 1, "maxLength": 60, "description": "In the layer of an agent: the name the agent gave itself; absent when it gave none." },
+        "at": { "type": "string", "format": "date-time", "maxLength": 40, "description": "When this choice last changed (ISO 8601)." }
+      }
+    }
+  }
+}

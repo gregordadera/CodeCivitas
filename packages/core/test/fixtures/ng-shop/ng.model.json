@@ -1,0 +1,148 @@
+{
+ "schema": "codecivitas.model/0.1",
+ "source": {
+  "provider": "ecmascope",
+  "providerVersion": "0.0.0",
+  "solution": "ng-shop",
+  "mappingVersion": 1,
+  "revision": "sha256:0000000000000000000000000000000000000000000000000000000000000001",
+  "counts": {
+   "projects": 1,
+   "types": 2,
+   "members": 3,
+   "edges": 0,
+   "memberEdges": 2
+  },
+  "analyzedAt": "2026-12-15T00:00:00.000Z",
+  "parts": [
+   "members"
+  ]
+ },
+ "projects": [
+  {
+   "id": "p:@shop/admin",
+   "name": "@shop/admin",
+   "path": "apps/admin/package.json",
+   "folder": "apps",
+   "isTest": false,
+   "analyzed": true,
+   "language": "typescript",
+   "outputKind": "exe"
+  }
+ ],
+ "types": [
+  {
+   "id": "t:@shop/admin|src/app/orders/order-list.component",
+   "project": "p:@shop/admin",
+   "ns": "src.app.orders",
+   "name": "order-list.component",
+   "qualifiedName": "@shop/admin|src/app/orders/order-list.component",
+   "kind": "class",
+   "nativeKind": "module",
+   "access": "internal",
+   "modifiers": [
+    "static"
+   ],
+   "outer": null,
+   "files": [
+    {
+     "path": "apps/admin/src/app/orders/order-list.component.ts",
+     "start": 1,
+     "end": 14
+    }
+   ],
+   "generated": false,
+   "metrics": {
+    "loc": 12,
+    "members": 0,
+    "methods": 0,
+    "complexity": 0
+   }
+  },
+  {
+   "id": "t:@shop/admin|src/app/orders/order-list.component#OrderListComponent",
+   "project": "p:@shop/admin",
+   "ns": "src.app.orders",
+   "name": "OrderListComponent",
+   "qualifiedName": "@shop/admin|src/app/orders/order-list.component#OrderListComponent",
+   "kind": "class",
+   "access": "public",
+   "outer": null,
+   "files": [
+    {
+     "path": "apps/admin/src/app/orders/order-list.component.ts",
+     "start": 4,
+     "end": 14
+    },
+    {
+     "path": "apps/admin/src/app/orders/order-list.component.html",
+     "start": 1,
+     "end": 8
+    }
+   ],
+   "generated": false,
+   "metrics": {
+    "loc": 19,
+    "members": 3,
+    "methods": 2,
+    "complexity": 3
+   }
+  }
+ ],
+ "members": [
+  {
+   "id": "m:@shop/admin|src/app/orders/order-list.component#OrderListComponent.orders",
+   "type": "t:@shop/admin|src/app/orders/order-list.component#OrderListComponent",
+   "name": "orders",
+   "kind": "field",
+   "access": "public",
+   "file": 0,
+   "start": 9,
+   "end": 9,
+   "loc": 1,
+   "signature": "orders: string[]"
+  },
+  {
+   "id": "m:@shop/admin|src/app/orders/order-list.component#OrderListComponent.open",
+   "type": "t:@shop/admin|src/app/orders/order-list.component#OrderListComponent",
+   "name": "open",
+   "kind": "method",
+   "access": "public",
+   "file": 0,
+   "start": 11,
+   "end": 13,
+   "loc": 3,
+   "complexity": 1,
+   "signature": "open(order: string): void"
+  },
+  {
+   "id": "m:@shop/admin|src/app/orders/order-list.component#OrderListComponent.~template",
+   "type": "t:@shop/admin|src/app/orders/order-list.component#OrderListComponent",
+   "name": "~template",
+   "kind": "method",
+   "nativeKind": "template",
+   "access": "public",
+   "file": 1,
+   "start": 1,
+   "end": 8,
+   "loc": 8,
+   "complexity": 2
+  }
+ ],
+ "edges": [],
+ "memberEdges": [
+  {
+   "from": "m:@shop/admin|src/app/orders/order-list.component#OrderListComponent.~template",
+   "to": "m:@shop/admin|src/app/orders/order-list.component#OrderListComponent.open",
+   "kind": "call",
+   "count": 1
+  },
+  {
+   "from": "m:@shop/admin|src/app/orders/order-list.component#OrderListComponent.~template",
+   "to": "m:@shop/admin|src/app/orders/order-list.component#OrderListComponent.orders",
+   "kind": "use",
+   "count": 1
+  }
+ ],
+ "warnings": []
+}

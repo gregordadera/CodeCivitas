@@ -11,6 +11,7 @@
  */
 
 import { chmodSync, existsSync, mkdirSync, statSync } from "node:fs";
+import { hardenProgramStarts, programPath, windowsProgram } from "@codecivitas/provider-aicb";
 import { launchDetached } from "./detached.js";
 import { homedir } from "node:os";
 import { dirname, extname, join, resolve } from "node:path";
@@ -40,6 +41,7 @@ import { userWindowOn } from "./running.js";
 import { readSolution, siteModel, type SolutionInfo } from "./solution.js";
 import { MODEL_TOO_LARGE, StoreError } from "./store.js";
 import type { ZoningStore, ZoningAuthor, ZoningChange } from "./zoning.js";
+import { landNameOf, landPlaceOf } from "./zoning-file.js";
 import { SourceTracker } from "./source-watch.js";
 import { FreshnessTracker, type DueReason } from "./freshness.js";
 import { exportCall } from "./freshness-look.js";
@@ -70,6 +72,8 @@ import { SolutionLists } from "./app/solution-lists.js";
 import { ShowDesk } from "./app/show-desk.js";
 import { LookDesk } from "./app/look-desk.js";
 import { EditorJumpDesk, type EditorJumpInput, type EditorJumpResult } from "./app/editor-jump.js";
+import { FoldSwitch, foldRequest } from "./fold-setting.js";
+import type { PlanMap } from "./app/host.js";
 
 export {
   ACCEPT_DELAY_MS,
@@ -96,6 +100,8 @@ export class CodeCivitasServer {
   private readonly host: ServerHost = this.makeHost();
   // The parts of the server (`app/*.ts`): each owns its state and reads the others through `host`.
   private readonly planKeeper: PlanKeeper;
+  /** Whether each model file's city folds its pure data types (`fold-setting.ts`); its plans are kept by that key. */
+  private readonly folds: FoldSwitch;
   private readonly loader: CityLoader;
   private readonly comparisons: Comparisons;
   private readonly architectureRun: ArchitectureRun;
@@ -157,6 +163,8 @@ export class CodeCivitasServer {
   private live!: LiveCalls;
 
   constructor(private readonly options: ServerOptions = {}) {
+    // A program started by name (Git, the browser) is never looked up in the current folder (Windows).
+    hardenProgramStarts();
     // The first `toLocaleString` of a process loads the locale data (16 to 20 ms): here, not in the turn that shows
     // the first city.
     (0).toLocaleString("en-US");
@@ -188,6 +196,7 @@ export class CodeCivitasServer {
     }
     this.hub = new ViewHub({ serverVersion: SERVER_VERSION, ...(options.ackTimeoutMs !== undefined ? { ackTimeoutMs: options.ackTimeoutMs } : {}) });
     // The parts of the server, made before anything below can call them.
+    this.folds = new FoldSwitch(this.home);
     this.planKeeper = new PlanKeeper(this.host, options);
     this.loader = new CityLoader(this.host, this.hub, options);
     this.comparisons = new Comparisons(this.host, this.hub, options);
@@ -230,15 +239,31 @@ export class CodeCivitasServer {
     this.hub.resurveyHandler = (message, reply) => this.resurveyDesk.resurveyRequest(message, reply);
     this.hub.layerStyleHandler = (message, reply) => this.solutionDesk.layerStyleRequest(message, reply);
     this.hub.sceneryHandler = (message, reply) => this.solutionDesk.sceneryRequest(message, reply);
+    this.hub.foldHandler = (message, reply) =>
+      foldRequest(
+        {
+          shownPath: () => (this.hub.modelStore && !this.closed ? (this.loader.loadedFile?.path ?? null) : null),
+          folds: this.folds,
+          relayout: () => this.loader.relayout(),
+          publish: () => this.hub.setStatus({ ...this.hub.status }),
+          ...(options.log ? { log: options.log } : {}),
+        },
+        message,
+        reply,
+      );
     this.hub.exportPartsHandler = (message, reply) => this.solutionDesk.exportPartsRequest(message, reply);
     this.hub.domainRulesHandler = (message, reply) => void this.solutionDesk.domainRulesRequest(message, reply);
     this.hub.layerRulesHandler = (message, reply) => void this.solutionDesk.layerRulesRequest(message, reply);
-    this.hub.statusDecor = (status) => this.shareDesk.decorateStatus(this.zoningDesk.decorateStatus(this.solutionDesk.decorateStatus(status)));
+    this.hub.statusDecor = (status) => this.decorateFold(this.shareDesk.decorateStatus(this.zoningDesk.decorateStatus(this.solutionDesk.decorateStatus(status))));
     this.hub.shareHandler = (message, reply) => this.shareDesk.shareRequest(message, reply);
     this.hub.proposalHandler = (message, reply, viewId) => this.proposalDesk.proposalRequest(message, reply, viewId);
     this.tours = new TourPlayer({
       hub: this.hub,
       solutionDir: () => this.solution?.dir ?? this.hub.modelStore?.solutionDir ?? null,
+      landName: () => {
+        const key = this.solution?.path ?? this.hub.modelStore?.solutionKey ?? null;
+        return key === null ? null : landNameOf(key);
+      },
       report: (o) => this.showDesk.reportText(o),
       windowStarting: () => this.showDesk.windowStarting(),
       agent: () => this.hub.agent,
@@ -318,6 +343,21 @@ export class CodeCivitasServer {
     return this.options.home ?? join(homedir(), ".codecivitas");
   }
 
+  /**
+   * The data types of the model shown that its city can fold, and whether it does (`ModelStatus.dataTypes`); nothing
+   * for a model without any, every C# model among them.
+   */
+  private decorateFold(status: ModelStatus): ModelStatus {
+    const next: ModelStatus = { ...status };
+    delete next.dataTypes;
+    const store = this.hub.modelStore;
+    const path = this.loader.loadedFile?.path;
+    if (status.state !== "ready" || !store || !path || this.loader.loadedFile?.store !== store || !this.folds.offers(path)) return next;
+    const count = store.foldableTypes;
+    if (count > 0) next.dataTypes = { count, folded: this.folds.foldsAt(path) };
+    return next;
+  }
+
   /** The variables an AICB this server starts for a solution gets (way 2): where its footprint lines go. */
   trailEnvFor(solutionPath: string): Record<string, string> {
     if (!this.trail) return {};
@@ -349,7 +389,12 @@ export class CodeCivitasServer {
 
   // --- open --------------------------------------------------------------------------------------
 
-  async open(path: string): Promise<OpenResult> {
+  /**
+   * Opens a solution, a model file or a coverage file. `sourceDir` (`codecivitas <model> --source <folder>`): the folder
+   * the paths of a model file are relative to, for a model that names no solution file. Only who starts the command
+   * gives it: never the model, which is foreign data, and not `codecivitas_open`.
+   */
+  async open(path: string, options: { sourceDir?: string } = {}): Promise<OpenResult> {
     if (this.closed) throw new Error(CLOSED_TEXT);
     this.ensureHome();
     await this.endpoint.start();
@@ -362,6 +407,11 @@ export class CodeCivitasServer {
     const full = resolve(path);
     if (!existsSync(full)) throw new StoreError("not-found", `${full} does not exist`);
     const ext = extname(full).toLowerCase();
+    const sourceDir = options.sourceDir === undefined ? null : resolve(options.sourceDir);
+    if (sourceDir !== null) {
+      if (ext !== ".json") throw new StoreError("unsupported-file", "A source folder goes with a model file only; a solution has its own");
+      if (!statSync(sourceDir, { throwIfNoEntry: false })?.isDirectory()) throw new StoreError("not-found", `${sourceDir} is no folder`);
+    }
     // Another solution than before: the provider frees what it holds for the one before (AICB: close_session).
     const before = this.solution?.path;
     const samePath = (a: string, b: string) => (process.platform === "win32" || process.platform === "darwin" ? a.toLowerCase() === b.toLowerCase() : a === b);
@@ -374,8 +424,8 @@ export class CodeCivitasServer {
       this.live.reset(null);
       // A model file opened on its own keeps its own way in: no start check.
       this.startDesk.starts.opened(null);
-      this.loader.startWatch(full, null);
-      const loaded = await this.loader.load(full, null);
+      this.loader.startWatch(full, sourceDir);
+      const loaded = await this.loader.load(full, sourceDir);
       // Closed while the model worker built the city: nothing was shown.
       if (this.closed) throw new Error(CLOSED_TEXT);
       result = { url: this.url, status: this.hub.status };
@@ -392,7 +442,7 @@ export class CodeCivitasServer {
       this.trail?.watch(full);
       const modelPath = this.modelPathFor(full);
       const { source, projects } = siteModel(this.solution);
-      const site = layoutSite({ source, projects }, { plan: this.planKeeper.planFor(modelPath) });
+      const site = layoutSite({ source, projects }, { plan: this.planKeeper.planFor(this.folds.planKey(modelPath)) });
       this.hub.setStore(null);
       this.hub.broadcastUnderstood();
       this.hub.setSite({ type: "city", city: encodeCity(site) });
@@ -618,6 +668,11 @@ export class CodeCivitasServer {
       set lastAcceptance(v) { self.lastAcceptance = v; },
       get live() { return self.live; },
       modelPathFor: (...a) => self.modelPathFor(...a),
+      // A model file opened with its folder shares into that folder's repository, as a solution does into its own.
+      followLand: (key) => {
+        if (self.solution === null) self.shareDesk.follow(self.loader.watch?.solutionDir ? key : null);
+      },
+      landPlace: (key) => (key === null ? null : landPlaceOf(key, self.solution === null ? (self.loader.watch?.solutionDir ?? null) : null)),
       get modelSizeLimitBytes() { return self.modelSizeLimitBytes; },
       get modelWorker() { return self.modelWorker; },
       get planning() { return self.planning; },
@@ -660,13 +715,15 @@ export class CodeCivitasServer {
       workerFor: (...a) => self.comparisons.workerFor(...a),
       workerTakes: (...a) => self.comparisons.workerTakes(...a),
       // plan-keeper.ts
-      backupPlan: (...a) => self.planKeeper.backupPlan(...a),
-      keepPlan: (...a) => self.planKeeper.keepPlan(...a),
-      planFor: (...a) => self.planKeeper.planFor(...a),
-      readPlanAhead: (...a) => self.planKeeper.readAhead(...a),
-      get plans() { return self.planKeeper.plans; },
+      // By model path; the plan keeper keeps them by the key of the state of folding shown (`fold-setting.ts`).
+      backupPlan: (path, plan) => self.planKeeper.backupPlan(self.folds.planKey(path), plan),
+      keepPlan: (path, ...a) => self.planKeeper.keepPlan(self.folds.planKey(path), ...a),
+      planFor: (path) => self.planKeeper.planFor(self.folds.planKey(path)),
+      readPlanAhead: (path) => self.planKeeper.readAhead(self.folds.planKey(path)),
+      get plans() { return byPlanKey(self.planKeeper.plans, (path) => self.folds.planKey(path)); },
       readBackupPlan: (...a) => self.planKeeper.readBackupPlan(...a),
-      get resurveys() { return self.planKeeper.resurveys; },
+      get resurveys() { return byPlanKey(self.planKeeper.resurveys, (path) => self.folds.planKey(path)); },
+      get folds() { return self.folds; },
       // resurvey-desk.ts
       failResurvey: (...a) => self.resurveyDesk.failResurvey(...a),
       finishResurvey: (...a) => self.resurveyDesk.finishResurvey(...a),
@@ -796,9 +853,22 @@ export class CodeCivitasServer {
 function openInBrowser(url: string): void {
   // The URL is built by us (localhost, port, base64url one-time code); no user input reaches the shell.
   const [cmd, args] =
-    process.platform === "win32" ? ["rundll32", ["url.dll,FileProtocolHandler", url]] : process.platform === "darwin" ? ["open", [url]] : ["xdg-open", [url]];
+    process.platform === "win32" ? [windowsProgram("rundll32"), ["url.dll,FileProtocolHandler", url]] : [programPath(process.platform === "darwin" ? "open" : "xdg-open"), [url]];
   // Not fatal when it cannot start: the URL is part of the tool result.
   launchDetached(cmd, args);
 }
 
 const CLOSED_TEXT = "The CodeCivitas server is closed.";
+
+/** A map of the plan keeper read and written by model path, through the key of the state of folding (`planKey`). */
+function byPlanKey<V>(map: Map<string, V>, key: (path: string) => string): PlanMap<V> {
+  return {
+    get: (path) => map.get(key(path)),
+    set(path, value) {
+      map.set(key(path), value);
+      return map;
+    },
+    has: (path) => map.has(key(path)),
+    delete: (path) => map.delete(key(path)),
+  };
+}

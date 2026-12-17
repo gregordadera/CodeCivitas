@@ -1,13 +1,19 @@
-import type { Model } from "./model.js";
+import type { Edge, Model } from "./model.js";
 import { isDerivedId } from "./ids.js";
-import { expandMemberEdges } from "./member-edges.js";
+import { COMPACT_ROW_FAULT_TEXT, COMPACT_ROW_FAULTS, inspectMemberEdgesCompact, type CompactInspection, type CompactRows } from "./member-edges.js";
 
 /**
  * Conformance check for providers. Covers what JSON Schema cannot express:
  * unique IDs, resolvable references, consistent spans. Run it after schema validation.
  */
 
-export type IssueLevel = "error" | "warning";
+/**
+ * `error`: the file breaks the contract, and a reader may refuse it. `warning`: valid, but likely not what the provider
+ * meant; a reader copes with it. `info`: nothing is wrong; something a provider may want to know (a check that could
+ * not run, a part a reader would use and the file does not hold).
+ */
+export const ISSUE_LEVELS = ["error", "warning", "info"] as const;
+export type IssueLevel = (typeof ISSUE_LEVELS)[number];
 
 export interface Issue {
   level: IssueLevel;
@@ -17,7 +23,49 @@ export interface Issue {
   at: string;
 }
 
+/**
+ * How many issues of one code the checks of many rows name one by one (the compact member relations, the checks of
+ * `checkConformance`); one more issue of the code then says how many there are in all. A model of some million rows
+ * with one systematic fault would otherwise answer with some million issues.
+ */
+export const ISSUES_PER_CODE = 20;
+
+/** Collects issues of the many-row checks: the first `ISSUES_PER_CODE` of a code as they come, the rest counted. */
+export class IssueList {
+  private readonly counts = new Map<string, { level: IssueLevel; n: number }>();
+
+  constructor(readonly issues: Issue[] = []) {}
+
+  add(level: IssueLevel, code: string, at: string, message: string): void {
+    const c = this.counts.get(code);
+    if (!c) this.counts.set(code, { level, n: 1 });
+    else c.n++;
+    if ((c?.n ?? 1) <= ISSUES_PER_CODE) this.issues.push({ level, code, at, message });
+  }
+
+  /** Adds the lines for what was counted and not named; call once, after the last `add`. */
+  close(): Issue[] {
+    for (const [code, c] of this.counts) {
+      if (c.n > ISSUES_PER_CODE) this.issues.push({ level: c.level, code, at: "", message: `${c.n - ISSUES_PER_CODE} more of "${code}" (${c.n} in all); the first ${ISSUES_PER_CODE} are listed` });
+    }
+    this.counts.clear();
+    return this.issues;
+  }
+}
+
+/** What `checkModel` learned on its way that `checkConformance` builds on. */
+export interface ModelInspection {
+  issues: Issue[];
+  /** The compact member relations as they were looked at; null when the model has none, or its lists are missing. */
+  compact: CompactInspection | null;
+}
+
 export function checkModel(model: Model): Issue[] {
+  return inspectModel(model).issues;
+}
+
+/** `checkModel`, with what it found out about the compact member relations. */
+export function inspectModel(model: Model): ModelInspection {
   const issues: Issue[] = [];
   const err = (code: string, at: string, message: string) => issues.push({ level: "error", code, at, message });
   const warn = (code: string, at: string, message: string) => issues.push({ level: "warning", code, at, message });
@@ -32,7 +80,7 @@ export function checkModel(model: Model): Issue[] {
   for (const name of ["members", "memberEdges"]) {
     if (lists[name] !== undefined && !Array.isArray(lists[name])) err("missing-list", `/${name}`, `"${name}" of the model is no list`);
   }
-  if (issues.length > 0) return issues;
+  if (issues.length > 0) return { issues, compact: null };
 
   const seen = new Set<string>();
   const claim = (id: string, list: string, i: number) => {
@@ -92,15 +140,10 @@ export function checkModel(model: Model): Issue[] {
   model.members?.forEach((m, i) => memberIds.set(m.id, i));
   // The type edges by (from, to, kind), each end and kind as a number (`EdgeKeys`); those seen before are duplicates.
   const typeEdges = new EdgeKeys(model.edges, types, model.types.length);
-  // The compact form (a file as it was written) is checked like the long one; the server has expanded it before.
-  const compact = model.memberEdgesCompact === undefined ? null : expandMemberEdges(model.memberEdgesCompact, model.members);
-  if (compact) {
-    if (!model.members) err("member-edges-without-members", "/memberEdgesCompact", "memberEdgesCompact needs members");
-    else if (compact.edges === null) err("bad-member-edges-compact", "/memberEdgesCompact", `memberEdgesCompact cannot be read: ${compact.problem}`);
-    if (compact.dropped > 0) err("bad-member-edge-row", "/memberEdgesCompact/rows", `${compact.dropped} ${compact.dropped === 1 ? "row is" : "rows are"} not [from, to, kind, count, generatedCount?] with positions in members and kinds and a count of at least 1`);
-    if (model.memberEdges && compact.edges && compact.edges.length !== model.memberEdges.length) warn("member-edges-forms-differ", "/memberEdgesCompact", `memberEdgesCompact has ${compact.edges.length} ${compact.edges.length === 1 ? "relation" : "relations"}, memberEdges ${model.memberEdges.length}`);
-  }
-  const memberRows = model.memberEdges ?? compact?.edges ?? [];
+  // The compact form (a file as it was written) is checked like the long one, row by row and without turning a row
+  // into an edge; the server has expanded it before, so it never comes here with one.
+  const compact = model.memberEdgesCompact === undefined ? null : checkCompact(model, types, typeEdges, issues);
+  const memberRows = model.memberEdges ?? [];
   const memberEdges = new EdgeKeys(memberRows, memberIds, model.members?.length ?? 0);
   if (model.memberEdges && !model.members) err("member-edges-without-members", "/memberEdges", "memberEdges need members");
   memberRows.forEach((e, i) => {
@@ -128,7 +171,105 @@ export function checkModel(model: Model): Issue[] {
     if (typeEdges.duplicate[i]) err("duplicate-edge", `/edges/${i}`, `Edges must be aggregated per (from, to, kind)`);
   });
 
-  return issues;
+  return { issues, compact };
+}
+
+const rowsText = (rows: CompactRows): string => `${rows.count === 1 ? "row" : "rows"} ${rows.first.join(", ")}${rows.count > rows.first.length ? ", ..." : ""}`;
+
+/**
+ * The compact member relations of a file: what a reader leaves out (errors, as for the long form), relations that stand
+ * there twice, and per valid row what the long form is checked for (an edge to itself, a relation across types without
+ * its type edge). When the file holds the long form too, the two are compared relation by relation.
+ */
+function checkCompact(model: Model, types: ReadonlyMap<string, number>, typeEdges: EdgeKeys, issues: Issue[]): CompactInspection {
+  const list = new IssueList(issues);
+  const at = "/memberEdgesCompact";
+  const members = model.members;
+  const form = model.memberEdgesCompact as unknown as { kinds?: unknown };
+  const kinds: unknown[] = Array.isArray(form?.kinds) ? form.kinds : [];
+  // Per member the place of its type among the types, per kind its number among the kinds of the type edges.
+  const typeOf = new Int32Array(members?.length ?? 0).fill(-1);
+  members?.forEach((m, i) => (typeOf[i] = types.get(m?.type) ?? -1));
+  const kindOf = kinds.map((k) => (typeof k === "string" ? typeEdges.kindNumber(k) : -1));
+
+  // The long form beside it, by the same three positions: what the compact form must say again.
+  const long = model.memberEdges && members ? new LongForm(model.memberEdges, members, kinds) : null;
+
+  const seen = inspectMemberEdgesCompact(model.memberEdgesCompact, members, (row, from, to, kind, count, generated) => {
+    if (from === to) list.add("warning", "self-edge", `${at}/rows/${row}`, `Member edge from "${members![from]!.id}" to itself`);
+    const fromType = typeOf[from]!;
+    const toType = typeOf[to]!;
+    if (fromType >= 0 && toType >= 0 && fromType !== toType && !(kindOf[kind]! >= 0 && typeEdges.hasNumbers(fromType, toType, kindOf[kind]!))) {
+      list.add("warning", "member-edge-without-type-edge", `${at}/rows/${row}`, `No ${kinds[kind] as string} edge from "${model.types[fromType]!.id}" to "${model.types[toType]!.id}" for this member edge`);
+    }
+    long?.meet(from, to, kind, count, generated);
+  });
+  if (!members) list.add("error", "member-edges-without-members", at, "memberEdgesCompact needs members");
+  else if (seen.problem) list.add("error", "bad-member-edges-compact", at, `memberEdgesCompact cannot be read: ${seen.problem}`);
+  const dropped = seen.rows - seen.valid;
+  if (!seen.problem && dropped > 0) {
+    const why = COMPACT_ROW_FAULTS.filter((f) => seen.faults[f]).map((f) => `${seen.faults[f]!.count} with ${COMPACT_ROW_FAULT_TEXT[f]} (${rowsText(seen.faults[f]!)})`);
+    list.add("error", "bad-member-edge-row", `${at}/rows`, `${dropped} ${dropped === 1 ? "row is" : "rows are"} not [from, to, kind, count, generatedCount?] with positions in members and kinds and a count of at least 1: ${why.join("; ")}`);
+  }
+  if (seen.duplicates.count > 0) {
+    list.add("error", "duplicate-edge", `${at}/rows/${seen.duplicates.first[0]}`, `${seen.duplicates.count} ${seen.duplicates.count === 1 ? "row repeats" : "rows repeat"} the fromIndex, toIndex and kindIndex of a row before (${rowsText(seen.duplicates)}); member edges must be aggregated per (from, to, kind)`);
+  }
+  if (seen.duplicateKinds.length > 0) list.add("error", "duplicate-member-edge-kind", `${at}/kinds`, `kinds names ${seen.duplicateKinds.map((k) => `"${k}"`).join(", ")} more than once; rows of the same kind then no longer aggregate`);
+  if (seen.unsortedKinds) list.add("warning", "unsorted-member-edge-kinds", `${at}/kinds`, "kinds is not sorted (ordinal order); the same relations should always give the same file");
+  if (long && !seen.problem) {
+    const d = long.differences();
+    if (d.onlyCompact + d.onlyLong + d.otherNumbers > 0) {
+      list.add("warning", "member-edges-forms-differ", at, `memberEdgesCompact and memberEdges do not hold the same relations: ${d.onlyCompact} only in memberEdgesCompact, ${d.onlyLong} only in memberEdges, ${d.otherNumbers} with another count or generatedCount (a reader keeps memberEdges)`);
+    }
+  }
+  list.close();
+  return seen;
+}
+
+/** The long form of the member relations by the positions the compact form names, to compare the two. */
+class LongForm {
+  /** (from, to, kind) → count and generatedCount of the relation; removed when the compact form has met it. */
+  private readonly rows = new Map<number | string, [count: number, generated: number]>();
+  private readonly members: number;
+  private readonly kinds: number;
+  private onlyCompact = 0;
+  private otherNumbers = 0;
+  /** Relations of the long form that name a member or a kind the compact form cannot name. */
+  private unnamed = 0;
+
+  constructor(edges: readonly Edge[], members: Model["members"] & object, kinds: readonly unknown[]) {
+    this.members = Math.max(1, members.length);
+    this.kinds = Math.max(1, kinds.length);
+    const memberAt = new Map<string, number>();
+    members.forEach((m, i) => memberAt.set(m?.id, i));
+    const kindAt = new Map<unknown, number>();
+    kinds.forEach((k, i) => kindAt.set(k, i));
+    for (const e of edges) {
+      const from = memberAt.get(e?.from);
+      const to = memberAt.get(e?.to);
+      const kind = kindAt.get(e?.kind);
+      if (from === undefined || to === undefined || kind === undefined) this.unnamed++;
+      else this.rows.set(this.key(from, to, kind), [e.count, e.generatedCount ?? 0]);
+    }
+  }
+
+  private key(from: number, to: number, kind: number): number | string {
+    return this.members * this.members * this.kinds <= Number.MAX_SAFE_INTEGER ? (from * this.members + to) * this.kinds + kind : `${from},${to},${kind}`;
+  }
+
+  meet(from: number, to: number, kind: number, count: number, generated: number): void {
+    const key = this.key(from, to, kind);
+    const row = this.rows.get(key);
+    if (!row) this.onlyCompact++;
+    else {
+      if (row[0] !== count || row[1] !== generated) this.otherNumbers++;
+      this.rows.delete(key);
+    }
+  }
+
+  differences(): { onlyCompact: number; onlyLong: number; otherNumbers: number } {
+    return { onlyCompact: this.onlyCompact, onlyLong: this.rows.size + this.unnamed, otherNumbers: this.otherNumbers };
+  }
 }
 
 /**
@@ -200,6 +341,16 @@ class EdgeKeys {
   /** From and to are the same ID. */
   self(i: number): boolean {
     return this.from[i] === this.to[i];
+  }
+
+  /** The number of a kind among the kinds of the rows; -1 for a kind no row has. */
+  kindNumber(kind: string): number {
+    return this.kinds.get(kind) ?? -1;
+  }
+
+  /** `has` by the numbers of two known ends (their places in the list of IDs) and of a kind (`kindNumber`). */
+  hasNumbers(from: number, to: number, kind: number): boolean {
+    return this.keys.has(this.key(from, to, kind));
   }
 
   /** Whether a row has this from, to and kind. */

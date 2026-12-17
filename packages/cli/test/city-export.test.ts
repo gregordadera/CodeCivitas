@@ -7,13 +7,13 @@
 import { spawnSync } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir, userInfo } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { gunzipSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 import { TOUR_SCHEMA, type Model, type ServerMessage, type Tour, type ViewCapabilities } from "@codecivitas/core";
 import { parseArgs } from "../src/args.js";
-import { collectCity, exportHome, resolveTour } from "../src/city-data.js";
+import { collectCity, exportHome, exportTours, resolveTour, tourFolderOf } from "../src/city-data.js";
 import {
   CITY_DATA_SLOT,
   CITY_EXPORT_FORMAT,
@@ -35,7 +35,9 @@ import {
 import { ensureSample } from "../src/sample.js";
 import { settingsPathFor, SolutionSettings } from "../../server/src/settings.js";
 import { planPathFor } from "../../server/src/plans.js";
-import { zoningPathFor } from "../../server/src/zoning.js";
+import { zoningPathFor, ZoningStore } from "../../server/src/zoning.js";
+import { writeZoningFile, zoningFileText } from "../../server/src/zoning-file.js";
+import { solutionKeyOf } from "../../server/src/store.js";
 import { modelPathIn } from "../../server/src/app.js";
 import { helpText } from "../src/text.js";
 import { withUncertainReasons } from "../../server/src/details-facts.js";
@@ -55,6 +57,7 @@ describe("codecivitas city export: the command line", () => {
     expect(parseArgs(["city", "export"], terminal)).toEqual({ kind: "city-export", target: null, sample: false });
     expect(parseArgs(["city", "export", "src/Shop.sln", "--output", "shop.html"], terminal)).toEqual({ kind: "city-export", target: "src/Shop.sln", sample: false, output: "shop.html" });
     expect(parseArgs(["city", "export", "--sample"], terminal)).toEqual({ kind: "city-export", target: null, sample: true });
+    expect(parseArgs(["city", "export", "shop.model.json", "--source", "src/shop"], terminal)).toEqual({ kind: "city-export", target: "shop.model.json", sample: false, source: "src/shop" });
     for (const [args, message] of [
       [["city"], /needs what to do: codecivitas city export/],
       [["city", "import"], /Unknown city command "import"/],
@@ -67,6 +70,9 @@ describe("codecivitas city export: the command line", () => {
       [["city", "export", "--name", "x"], /--name does not go with "codecivitas city export"/],
       [["bookmarks", "export", "--output", "x.html"], /--output does not go with "codecivitas bookmarks export"/],
       [["city", "export", "--output"], /--output needs a value/],
+      [["city", "export", "--source", "src"], /--source goes with a model file: codecivitas city export path\/to\/x.model.json --source <folder>/],
+      [["city", "export", "Shop.sln", "--source", "src"], /--source goes with a model file/],
+      [["city", "export", "--sample", "--source", "src"], /--source does not go with --sample/],
     ] as const) {
       expect(parseArgs([...args], terminal)).toMatchObject({ kind: "error", message: expect.stringMatching(message) });
     }
@@ -316,6 +322,92 @@ describe("codecivitas city export: the city from a server", () => {
     expect(readFileSync(settingsPathFor(prepared.home, filter), "utf8")).toBe("settings of the filter");
     expect(existsSync(zoningPathFor(prepared.home, sln))).toBe(false);
     expect(existsSync(settingsPathFor(prepared.home, sln))).toBe(false);
+  }, 60_000);
+
+  /**
+   * A model and a class zoned as a post in the user's home under the key the user's server gives the model
+   * (`solutionKeyOf`), exported: the export's own server shows the class as a post.
+   */
+  const zonedExport = async (dir: string, source: (model: Model) => Model["source"], modelFile: (userHome: string) => string) => {
+    const model = JSON.parse(readFileSync(ensureSample(join(dir, "sample"), "test").model, "utf8")) as Model;
+    model.source = source(model);
+    const userHome = join(dir, "home");
+    const file = modelFile(userHome);
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, JSON.stringify(model));
+    const target = model.types.find((t) => t.kind === "class")!;
+    const key = solutionKeyOf(model, file, join(userHome, "models"));
+    ZoningStore.open(userHome, key).set({ id: target.id, name: target.qualifiedName, kind: target.kind }, { by: "user" }, { form: "post" });
+    const prepared = exportHome(join(dir, "export"), userHome, file);
+    const { city } = await collectCity({ home: prepared.home, model: prepared.model, solution: "x", example: false, version: "9.9.9", tours: [] });
+    return { key, form: city.details[target.id]!.zoning?.form?.value };
+  };
+
+  it("takes the zoning of a model without a solution of its own (TypeScript), kept under the model file", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "codecivitas-city-ts-zoning-"));
+    // A name, no path: the server keeps the model's zoning under the model file.
+    const { key, form } = await zonedExport(dir, (m) => ({ ...m.source, provider: "ecmascope", solution: "shop" }), () => join(dir, "repo", "shop.model.json"));
+    expect(key).toBe(resolve(dir, "repo", "shop.model.json"));
+    expect(form).toBe("post");
+  }, 120_000);
+
+  it("takes the zoning of a C# solution under the solution, as before", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "codecivitas-city-cs-zoning-"));
+    const sln = join(dir, "repo", "Shop.sln");
+    mkdirSync(dirname(sln), { recursive: true });
+    writeFileSync(sln, "");
+    const { key, form } = await zonedExport(dir, (m) => ({ ...m.source, solution: sln.replaceAll("\\", "/") }), (userHome) => modelPathIn(userHome, sln));
+    expect(key).toBe(sln.replaceAll("\\", "/"));
+    expect(form).toBe("post");
+  }, 120_000);
+
+  it("follows the zoning a source folder shares, as a window opened with --source does", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "codecivitas-city-source-"));
+    const model = JSON.parse(readFileSync(ensureSample(join(dir, "sample"), "test").model, "utf8")) as Model;
+    model.source = { ...model.source, provider: "ecmascope", solution: "shop" };
+    const modelFile = join(dir, "out", "shop.model.json");
+    mkdirSync(dirname(modelFile), { recursive: true });
+    writeFileSync(modelFile, JSON.stringify(model));
+    // The folder of the code shares a zoning for this land; the user's home has none of its own.
+    const target = model.types.find((t) => t.kind === "class")!;
+    const scratch = ZoningStore.open(join(dir, "scratch"), modelFile);
+    scratch.set({ id: target.id, name: target.qualifiedName, kind: target.kind }, { by: "user" }, { form: "post" });
+    const source = join(dir, "shop");
+    mkdirSync(source, { recursive: true });
+    writeZoningFile(source, zoningFileText(scratch.list(), "shop.model.json").text);
+    const userHome = join(dir, "home");
+    mkdirSync(userHome, { recursive: true });
+
+    const formOf = async (sourceDir?: string) => {
+      const prepared = exportHome(mkdtempSync(join(dir, "export-")), userHome, modelFile);
+      const { city } = await collectCity({ home: prepared.home, model: prepared.model, solution: "shop", example: false, version: "9.9.9", tours: [], ...(sourceDir ? { sourceDir } : {}) });
+      return city.details[target.id]!.zoning?.form?.value;
+    };
+    expect(await formOf(source)).toBe("post");
+    // Without the folder the export cannot know it, as a window opened without it.
+    expect(await formOf()).toBeUndefined();
+  }, 120_000);
+
+  it("takes the tours of the folder that are for this land, and leaves out those of another land", () => {
+    const dir = mkdtempSync(join(tmpdir(), "codecivitas-city-tours-"));
+    mkdirSync(join(dir, ".codecivitas", "tours"), { recursive: true });
+    const tour = (title: string, land?: string): Tour => ({ schema: TOUR_SCHEMA, title, lang: "en", level: "developer", origin: "human", ...(land ? { solutionName: land } : {}), stations: [{ text: "here", scene: { select: ["X"] } }] });
+    const put = (name: string, t: Tour) => writeFileSync(join(dir, ".codecivitas", "tours", `${name}.tour.json`), JSON.stringify(t));
+    put("all", tour("For every land"));
+    put("mine", tour("For the shop", "shop.model.json"));
+    put("other", tour("For the admin", "admin.model.json"));
+    const { tours } = exportTours(dir, "shop.model.json", []);
+    expect(tours.map((t) => t.tour.title).sort()).toEqual(["For every land", "For the shop"]);
+    expect(exportTours(null, "shop.model.json", []).tours).toEqual([]);
+  });
+
+  it("takes no tours from the folder it runs in for a model that names no solution file", () => {
+    const source = (solution: string) => ({ provider: "x", solution }) as Model["source"];
+    expect(tourFolderOf(source("shop"))).toBeNull();
+    expect(tourFolderOf(source("Shop.sln"))).toBeNull();
+    expect(tourFolderOf(source("//server/share/Shop.sln"))).toBeNull();
+    const sln = join(tmpdir(), "repo", "Shop.sln");
+    expect(tourFolderOf(source(sln))).toBe(dirname(sln));
   });
 
   it("shows the landscape and the layer direction the user chose for the solution", async () => {
@@ -382,6 +474,31 @@ describe.skipIf(!built)("codecivitas city export: the command", () => {
     expect(run(["--sample", "--output", "index.html"], home, dir)).toMatchObject({ status: 2, stderr: expect.stringContaining("is no city page of CodeCivitas") });
     expect(readFileSync(join(dir, "index.html"), "utf8")).toBe("<html>mine</html>");
     expect(readdirSync(dir).filter((f) => f.endsWith(".city.html"))).toEqual([]);
+  }, 120_000);
+
+  it("takes the tours of the folder a model file was opened with (--source), names no path of it and writes nothing there", () => {
+    const dir = mkdtempSync(join(tmpdir(), "codecivitas-city-export-"));
+    const home = join(dir, ".home");
+    const model = JSON.parse(readFileSync(ensureSample(join(dir, "sample"), "test").model, "utf8")) as Model;
+    model.source = { ...model.source, provider: "ecmascope", solution: "shop" };
+    writeFileSync(join(dir, "shop.model.json"), JSON.stringify(model));
+    const source = join(dir, "shop");
+    mkdirSync(join(source, ".codecivitas", "tours"), { recursive: true });
+    const typed = model.types.find((t) => t.kind === "class")!;
+    const tour = (title: string, land: string): Tour => ({ schema: TOUR_SCHEMA, title, lang: "en", level: "developer", origin: "human", solutionName: land, stations: [{ text: "here", scene: { select: [typed.qualifiedName] } }] });
+    writeFileSync(join(source, ".codecivitas", "tours", "mine.tour.json"), JSON.stringify(tour("The shop in five stops", "shop.model.json")));
+    writeFileSync(join(source, ".codecivitas", "tours", "other.tour.json"), JSON.stringify(tour("The admin", "admin.model.json")));
+    const before = readdirSync(source, { recursive: true }).sort();
+
+    const out = run(["shop.model.json", "--source", "shop", "--output", "shop.html"], home, dir);
+    expect(out.stderr).toBe("");
+    expect(out.status).toBe(0);
+    const city = cityOfPage(readFileSync(join(dir, "shop.html"), "utf8")) as { tours: { tour: Tour }[] };
+    expect(city.tours.map((t) => t.tour.title)).toEqual(["The shop in five stops"]);
+    expect(findTraces(city, machineNames([dir, source, home]))).toEqual([]);
+    expect(readdirSync(source, { recursive: true }).sort()).toEqual(before);
+
+    expect(run(["shop.model.json", "--source", "nowhere"], home, dir)).toMatchObject({ status: 2, stderr: expect.stringContaining("nowhere") });
   }, 120_000);
 
   it("carries no text of <ai> tags, also where the model repeats it as a stated responsibility or context", () => {

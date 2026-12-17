@@ -36,6 +36,7 @@ import {
   type StaleRestore,
   type DiagnosticsFile,
   type DiagnosticsVerdict,
+  type NarrowedAudit,
   type PackageAudit,
   type RefactorItem,
   type Vulnerability,
@@ -943,13 +944,32 @@ export function readVulnerabilities(raw: unknown): Vulnerability[] {
   return out;
 }
 
+/**
+ * `audit.narrowed` as objects: a project ID becomes {project}, an object keeps its level and mode when they are text.
+ * Entries without a project ID are dropped.
+ */
+function readNarrowed(raw: unknown): NarrowedAudit[] {
+  if (!Array.isArray(raw)) return [];
+  const out: NarrowedAudit[] = [];
+  for (const entry of raw) {
+    if (isText(entry)) out.push({ project: entry });
+    else if (isObject(entry) && isText(entry.project)) {
+      const n: NarrowedAudit = { project: entry.project };
+      if (isText(entry.level)) n.level = entry.level;
+      if (isText(entry.mode)) n.mode = entry.mode;
+      out.push(n);
+    }
+  }
+  return out;
+}
+
 /** `analyses.references.audit` (version 3), or null when the packages were not audited. */
 export function readPackageAudit(model: Pick<Model, "analyses">): PackageAudit | null {
   const r = model.analyses?.references;
   if (!isObject(r) || !isCount(r.version) || r.version < 3 || !isObject(r.audit)) return null;
   const a = r.audit;
   const ids = (v: unknown) => (Array.isArray(v) ? v.filter(isText) : []);
-  const out: PackageAudit = { notAudited: ids(a.notAudited), unknown: ids(a.unknown), noAuditData: ids(a.noAuditData), narrowed: ids(a.narrowed) };
+  const out: PackageAudit = { notAudited: ids(a.notAudited), unknown: ids(a.unknown), noAuditData: ids(a.noAuditData), narrowed: readNarrowed(a.narrowed) };
   if (isCount(a.audited)) out.audited = a.audited;
   if (isCount(a.vulnerablePackages)) out.vulnerablePackages = a.vulnerablePackages;
   if (isCount(a.unknownWithoutRestore)) out.unknownWithoutRestore = a.unknownWithoutRestore;

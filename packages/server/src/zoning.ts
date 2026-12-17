@@ -38,6 +38,8 @@ import { FOLLOWS_REPOSITORY, planKey, samePlan, setAsidePathOf, stageFile } from
 import {
   BUILDING_FORMS,
   formOfKey,
+  isPathName,
+  shortNameOfId,
   TYPE_KINDS,
   ZONE_PLACES,
   ZONE_RINGS,
@@ -316,8 +318,13 @@ function hasChoice(layer: Partial<ZoningLayer>): boolean {
   return FIELDS.some((f) => layer[f] !== undefined) || layer.keep === true;
 }
 
-/** The name the user knows a type by: the last part of its full name, without type parameters. */
+/**
+ * The name the user knows a type by: the last part of its full name, without type parameters. A name in path form
+ * ("@shop/web|src/orders/order.service", "…#OrderService") ends at its last "/", "#" or "|"; a dot there belongs to
+ * the file name.
+ */
 export function simpleName(name: string): string {
+  if (isPathName(name) || name.includes("/")) return shortNameOfId(name.includes("|") ? name : `|${name}`) ?? name.slice(name.lastIndexOf("|") + 1);
   let depth = 0;
   let plain = "";
   for (const c of name) {
@@ -787,7 +794,8 @@ export class ZoningStore {
       for (const t of types) {
         if (held.has(t.id)) continue;
         push(byQualified, t.qualifiedName, t);
-        push(bySimple, `${t.kind}|${simpleName(t.name)}`, t);
+        // A type in path form by its full name: its own `name` may carry its folder ("users · page").
+        push(bySimple, `${t.kind}|${simpleName(isPathName(t.qualifiedName) ? t.qualifiedName : t.name)}`, t);
       }
       const claims = new Map<string, ZoningEntry[]>();
       const choice = new Map<ZoningEntry, ZoningType>();

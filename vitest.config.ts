@@ -11,6 +11,6 @@ export default defineConfig({
   test: {
     include: ["packages/*/test/**/*.test.ts"],
     // Temporary files of a run go into one folder, which is removed afterwards.
-    globalSetup: ["./vitest.temp.ts"],
+    globalSetup: ["./vitest.cleanup-temp.ts"],
   },
 });

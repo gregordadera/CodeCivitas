@@ -12,6 +12,7 @@ import { layerStyleSection } from "../layer-style.js";
 import { dataState } from "../../ui/places.js";
 import { APPEARANCE_SETTINGS, appearanceChoice } from "../appearance.js";
 import { scenerySection } from "../scenery-choice.js";
+import { foldSection } from "../fold-choice.js";
 import { MOTION_SETTINGS, motionChoice, motionHint, motionSettingsLines, motionWord } from "../motion.js";
 import { GRAPHICS_SETTINGS, graphicsChoice, graphicsHint, graphicsSwitch } from "../graphics.js";
 import { localeVersion } from "../../i18n/i18n.js";
@@ -40,7 +41,7 @@ export function setupSettingsPanel(ctx: WindowContext): void {
   const renderSettingsPanel = () => {
     const level = graphicsLevel();
     const state = dataState(app.status, city(), app.loadedAt, Date.now(), analysisContext());
-    const key = `${JSON.stringify(analysisNow())}|${app.sceneries.scenery}${app.sceneries.asking}${app.sceneries.offerable}|${app.layerStyle}|${app.layerStyles.asking}|${JSON.stringify(app.codeFacts.exportParts)}${app.codeFacts.partAsked("testedBy")}${app.codeFacts.partAsked("diagnostics")}${app.status.way ?? ""}${app.status.freshness?.running ?? ""}|${app.codeFacts.version}|${appearance.setting}|${appearance.appearance}|${graphics.setting}|${level}|${state.text}|${app.status.solution}|${app.status.revision}|${language.setting}|${localeVersion()}|${viewSetting.setting}|${app.map2d}|${app.live.afterSave}|${motion.setting}|${motion.reduced}|${motion.systemReduced}|${ctx.motionSystem}`;
+    const key = `${JSON.stringify(analysisNow())}|${app.sceneries.scenery}${app.sceneries.asking}${app.sceneries.offerable}|${app.layerStyle}|${app.layerStyles.asking}|${JSON.stringify(app.status.dataTypes ?? null)}${app.folds.asking}${app.folds.note ?? ""}|${JSON.stringify(app.codeFacts.exportParts)}${app.codeFacts.partAsked("testedBy")}${app.codeFacts.partAsked("diagnostics")}${app.status.way ?? ""}${app.status.freshness?.running ?? ""}|${app.codeFacts.version}|${appearance.setting}|${appearance.appearance}|${graphics.setting}|${level}|${state.text}|${app.status.solution}|${app.status.revision}|${language.setting}|${localeVersion()}|${viewSetting.setting}|${app.map2d}|${app.live.afterSave}|${motion.setting}|${motion.reduced}|${motion.systemReduced}|${ctx.motionSystem}`;
     rebuild("settings", key + String(ctx.autoTilt) + String(singleKeysOn()), (body) => {
       section(body, w("appearance"));
       body.append(radios(w("appearance"), APPEARANCE_SETTINGS.map((s) => ({ text: appearanceChoice(s, appearance.system), on: s === appearance.setting, title: s === "auto" ? w("appearanceAutoHint") : s === "light" ? w("appearanceLightHint") : w("appearanceDarkHint"), pick: () => appearance.set(s) }))));
@@ -50,6 +51,14 @@ export function setupSettingsPanel(ctx: WindowContext): void {
       body.append(radios(sc.title, sc.options.map((o) => ({ text: o.label, on: o.on, title: `${o.label}: ${o.line}`, disabled: o.disabled, pick: () => void (app.sceneries.choose(o.scenery) && ctx.renderPanel()) }))));
       body.append(para(sc.intro, "muted"));
       if (sc.note) body.append(para(sc.note, app.sceneries.asking ? "muted busy" : "muted"));
+      // Data types of a land of modules: folded into the building of their file or buildings of their own.
+      const fs = foldSection(app.status, app.folds);
+      if (fs) {
+        section(body, fs.title);
+        body.append(radios(fs.title, fs.options.map((o) => ({ text: o.label, on: o.on, title: `${o.label}: ${o.line}`, disabled: o.disabled, pick: () => void (app.folds.choose(o.fold, app.status) && ctx.renderPanel()) }))));
+        body.append(para(fs.intro, "muted"));
+        if (fs.note) body.append(para(fs.note, app.folds.asking !== null ? "muted busy" : "muted"));
+      }
       // Motion: whether cars, people and the camera move by themselves. While the system asks for less, it says so here.
       section(body, motionWord());
       body.append(radios(motionWord(), MOTION_SETTINGS.map((s) => ({ text: motionChoice(s, motion.systemReduced), on: s === motion.setting, title: motionHint(s), pick: () => motion.set(s) }))));

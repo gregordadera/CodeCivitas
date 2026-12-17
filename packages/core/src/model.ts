@@ -77,6 +77,13 @@ export interface ModelSource {
   refactorLimit?: number;
   /** A stamp of the build inputs (restore output, build files) the analysis read, e.g. "b1:" and 16 hex digits. */
   buildInputs?: string;
+  /**
+   * The version of the provider's public rules that map code to projects, types, members and IDs: an integer from 1. It
+   * rises exactly when the same code would get other IDs or be split otherwise (new optional fields and analyses do not
+   * raise it), and it goes into `revision`. Absent: not said (a provider without published mapping rules), not 1. Two
+   * analyses of one land with different versions differ in their mapping, not (only) in their code.
+   */
+  mappingVersion?: number;
 }
 
 /** A source file the analysis read, with its fingerprint. */
@@ -102,6 +109,12 @@ export interface Project {
   isTest: boolean;
   /** `false` for projects the provider could not analyse (e.g. VB, F#). They have no types. */
   analyzed: boolean;
+  /**
+   * The programming language of the project's code, as one lower-case word: `csharp`, `vb`, `fsharp`, `java`, `kotlin`,
+   * `typescript`, `javascript`, `python`, `go`, `rust`, `cpp`. Absent: the provider does not say. It tells a reader how
+   * to read names, signatures and `nativeKind`; nothing is derived from it.
+   */
+  language?: string;
   targetFrameworks?: string[];
   /** What the project builds. Present with `include: ["usage"]`. */
   outputKind?: "exe" | "library" | "test";
@@ -252,9 +265,23 @@ export interface PackageAudit {
   noAuditData?: string[];
   /** AICB 0.5.530.213: how many of `unknown` were never restored (no restore output at all). */
   unknownWithoutRestore?: number;
-  narrowed?: string[];
+  /**
+   * Audited projects whose audit was narrowed (a level above low, or a mode other than all): project IDs, or objects
+   * with the values read (AICB since 0.5.530.212). `readPackageAudit` gives objects only.
+   */
+  narrowed?: (string | NarrowedAudit)[];
   vulnerablePackages?: number;
   bySeverity?: Partial<Record<VulnerabilitySeverity, number>>;
+}
+
+/** A project whose package audit was narrowed, with the settings read; absent: not recorded. */
+export interface NarrowedAudit {
+  /** The project ID. */
+  project: string;
+  /** The lowest severity the audit reports (NuGetAuditLevel), as read, such as "moderate". */
+  level?: string;
+  /** Which packages the audit covers (NuGetAuditMode), as read, such as "direct". */
+  mode?: string;
 }
 
 export const TYPE_KINDS = ["class", "struct", "interface", "enum", "record", "recordStruct", "delegate"] as const;
@@ -315,6 +342,12 @@ export interface TypeNode {
   /** The name the provider's own tools accept. The LLM passes it on to the provider. */
   qualifiedName: string;
   kind: TypeKind;
+  /**
+   * What the language itself calls this, where `kind` is only the nearest of the known kinds: "trait" (kind
+   * `interface`), "object" or "module" (kind `class`), "union" (kind `enum`), "type alias". Shown as written; absent
+   * when `kind` says it all.
+   */
+  nativeKind?: string;
   access: Access;
   /** Free list, known values: abstract, sealed, static, partial, readonly, ref. */
   modifiers?: string[];
@@ -420,12 +453,23 @@ export const MEMBER_KINDS = [
 ] as const;
 export type MemberKind = (typeof MEMBER_KINDS)[number];
 
+/**
+ * `nativeKind` of a type or member as the provider wrote it (`module`, `type alias`, `function` …), when it wrote one:
+ * the language's own word beside the kind of the format. Cut at 40 characters, like any text of a model shown as a word.
+ * Every message that names a member takes it from here, so lists and chips say the same word.
+ */
+export function nativeKindOf(x: { nativeKind?: unknown }): { nativeKind?: string } {
+  return typeof x.nativeKind === "string" && x.nativeKind.trim() !== "" ? { nativeKind: x.nativeKind.trim().slice(0, 40) } : {};
+}
+
 export interface Member {
   id: string;
   /** ID of the declaring type. */
   type: string;
   name: string;
   kind: MemberKind;
+  /** What the language itself calls this, where `kind` is only the nearest of the known kinds: "function", "getter", "initializer". */
+  nativeKind?: string;
   access: Access;
   modifiers?: string[];
   /** Index into `files` of the declaring type, `null` if unknown. */
@@ -706,7 +750,38 @@ export interface Analyses {
   insights?: InsightsAnalysis;
   /** HTTP routes (`include: ["routes"]`, AICB 0.5.530.215). */
   routes?: RoutesAnalysis;
+  /** Outgoing HTTP calls (`include: ["httpCalls"]`): the counterpart of `routes` in the code that calls. */
+  httpCalls?: HttpCallsAnalysis;
 }
+
+/** The analyses a model can carry under `analyses`, by their names. Readers ignore one they do not know. */
+export const ANALYSES = [
+  "notes",
+  "usage",
+  "references",
+  "roles",
+  "layers",
+  "generated",
+  "edges",
+  "members",
+  "fingerprints",
+  "tests",
+  "summaries",
+  "semantics",
+  "cycles",
+  "returnsSemantic",
+  "attributes",
+  "testedBy",
+  "refactorPriority",
+  "diagnostics",
+  "effects",
+  "lifecycle",
+  "injection",
+  "insights",
+  "routes",
+  "httpCalls",
+] as const satisfies readonly (keyof Analyses)[];
+export type AnalysisName = (typeof ANALYSES)[number];
 
 // ---------------------------------------------------------------------------------------------
 // AICB 0.5.530.215: effects, lifecycle, injection, insights, routes. Every vocabulary is open:
@@ -865,6 +940,13 @@ export interface InsightsAnalysis {
   profile?: { id?: string; name?: string; source?: string; thresholds?: Record<string, number> };
   /** `read`: the states come from the provider's triage; `notRead`: no triage was read and every line is open. */
   triage?: "read" | "notRead" | (string & {});
+  /**
+   * With `triage: "read"`: whether the provider's triage store knows the solution, so that what was dismissed or
+   * suppressed there could apply. `false`: the triage was read and holds nothing for this solution, so every line is
+   * open for that reason, not because someone looked. Absent: not said.
+   */
+  solutionKnown?: boolean;
+  /** `live`: analysed in this run; `recalled`: taken from a stored session. */
   session?: string;
   states?: string[];
   severities?: string[];
@@ -879,6 +961,11 @@ export interface InsightsAnalysis {
   bySeverity?: Record<string, number>;
   byState?: Record<string, number>;
   producers?: InsightProducer[];
+  /**
+   * The IDs of producers that failed in this run: their findings are missing. A type without a line of such a producer
+   * was not found clean by it. Absent: none failed.
+   */
+  degradedProducers?: string[];
   limits?: string[];
 }
 
@@ -893,10 +980,13 @@ export interface InsightProducer {
   unplaced?: number;
 }
 
-/** Known sources of a route. */
-export const ROUTE_SOURCES = ["controller", "minimalApi"] as const;
+/**
+ * Known sources of a route: `controller` a method of a controller class, `minimalApi` a call that maps an address onto
+ * a handler, `routeHandler` a handler file of a file-based router.
+ */
+export const ROUTE_SOURCES = ["controller", "minimalApi", "routeHandler"] as const;
 export type KnownRouteSource = (typeof ROUTE_SOURCES)[number];
-/** Known handlers of a minimal-API route. */
+/** Known handlers of a route that a call maps. */
 export const ROUTE_HANDLERS = ["method", "lambda", "other"] as const;
 /** Where a route's authorization is stated: on the action or its type (attributes), on the Map call or its group. */
 export const ROUTE_AUTHORIZATION_SOURCES = ["member", "type", "route", "group"] as const;
@@ -916,17 +1006,29 @@ export interface Route {
   template?: string;
   /** Without `template`: the source text of the argument that is no constant. */
   templateExpression?: string;
-  /** `false`: a group the call is mapped on was not followed, so a prefix may be missing. */
+  /** `false`: an outer part (a group the call is mapped on, a parent router) was not followed, so a prefix may be missing. */
   prefixKnown?: boolean;
-  /** The action or the handler method (member ID), and the controller (type ID). */
+  /**
+   * The ID this route has in the API description of the service (OpenAPI), exactly as written there. Only where the
+   * provider knows it. Compared with the `operationId` of an outgoing call (`HttpCall`).
+   */
+  operationId?: string;
+  /** The name of the route as the framework knows it. Shown; never compared on its own. */
+  name?: string;
+  /**
+   * The action or the handler method (member ID), and the type the route belongs to (type ID): the controller or the
+   * module of handlers that answers at this address. Usually that type declares the member. Where several types answer
+   * with a member they inherit, a provider may write one entry per concrete type: `type` is then the concrete type
+   * and `member` the inherited member of its base type. No reader may assume that `member` lies in `type`.
+   */
   member?: string;
   type?: string;
-  /** The action's declaration or the Map call. */
+  /** The action's declaration or the call that maps the route. */
   file?: string;
   line?: number;
-  /** Minimal API: `method`, `lambda` or `other`. */
+  /** Where a call maps the route, how its handler is written: `method`, `lambda` or `other`. */
   handler?: string;
-  /** Absent: no attribute or call states it, which does not mean open. */
+  /** Absent: nothing the analysis read states it, which does not mean open. */
   authorization?: RouteAuthorization;
 }
 
@@ -936,6 +1038,8 @@ export interface RoutesAnalysis {
   total?: number;
   controller?: number;
   minimalApi?: number;
+  /** Routes per source word, every one; for frameworks `controller` and `minimalApi` do not name. */
+  bySource?: Record<string, number>;
   /** Public methods of controllers without a route template: reached through conventional routing only. */
   conventionalActions?: number;
   /** `read`, or `notRun` (a recalled session: only controller routes are listed). */
@@ -945,6 +1049,53 @@ export interface RoutesAnalysis {
   cap?: number;
   meaning?: string;
   items?: Route[];
+  limits?: string[];
+}
+
+/**
+ * Known kinds of client of an outgoing HTTP call: `fetch`, `xhr`, `httpClient` a client object of the platform or
+ * framework (Angular's `HttpClient`, .NET's), `axios`, `generated` the call stands in a generated client, `other`.
+ */
+export const HTTP_CLIENTS = ["fetch", "xhr", "httpClient", "axios", "generated", "other"] as const;
+export type KnownHttpClient = (typeof HTTP_CLIENTS)[number];
+
+/**
+ * One place in the code that sends an HTTP request (`include: ["httpCalls"]`): where verb and address are named. In a
+ * generated client that is the generated method that sends the request; who calls that method is in the relations.
+ */
+export interface HttpCall {
+  client: KnownHttpClient | (string & {});
+  /** The HTTP method where it is a constant, upper case; the default of the API counts as one. */
+  verb?: string;
+  /** Without `verb`: the source text of the expression that gives the method. */
+  verbExpression?: string;
+  /**
+   * The address as far as it is constant: constant parts joined, the others as placeholders the way the code writes
+   * them (`/api/orders/${id}`). A constant base address the provider followed stands in front.
+   */
+  path?: string;
+  /** Without `path`: the source text of the expression that gives the address. */
+  pathExpression?: string;
+  /** `false`: something may stand before the path that the analysis did not follow (a base address, an interceptor). */
+  baseKnown?: boolean;
+  /** With a generated client: the ID of the operation as the API description writes it, read, never guessed. */
+  operationId?: string;
+  /** The member that makes the call (member ID), and the type the call stands in (type ID). */
+  member?: string;
+  type?: string;
+  file?: string;
+  line?: number;
+}
+
+export interface HttpCallsAnalysis {
+  version: number;
+  /** Every call, also those beyond `cap`. */
+  total?: number;
+  cap?: number;
+  /** Calls per client word, every one. */
+  byClient?: Record<string, number>;
+  meaning?: string;
+  items?: HttpCall[];
   limits?: string[];
 }
 

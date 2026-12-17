@@ -80,6 +80,15 @@ export class SolutionSettings {
   }
 
   /**
+   * Whether the city folds its pure data types into the building of their file (`konzept/19`, B0e); true while
+   * nobody chose. Only a land of modules has such types; the layout reads it as `LayoutOptions.fold`.
+   */
+  get foldDataTypes(): boolean {
+    this.fresh();
+    return this.raw?.foldDataTypes !== false;
+  }
+
+  /**
    * The parts of the analysis written only on request: the tests per building and the compiler
    * diagnostics; and the relations between members also for a model too large with them; the
    * findings of the insight producers. All off when none was set.
@@ -189,6 +198,18 @@ export class SolutionSettings {
       const now = this.analysisConfirmed;
       if (now && now.by === confirmed.by && now.modelTime === confirmed.modelTime) return false;
       const next: Record<string, unknown> = { ...(this.raw ?? {}), schema: SETTINGS_SCHEMA, solution: this.solution, analysisConfirmed: { by: confirmed.by, at: confirmed.at, modelTime: confirmed.modelTime } };
+      this.file.write(JSON.stringify(next, null, 2) + "\n");
+      this.raw = next;
+      return true;
+    });
+  }
+
+  /** Sets whether the city folds its data types and writes the file. Returns false when it was that already. */
+  setFoldDataTypes(fold: boolean): boolean {
+    return this.file.locked(() => {
+      this.fresh();
+      if (this.foldDataTypes === fold) return false;
+      const next: Record<string, unknown> = { ...(this.raw ?? {}), schema: SETTINGS_SCHEMA, solution: this.solution, foldDataTypes: fold };
       this.file.write(JSON.stringify(next, null, 2) + "\n");
       this.raw = next;
       return true;

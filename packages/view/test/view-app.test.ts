@@ -3315,3 +3315,58 @@ describe("ViewApp: the rest of its surface", () => {
     });
   });
 });
+
+describe("ViewApp: a component and its template (EcmaScope, Angular)", () => {
+  const ng = JSON.parse(readFileSync(new URL("../../core/test/fixtures/ng-shop/ng.model.json", import.meta.url), "utf8")) as Model;
+  const COMPONENT = "t:@shop/admin|src/app/orders/order-list.component#OrderListComponent";
+  const TEMPLATE = "m:@shop/admin|src/app/orders/order-list.component#OrderListComponent.~template";
+  const OPEN = "m:@shop/admin|src/app/orders/order-list.component#OrderListComponent.open";
+  const TS = "apps/admin/src/app/orders/order-list.component.ts";
+  const HTML = "apps/admin/src/app/orders/order-list.component.html";
+  const hit = { kind: "method" as const, access: "public" as const };
+  /** The component as the server describes it: the code first, its template second (here also the longer file). */
+  const details: TypeDetails = {
+    id: COMPONENT,
+    qualifiedName: "@shop/admin|src/app/orders/order-list.component#OrderListComponent",
+    kind: "class",
+    access: "public",
+    modifiers: [],
+    files: [
+      { path: TS, start: 4, end: 14 },
+      { path: HTML, start: 1, end: 80 },
+    ],
+    metrics: { loc: 91, members: 2 },
+    members: [
+      { ...hit, id: OPEN, name: "open", file: 0, start: 11, end: 13, loc: 3 },
+      { ...hit, id: TEMPLATE, name: "~template", nativeKind: "template", file: 1, start: 1, end: 80, loc: 80 },
+    ],
+    counts: { incoming: 0, outgoing: 0 },
+  };
+  function ngSetup() {
+    const bridge = new FakeBridge();
+    const app = new ViewApp(bridge, new FakeRenderer(), { ackWaitMs: 3000 });
+    void app.start();
+    bridge.receive({ type: "hello", protocol: PROTOCOL, serverVersion: "test", viewId: "v1", generation: 1 });
+    bridge.receive({ type: "model.status", status: { state: "ready", solution: "ng-shop" } });
+    bridge.receive({ type: "city", city: encodeCity(buildCity(ng).city) });
+    bridge.receive({ type: "details", requestId: "d1", details });
+    return { bridge, app };
+  }
+
+  it("opens the building at its code, the template at its member, the .html as the second file", () => {
+    const { bridge, app } = ngSetup();
+    expect(app.indexOf(COMPONENT)).toBeGreaterThan(0);
+    app.openCode(COMPONENT);
+    // The main file is the first: the request names no other.
+    expect(bridge.last("source.request")).toMatchObject({ id: COMPONENT });
+    expect(bridge.last("source.request")!.file).toBeUndefined();
+    // A click on ~template asks for the member: the server answers with its file, the .html, at its lines.
+    app.openCode(TEMPLATE);
+    expect(bridge.last("source.request")).toMatchObject({ id: TEMPLATE });
+    expect(bridge.last("source.request")!.file).toBeUndefined();
+    expect(app.scene.open).toEqual({ symbol: TEMPLATE });
+    // The tab of the second file.
+    app.openCode(COMPONENT, { file: 1 });
+    expect(bridge.last("source.request")).toMatchObject({ id: COMPONENT, file: 1 });
+  });
+});

@@ -12,7 +12,7 @@ import { MemberIndex } from "./proposal-member.js";
 import { AnalysisChain, ApproximationChain, type ChainRule } from "./proposal-preview-chain.js";
 import { csr, key2, LevelGraph, neighboursOf, SEP, type Csr } from "./proposal-preview-graph.js";
 import { compareLabels, compareStrings } from "./text.js";
-import { BuildingForm, classifyBuilding, isUiProject } from "./townscape.js";
+import { BuildingForm, classifyBuilding, isUiProject, staticForForm } from "./townscape.js";
 import { readUsage, type UsageReading } from "./usage.js";
 
 /** Forms the lens does not count: nothing refers to them by design (`unused.ts`). */
@@ -255,7 +255,7 @@ export class WorkspaceBase implements EffectBase {
           kind: t.kind,
           name: t.name,
           role: t.role,
-          isStatic: t.modifiers?.includes("static") === true,
+          isStatic: staticForForm(t),
           inTest: false,
           inUi: ui[this.projectIndex.get(t.project)!] === true,
         }).form;

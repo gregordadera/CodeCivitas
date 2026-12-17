@@ -14,7 +14,9 @@
  */
 
 import {
+  memberShortOfId,
   NodeKind,
+  pathMemberRef,
   plainLine,
   shortTypeName,
   type CityPackage,
@@ -228,6 +230,8 @@ function memberFactLines(f: MemberFacts, callers = true): string[] {
 
 /** "InvoiceService.Issue(Order)" from "Shop.Billing.InvoiceService.Issue(Order)": the type by its simple name. */
 export function memberShort(qualified: string): string {
+  const path = memberShortOfId(qualified);
+  if (path !== null) return plainLine(`${path}${pathMemberRef(qualified)!.params}`, 160);
   const open = qualified.indexOf("(");
   const head = open < 0 ? qualified : qualified.slice(0, open);
   const dot = head.lastIndexOf(".");
@@ -529,6 +533,8 @@ export interface FloorTarget {
   id: string;
   name: string;
   kind: MemberKind;
+  /** The language's own word for the member where the provider wrote one ("function"). */
+  nativeKind?: string;
   /** Simple name of the type, e.g. "InvoiceService". */
   typeName: string;
 }

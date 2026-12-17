@@ -10,7 +10,7 @@ import { open, readFile } from "node:fs/promises";
 import { basename } from "node:path";
 import { outdatedPlan, type CityPlan } from "@codecivitas/core";
 import { jsonSteps } from "../model-text.js";
-import { adoptLegacyPlan, isPlan, planPathFor, readPlan, samePlan, writePlan, writePlanText, type OldRulesPlan } from "../plans.js";
+import { adoptLegacyPlan, isPlan, ofPlanKey, planPathFor, readPlan, samePlan, writePlan, writePlanText, type OldRulesPlan } from "../plans.js";
 import { fileStamp } from "../home-file.js";
 import { backupPathsFor, copyPlanToBackup, planHash, readMeta, writeBackupPlan } from "../resurvey.js";
 import { nextTurn, runSteps, StepsStopped } from "../slices.js";
@@ -21,6 +21,10 @@ import type { ServerHost } from "./host.js";
 /** What this part reads and calls of the server and its other parts (`host.ts`). */
 export type PlanKeeperHost = Pick<ServerHost, "closed" | "home" | "resurveying"> & Partial<Pick<ServerHost, "relaidByNewRules">>;
 
+/**
+ * The model paths of the plan keeper are plan keys (`planKey` in `plans.ts`): the server passes the key of the state of
+ * folding shown (`fold-setting.ts`), so a folded city continues a plan of its own.
+ */
 export class PlanKeeper {
   constructor(private readonly host: PlanKeeperHost, private readonly options: ServerOptions) {}
 
@@ -155,7 +159,7 @@ export class PlanKeeper {
 
   /** The stamp of a plan file another CodeCivitas wrote since this run last read or wrote it, when `planFromOther` reads it; else null. */
   private otherStamp(modelPath: string, file: string): string | null {
-    if (!this.planStamps.has(file) || this.planWrites.has(file) || this.host.resurveying?.path === modelPath) return null;
+    if (!this.planStamps.has(file) || this.planWrites.has(file) || this.host.resurveying?.path === ofPlanKey(modelPath).modelPath) return null;
     const stamp = fileStamp(file);
     return stamp === null || stamp === this.planStamps.get(file) ? null : stamp;
   }
@@ -247,7 +251,7 @@ export class PlanKeeper {
   private keptOldRules(modelPath: string, kept: OldRulesPlan, was: CityPlan | undefined): void {
     const rules = kept.metric !== undefined ? `metric ${kept.metric}` : kept.schema !== undefined ? `schema ${kept.schema}` : "no plan of this version";
     this.options.log?.(`city plan: the plan file held a plan of other layout rules (${rules}); the city was laid out anew, the old plan is kept as ${basename(kept.path)}`);
-    this.host.relaidByNewRules?.(modelPath, kept, outdatedPlan(was) !== null);
+    this.host.relaidByNewRules?.(ofPlanKey(modelPath).modelPath, kept, outdatedPlan(was) !== null);
   }
 
   /** Waits until every plan kept is in its file and no plan file is read ahead any more (tests, `close`). */

@@ -9,6 +9,8 @@ import { ZONING_FILE } from "@codecivitas/server";
 export interface ZoningExportResult {
   /** How the folder of the solution is named to the user (as typed, or "."). */
   shown: string;
+  /** The file written, relative to the folder ("/"-separated); `ZONING_FILE` when absent. */
+  file?: string;
   districts: number;
   types: number;
   /** Entries of types the comparison of two analyses saw go: not exported. */
@@ -24,13 +26,16 @@ export interface ZoningExportResult {
 /** "1 district" / "2 districts". */
 const count = (n: number, word: string) => `${n.toLocaleString("en-US")} ${word}${n === 1 ? "" : "s"}`;
 
-/** The file as the user finds it: relative to the folder named, "/"-separated. */
-export function zoningFileShown(shown: string): string {
-  return `${shown === "." ? "" : `${shown.replace(/[\\/]+$/, "").replace(/\\/g, "/")}/`}${ZONING_FILE}`;
+/**
+ * The file as the user finds it: relative to the folder named, "/"-separated. `file`: the land's own file when the
+ * folder's is another land's (`zoningFileToWrite`).
+ */
+export function zoningFileShown(shown: string, file: string = ZONING_FILE): string {
+  return `${shown === "." ? "" : `${shown.replace(/[\\/]+$/, "").replace(/\\/g, "/")}/`}${file}`;
 }
 
 export function zoningExportText(r: ZoningExportResult): string[] {
-  const file = zoningFileShown(r.shown);
+  const file = zoningFileShown(r.shown, r.file);
   const what = [r.districts > 0 ? count(r.districts, "district") : "", r.types > 0 ? count(r.types, "type") : ""].filter(Boolean).join(" and ");
   const lines = [r.changed ? `Wrote ${file}: ${what}.` : `${file} is up to date: ${what}.`];
   if (r.lost > 0) lines.push(`  Left out: ${r.lost.toLocaleString("en-US")} ${r.lost === 1 ? "entry" : "entries"} of types that are gone from the code.`);

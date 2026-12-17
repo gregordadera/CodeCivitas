@@ -8,7 +8,12 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import {
+  CAMERA_DISTANCES,
+  CAMERA_TRANSITIONS,
   EDGE_KINDS,
+  FOCUS_DEPTH_MAX,
+  FOCUS_DIRECTIONS,
+  FOCUS_RESTS,
   HEALTH_VIEWS,
   LENS_METRICS,
   LENSES,
@@ -39,10 +44,10 @@ const sceneShape = {
   healthView: z.enum(HEALTH_VIEWS).optional(),
   focus: z
     .object({
-      direction: z.enum(["in", "out", "both"]),
-      depth: z.number().int().min(1).max(5),
+      direction: z.enum(FOCUS_DIRECTIONS),
+      depth: z.number().int().min(1).max(FOCUS_DEPTH_MAX),
       kinds: z.array(z.enum(EDGE_KINDS)).optional(),
-      rest: z.enum(["dim", "isolate"]),
+      rest: z.enum(FOCUS_RESTS),
     })
     .optional()
     // The bound in words too: some hosts (Codex) drop minimum and maximum from the schema the model sees.
@@ -50,8 +55,8 @@ const sceneShape = {
   camera: z
     .object({
       frame: z.array(ref).max(50).describe("Symbols that must be in view; [] = whole solution."),
-      distance: z.enum(["land", "city", "district", "building", "close"]).optional(),
-      transition: z.enum(["fly", "cut"]).optional(),
+      distance: z.enum(CAMERA_DISTANCES).optional(),
+      transition: z.enum(CAMERA_TRANSITIONS).optional(),
     })
     .optional(),
   open: z
@@ -96,12 +101,13 @@ export function agentLabel(clientName: string | undefined, title?: string): stri
  * the tools, the rule on deleting and the recipe resources come first; a test keeps them within that start.
  */
 export const SERVER_INSTRUCTIONS =
-  "CodeCivitas shows a .NET solution as a 3D city you share with the user. " +
+  "CodeCivitas shows code as a 3D city you share with the user. " +
   "Open it once with codecivitas_open; codecivitas_show steers it, codecivitas_look reads what the user sees or selected (first, on 'this' or 'here'). " +
   "Never call code deletable: unused code is a candidate, not a proof. " +
   `To show someone around, say what a change breaks or whether code can go, follow the recipe (read it unless you have it): ${RECIPES.map(recipeUri).join(", ")}. ` +
   "For a guided tour, plan the first station and start it with codecivitas_tour at once; add the others while it plays. " +
-  "Use the qualified names from the city with your code-analysis tools.";
+  "Use the qualified names from the city with your code-analysis tools. " +
+  "It opens a C# solution, or a model file in the open format, such as one of TypeScript or JavaScript.";
 
 /**
  * What each tool does to its surroundings, as MCP tool annotations. They do not reach the model; hosts decide by them

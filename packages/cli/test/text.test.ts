@@ -50,10 +50,15 @@ describe("help", () => {
   const help = helpText("1.2.3", linux);
 
   it("names every option and the three ways to run", () => {
-    for (const word of ["--port", "--no-browser", "--no-aicb", "--aicb", "--aicb-shared", "AICB_SHARED=1", "--new-window", "--verbose", "--version", "--help", "codecivitas help", "--sample", "codecivitas mcp"]) {
+    for (const word of ["--port", "--no-browser", "--no-aicb", "--aicb", "--aicb-shared", "AICB_SHARED=1", "--new-window", "--source", "--verbose", "--version", "--help", "codecivitas help", "--sample", "codecivitas mcp"]) {
       expect(help).toContain(word);
     }
     expect(help).toContain("CodeCivitas 1.2.3");
+  });
+
+  it("does not tie the city to .NET in its first line: a model in the open format opens too", () => {
+    const first = help.split("\n")[0];
+    expect(first).toBe("CodeCivitas 1.2.3: your code as a 3D city, from a C# solution or an open-format model, such as one of TypeScript.");
   });
 
   it("names more agents than one, and how to get AICB", () => {
@@ -78,10 +83,10 @@ describe("help", () => {
   // `codecivitas bookmarks export`, one line; still 39 with
   // `codecivitas city export`, one line, as `codecivitas tours check` says the same in one line less; 40 with
   // `--pictures` and `codecivitas tours pdf`, one line; 41 with `codecivitas show`, one line; 42 with what the page of
-  // `codecivitas city export` holds besides the names (zoning reasons, tour texts), one line.
+  // `codecivitas city export` holds besides the names (zoning reasons, tour texts), one line; 44 with `codecivitas validate`, two lines; 45 with `--source`, one line.
   it("fits a terminal: short, and no line wider than 120 columns except the OpenCode line", () => {
     const lines = help.split("\n");
-    expect(lines.length).toBeLessThanOrEqual(42);
+    expect(lines.length).toBeLessThanOrEqual(45);
     expect(lines.filter((l) => l.length > 120 && !l.includes("opencode.json"))).toEqual([]);
   });
 });

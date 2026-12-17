@@ -23,6 +23,7 @@
 
 import {
   NodeKind,
+  shortNameOfId,
   type CityPackage,
   type ConstructionChange,
   type ConstructionInfo,
@@ -291,6 +292,8 @@ function rowDetail(t: ConstructionType, now: number): string {
 
 /** Last part of a type ID ("t:Shop.Core|Shop.Billing.InvoiceService" → "InvoiceService"). */
 function simpleName(id: string): string {
+  const path = shortNameOfId(id);
+  if (path !== null) return path;
   const name = id.includes("|") ? id.slice(id.indexOf("|") + 1) : id;
   return name.split(".").pop() ?? name;
 }

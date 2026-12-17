@@ -28,7 +28,7 @@ export interface FolderSourceOptions {
 
 export interface FolderSource extends TreeSource {
   readonly tree: FileTree;
-  /** The first type of a file (its own rows first, then a nested code-behind file's), for "open the code of the file". */
+  /** The first type of a file (its own rows first, then those of a file nested under it: a code-behind file, a template), for "open the code of the file". */
   firstTypeIn(key: string): { target: string; file: number } | null;
 }
 
@@ -118,7 +118,7 @@ export function folderSource(tree: FileTree, options: FolderSourceOptions): Fold
   const firstTypeIn = (key: string): { target: string; file: number } | null => {
     const i = byKey.get(key);
     if (i === undefined || kindOf(i) !== FileTreeKind.File) return null;
-    // The file's own types first (pre-order: they follow it), then those of a code-behind file nested under it.
+    // The file's own types first (pre-order: they follow it), then those of a file nested under it (code-behind, template).
     let nested: { target: string; file: number } | null = null;
     for (const k of kids[i] ?? []) {
       const c = byKey.get(k)!;

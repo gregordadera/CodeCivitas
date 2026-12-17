@@ -1,0 +1,1004 @@
+{
+  "schema": "codecivitas.model/0.1",
+  "source": {
+    "provider": "reference-provider",
+    "providerVersion": "0.1.0",
+    "solution": "sample",
+    "revision": "r1:c11a2fe44ad48370",
+    "counts": {
+      "projects": 2,
+      "types": 9,
+      "members": 32,
+      "edges": 14,
+      "memberEdges": 29
+    },
+    "analyzedAt": "2026-12-13T12:00:00Z",
+    "parts": [
+      "members",
+      "memberEdges",
+      "httpCalls"
+    ]
+  },
+  "projects": [
+    {
+      "id": "p:library",
+      "name": "library",
+      "path": "packages/library/package.json",
+      "folder": "packages",
+      "isTest": false,
+      "analyzed": true,
+      "language": "javascript"
+    },
+    {
+      "id": "p:library-tests",
+      "name": "library-tests",
+      "path": "packages/library-tests/package.json",
+      "folder": "packages",
+      "isTest": true,
+      "analyzed": true,
+      "language": "javascript"
+    }
+  ],
+  "types": [
+    {
+      "id": "t:library-tests|library-tests.lending.test",
+      "project": "p:library-tests",
+      "ns": "library-tests",
+      "name": "lending.test",
+      "qualifiedName": "library-tests.lending.test",
+      "kind": "class",
+      "nativeKind": "module",
+      "access": "public",
+      "modifiers": [
+        "static"
+      ],
+      "outer": null,
+      "generated": false,
+      "files": [
+        {
+          "path": "packages/library-tests/src/lending.test.js",
+          "start": 6,
+          "end": 21
+        }
+      ],
+      "metrics": {
+        "loc": 15,
+        "members": 2,
+        "methods": 2,
+        "complexity": 4
+      }
+    },
+    {
+      "id": "t:library|library.catalog.Book",
+      "project": "p:library",
+      "ns": "library.catalog",
+      "name": "Book",
+      "qualifiedName": "library.catalog.Book",
+      "kind": "class",
+      "access": "public",
+      "outer": null,
+      "generated": false,
+      "files": [
+        {
+          "path": "packages/library/src/catalog/Book.js",
+          "start": 2,
+          "end": 15
+        }
+      ],
+      "metrics": {
+        "loc": 12,
+        "members": 5,
+        "methods": 2,
+        "complexity": 2
+      }
+    },
+    {
+      "id": "t:library|library.catalog.Catalog",
+      "project": "p:library",
+      "ns": "library.catalog",
+      "name": "Catalog",
+      "qualifiedName": "library.catalog.Catalog",
+      "kind": "class",
+      "access": "public",
+      "outer": null,
+      "generated": false,
+      "files": [
+        {
+          "path": "packages/library/src/catalog/Catalog.js",
+          "start": 4,
+          "end": 30
+        }
+      ],
+      "metrics": {
+        "loc": 24,
+        "members": 4,
+        "methods": 3,
+        "complexity": 7
+      }
+    },
+    {
+      "id": "t:library|library.lending.LendingDesk",
+      "project": "p:library",
+      "ns": "library.lending",
+      "name": "LendingDesk",
+      "qualifiedName": "library.lending.LendingDesk",
+      "kind": "class",
+      "access": "public",
+      "outer": null,
+      "generated": false,
+      "files": [
+        {
+          "path": "packages/library/src/lending/LendingDesk.js",
+          "start": 7,
+          "end": 46
+        }
+      ],
+      "metrics": {
+        "loc": 32,
+        "members": 7,
+        "methods": 4,
+        "complexity": 6
+      }
+    },
+    {
+      "id": "t:library|library.lending.Loan",
+      "project": "p:library",
+      "ns": "library.lending",
+      "name": "Loan",
+      "qualifiedName": "library.lending.Loan",
+      "kind": "class",
+      "access": "public",
+      "outer": null,
+      "generated": false,
+      "files": [
+        {
+          "path": "packages/library/src/lending/Loan.js",
+          "start": 4,
+          "end": 21
+        }
+      ],
+      "metrics": {
+        "loc": 13,
+        "members": 5,
+        "methods": 2,
+        "complexity": 2
+      }
+    },
+    {
+      "id": "t:library|library.lending.fees",
+      "project": "p:library",
+      "ns": "library.lending",
+      "name": "fees",
+      "qualifiedName": "library.lending.fees",
+      "kind": "class",
+      "nativeKind": "module",
+      "access": "public",
+      "modifiers": [
+        "static"
+      ],
+      "outer": null,
+      "generated": false,
+      "files": [
+        {
+          "path": "packages/library/src/lending/fees.js",
+          "start": 3,
+          "end": 15
+        }
+      ],
+      "metrics": {
+        "loc": 10,
+        "members": 3,
+        "methods": 2,
+        "complexity": 4
+      }
+    },
+    {
+      "id": "t:library|library.notify.MailNotifier",
+      "project": "p:library",
+      "ns": "library.notify",
+      "name": "MailNotifier",
+      "qualifiedName": "library.notify.MailNotifier",
+      "kind": "class",
+      "access": "public",
+      "outer": null,
+      "generated": false,
+      "files": [
+        {
+          "path": "packages/library/src/notify/MailNotifier.js",
+          "start": 4,
+          "end": 10
+        }
+      ],
+      "metrics": {
+        "loc": 6,
+        "members": 2,
+        "methods": 1,
+        "complexity": 1
+      }
+    },
+    {
+      "id": "t:library|library.notify.Notifier",
+      "project": "p:library",
+      "ns": "library.notify",
+      "name": "Notifier",
+      "qualifiedName": "library.notify.Notifier",
+      "kind": "class",
+      "access": "public",
+      "outer": null,
+      "generated": false,
+      "files": [
+        {
+          "path": "packages/library/src/notify/Notifier.js",
+          "start": 2,
+          "end": 6
+        }
+      ],
+      "metrics": {
+        "loc": 5,
+        "members": 1,
+        "methods": 1,
+        "complexity": 1
+      }
+    },
+    {
+      "id": "t:library|library.remote.BookFinder",
+      "project": "p:library",
+      "ns": "library.remote",
+      "name": "BookFinder",
+      "qualifiedName": "library.remote.BookFinder",
+      "kind": "class",
+      "access": "public",
+      "outer": null,
+      "generated": false,
+      "files": [
+        {
+          "path": "packages/library/src/remote/BookFinder.js",
+          "start": 4,
+          "end": 18
+        }
+      ],
+      "metrics": {
+        "loc": 13,
+        "members": 3,
+        "methods": 3,
+        "complexity": 3
+      }
+    }
+  ],
+  "members": [
+    {
+      "id": "m:library-tests|library-tests.lending.test.lendsABookAndTellsTheMember()",
+      "type": "t:library-tests|library-tests.lending.test",
+      "name": "lendsABookAndTellsTheMember",
+      "kind": "method",
+      "nativeKind": "function",
+      "access": "public",
+      "modifiers": [
+        "static"
+      ],
+      "file": 0,
+      "start": 6,
+      "end": 13,
+      "loc": 8,
+      "complexity": 2,
+      "signature": "function lendsABookAndTellsTheMember()"
+    },
+    {
+      "id": "m:library-tests|library-tests.lending.test.aLateLoanCostsAFee()",
+      "type": "t:library-tests|library-tests.lending.test",
+      "name": "aLateLoanCostsAFee",
+      "kind": "method",
+      "nativeKind": "function",
+      "access": "public",
+      "modifiers": [
+        "static"
+      ],
+      "file": 0,
+      "start": 15,
+      "end": 21,
+      "loc": 7,
+      "complexity": 2,
+      "signature": "function aLateLoanCostsAFee()"
+    },
+    {
+      "id": "m:library|library.catalog.Book.title",
+      "type": "t:library|library.catalog.Book",
+      "name": "title",
+      "kind": "field",
+      "access": "public",
+      "file": 0,
+      "start": 3,
+      "end": 3,
+      "loc": 1,
+      "signature": "title"
+    },
+    {
+      "id": "m:library|library.catalog.Book.author",
+      "type": "t:library|library.catalog.Book",
+      "name": "author",
+      "kind": "field",
+      "access": "public",
+      "file": 0,
+      "start": 4,
+      "end": 4,
+      "loc": 1,
+      "signature": "author"
+    },
+    {
+      "id": "m:library|library.catalog.Book.onShelf",
+      "type": "t:library|library.catalog.Book",
+      "name": "onShelf",
+      "kind": "field",
+      "access": "public",
+      "file": 0,
+      "start": 5,
+      "end": 5,
+      "loc": 1,
+      "signature": "onShelf = true"
+    },
+    {
+      "id": "m:library|library.catalog.Book.constructor(title,author)",
+      "type": "t:library|library.catalog.Book",
+      "name": "constructor",
+      "kind": "constructor",
+      "access": "public",
+      "file": 0,
+      "start": 7,
+      "end": 10,
+      "loc": 4,
+      "complexity": 1,
+      "signature": "constructor(title, author)"
+    },
+    {
+      "id": "m:library|library.catalog.Book.describe()",
+      "type": "t:library|library.catalog.Book",
+      "name": "describe",
+      "kind": "method",
+      "access": "public",
+      "file": 0,
+      "start": 12,
+      "end": 14,
+      "loc": 3,
+      "complexity": 1,
+      "signature": "describe()"
+    },
+    {
+      "id": "m:library|library.catalog.Catalog.#books",
+      "type": "t:library|library.catalog.Catalog",
+      "name": "#books",
+      "kind": "field",
+      "access": "private",
+      "file": 0,
+      "start": 5,
+      "end": 5,
+      "loc": 1,
+      "signature": "#books = new Map()"
+    },
+    {
+      "id": "m:library|library.catalog.Catalog.add(title,author)",
+      "type": "t:library|library.catalog.Catalog",
+      "name": "add",
+      "kind": "method",
+      "access": "public",
+      "file": 0,
+      "start": 7,
+      "end": 11,
+      "loc": 5,
+      "complexity": 1,
+      "signature": "add(title, author)"
+    },
+    {
+      "id": "m:library|library.catalog.Catalog.find(title)",
+      "type": "t:library|library.catalog.Catalog",
+      "name": "find",
+      "kind": "method",
+      "access": "public",
+      "file": 0,
+      "start": 13,
+      "end": 19,
+      "loc": 7,
+      "complexity": 2,
+      "signature": "find(title)"
+    },
+    {
+      "id": "m:library|library.catalog.Catalog.available()",
+      "type": "t:library|library.catalog.Catalog",
+      "name": "available",
+      "kind": "method",
+      "access": "public",
+      "file": 0,
+      "start": 21,
+      "end": 29,
+      "loc": 9,
+      "complexity": 4,
+      "signature": "available()"
+    },
+    {
+      "id": "m:library|library.lending.LendingDesk.#catalog",
+      "type": "t:library|library.lending.LendingDesk",
+      "name": "#catalog",
+      "kind": "field",
+      "access": "private",
+      "file": 0,
+      "start": 8,
+      "end": 8,
+      "loc": 1,
+      "signature": "#catalog"
+    },
+    {
+      "id": "m:library|library.lending.LendingDesk.#notifier",
+      "type": "t:library|library.lending.LendingDesk",
+      "name": "#notifier",
+      "kind": "field",
+      "access": "private",
+      "file": 0,
+      "start": 9,
+      "end": 9,
+      "loc": 1,
+      "signature": "#notifier"
+    },
+    {
+      "id": "m:library|library.lending.LendingDesk.#loans",
+      "type": "t:library|library.lending.LendingDesk",
+      "name": "#loans",
+      "kind": "field",
+      "access": "private",
+      "file": 0,
+      "start": 10,
+      "end": 10,
+      "loc": 1,
+      "signature": "#loans = []"
+    },
+    {
+      "id": "m:library|library.lending.LendingDesk.constructor(catalog,notifier)",
+      "type": "t:library|library.lending.LendingDesk",
+      "name": "constructor",
+      "kind": "constructor",
+      "access": "public",
+      "file": 0,
+      "start": 16,
+      "end": 19,
+      "loc": 4,
+      "complexity": 1,
+      "signature": "constructor(catalog, notifier)"
+    },
+    {
+      "id": "m:library|library.lending.LendingDesk.lend(title,member,due)",
+      "type": "t:library|library.lending.LendingDesk",
+      "name": "lend",
+      "kind": "method",
+      "access": "public",
+      "file": 0,
+      "start": 21,
+      "end": 31,
+      "loc": 11,
+      "complexity": 2,
+      "signature": "lend(title, member, due)"
+    },
+    {
+      "id": "m:library|library.lending.LendingDesk.takeBack(loan,today)",
+      "type": "t:library|library.lending.LendingDesk",
+      "name": "takeBack",
+      "kind": "method",
+      "access": "public",
+      "file": 0,
+      "start": 33,
+      "end": 41,
+      "loc": 9,
+      "complexity": 2,
+      "signature": "takeBack(loan, today)"
+    },
+    {
+      "id": "m:library|library.lending.LendingDesk.#remind(loan,fee)",
+      "type": "t:library|library.lending.LendingDesk",
+      "name": "#remind",
+      "kind": "method",
+      "access": "private",
+      "file": 0,
+      "start": 43,
+      "end": 45,
+      "loc": 3,
+      "complexity": 1,
+      "signature": "#remind(loan, fee)"
+    },
+    {
+      "id": "m:library|library.lending.Loan.book",
+      "type": "t:library|library.lending.Loan",
+      "name": "book",
+      "kind": "field",
+      "access": "public",
+      "file": 0,
+      "start": 5,
+      "end": 5,
+      "loc": 1,
+      "signature": "book"
+    },
+    {
+      "id": "m:library|library.lending.Loan.member",
+      "type": "t:library|library.lending.Loan",
+      "name": "member",
+      "kind": "field",
+      "access": "public",
+      "file": 0,
+      "start": 6,
+      "end": 6,
+      "loc": 1,
+      "signature": "member"
+    },
+    {
+      "id": "m:library|library.lending.Loan.due",
+      "type": "t:library|library.lending.Loan",
+      "name": "due",
+      "kind": "field",
+      "access": "public",
+      "file": 0,
+      "start": 7,
+      "end": 7,
+      "loc": 1,
+      "signature": "due"
+    },
+    {
+      "id": "m:library|library.lending.Loan.constructor(book,member,due)",
+      "type": "t:library|library.lending.Loan",
+      "name": "constructor",
+      "kind": "constructor",
+      "access": "public",
+      "file": 0,
+      "start": 12,
+      "end": 16,
+      "loc": 5,
+      "complexity": 1,
+      "signature": "constructor(book, member, due)"
+    },
+    {
+      "id": "m:library|library.lending.Loan.isLate(today)",
+      "type": "t:library|library.lending.Loan",
+      "name": "isLate",
+      "kind": "method",
+      "access": "public",
+      "file": 0,
+      "start": 18,
+      "end": 20,
+      "loc": 3,
+      "complexity": 1,
+      "signature": "isLate(today)"
+    },
+    {
+      "id": "m:library|library.lending.fees.DAILY_FEE",
+      "type": "t:library|library.lending.fees",
+      "name": "DAILY_FEE",
+      "kind": "field",
+      "nativeKind": "constant",
+      "access": "public",
+      "modifiers": [
+        "static",
+        "readonly"
+      ],
+      "file": 0,
+      "start": 3,
+      "end": 3,
+      "loc": 1,
+      "signature": "const DAILY_FEE = 0.5"
+    },
+    {
+      "id": "m:library|library.lending.fees.lateFee(loan,today)",
+      "type": "t:library|library.lending.fees",
+      "name": "lateFee",
+      "kind": "method",
+      "nativeKind": "function",
+      "access": "public",
+      "modifiers": [
+        "static"
+      ],
+      "file": 0,
+      "start": 6,
+      "end": 11,
+      "loc": 6,
+      "complexity": 3,
+      "signature": "function lateFee(loan, today)"
+    },
+    {
+      "id": "m:library|library.lending.fees.daysBetween(from,to)",
+      "type": "t:library|library.lending.fees",
+      "name": "daysBetween",
+      "kind": "method",
+      "nativeKind": "function",
+      "access": "public",
+      "modifiers": [
+        "static"
+      ],
+      "file": 0,
+      "start": 13,
+      "end": 15,
+      "loc": 3,
+      "complexity": 1,
+      "signature": "function daysBetween(from, to)"
+    },
+    {
+      "id": "m:library|library.notify.MailNotifier.sent",
+      "type": "t:library|library.notify.MailNotifier",
+      "name": "sent",
+      "kind": "field",
+      "access": "public",
+      "file": 0,
+      "start": 5,
+      "end": 5,
+      "loc": 1,
+      "signature": "sent = []"
+    },
+    {
+      "id": "m:library|library.notify.MailNotifier.notify(member,text)",
+      "type": "t:library|library.notify.MailNotifier",
+      "name": "notify",
+      "kind": "method",
+      "access": "public",
+      "file": 0,
+      "start": 7,
+      "end": 9,
+      "loc": 3,
+      "complexity": 1,
+      "signature": "notify(member, text)"
+    },
+    {
+      "id": "m:library|library.notify.Notifier.notify(member,text)",
+      "type": "t:library|library.notify.Notifier",
+      "name": "notify",
+      "kind": "method",
+      "access": "public",
+      "file": 0,
+      "start": 3,
+      "end": 5,
+      "loc": 3,
+      "complexity": 1,
+      "signature": "notify(member, text)"
+    },
+    {
+      "id": "m:library|library.remote.BookFinder.byTitle(title)",
+      "type": "t:library|library.remote.BookFinder",
+      "name": "byTitle",
+      "kind": "method",
+      "access": "public",
+      "file": 0,
+      "start": 5,
+      "end": 9,
+      "loc": 5,
+      "complexity": 1,
+      "signature": "async byTitle(title)"
+    },
+    {
+      "id": "m:library|library.remote.BookFinder.reserve(title,member)",
+      "type": "t:library|library.remote.BookFinder",
+      "name": "reserve",
+      "kind": "method",
+      "access": "public",
+      "file": 0,
+      "start": 11,
+      "end": 13,
+      "loc": 3,
+      "complexity": 1,
+      "signature": "async reserve(title, member)"
+    },
+    {
+      "id": "m:library|library.remote.BookFinder.follow(link)",
+      "type": "t:library|library.remote.BookFinder",
+      "name": "follow",
+      "kind": "method",
+      "access": "public",
+      "file": 0,
+      "start": 15,
+      "end": 17,
+      "loc": 3,
+      "complexity": 1,
+      "signature": "async follow(link)"
+    }
+  ],
+  "edges": [
+    {
+      "from": "t:library-tests|library-tests.lending.test",
+      "to": "t:library|library.catalog.Catalog",
+      "kind": "call",
+      "count": 2
+    },
+    {
+      "from": "t:library-tests|library-tests.lending.test",
+      "to": "t:library|library.lending.LendingDesk",
+      "kind": "call",
+      "count": 2
+    },
+    {
+      "from": "t:library-tests|library-tests.lending.test",
+      "to": "t:library|library.lending.fees",
+      "kind": "call",
+      "count": 1
+    },
+    {
+      "from": "t:library-tests|library-tests.lending.test",
+      "to": "t:library|library.notify.MailNotifier",
+      "kind": "call",
+      "count": 2
+    },
+    {
+      "from": "t:library|library.catalog.Catalog",
+      "to": "t:library|library.catalog.Book",
+      "kind": "call",
+      "count": 1
+    },
+    {
+      "from": "t:library|library.catalog.Catalog",
+      "to": "t:library|library.catalog.Book",
+      "kind": "use",
+      "count": 1
+    },
+    {
+      "from": "t:library|library.lending.LendingDesk",
+      "to": "t:library|library.catalog.Catalog",
+      "kind": "inject",
+      "count": 1
+    },
+    {
+      "from": "t:library|library.lending.LendingDesk",
+      "to": "t:library|library.lending.Loan",
+      "kind": "call",
+      "count": 1
+    },
+    {
+      "from": "t:library|library.lending.LendingDesk",
+      "to": "t:library|library.lending.fees",
+      "kind": "call",
+      "count": 1
+    },
+    {
+      "from": "t:library|library.lending.LendingDesk",
+      "to": "t:library|library.notify.Notifier",
+      "kind": "inject",
+      "count": 1
+    },
+    {
+      "from": "t:library|library.lending.Loan",
+      "to": "t:library|library.catalog.Book",
+      "kind": "inject",
+      "count": 1
+    },
+    {
+      "from": "t:library|library.lending.fees",
+      "to": "t:library|library.lending.Loan",
+      "kind": "use",
+      "count": 1
+    },
+    {
+      "from": "t:library|library.notify.MailNotifier",
+      "to": "t:library|library.notify.Notifier",
+      "kind": "inherit",
+      "count": 1
+    },
+    {
+      "from": "t:library|library.remote.BookFinder",
+      "to": "t:library|library.catalog.Book",
+      "kind": "call",
+      "count": 1
+    }
+  ],
+  "memberEdges": [
+    {
+      "from": "m:library-tests|library-tests.lending.test.aLateLoanCostsAFee()",
+      "to": "m:library|library.lending.LendingDesk.constructor(catalog,notifier)",
+      "kind": "call",
+      "count": 1
+    },
+    {
+      "from": "m:library-tests|library-tests.lending.test.aLateLoanCostsAFee()",
+      "to": "m:library|library.lending.fees.lateFee(loan,today)",
+      "kind": "call",
+      "count": 1
+    },
+    {
+      "from": "m:library-tests|library-tests.lending.test.lendsABookAndTellsTheMember()",
+      "to": "m:library|library.lending.LendingDesk.constructor(catalog,notifier)",
+      "kind": "call",
+      "count": 1
+    },
+    {
+      "from": "m:library|library.catalog.Book.constructor(title,author)",
+      "to": "m:library|library.catalog.Book.author",
+      "kind": "use",
+      "count": 1
+    },
+    {
+      "from": "m:library|library.catalog.Book.constructor(title,author)",
+      "to": "m:library|library.catalog.Book.title",
+      "kind": "use",
+      "count": 1
+    },
+    {
+      "from": "m:library|library.catalog.Book.describe()",
+      "to": "m:library|library.catalog.Book.author",
+      "kind": "use",
+      "count": 1
+    },
+    {
+      "from": "m:library|library.catalog.Book.describe()",
+      "to": "m:library|library.catalog.Book.title",
+      "kind": "use",
+      "count": 1
+    },
+    {
+      "from": "m:library|library.catalog.Catalog.add(title,author)",
+      "to": "m:library|library.catalog.Book.constructor(title,author)",
+      "kind": "call",
+      "count": 1
+    },
+    {
+      "from": "m:library|library.catalog.Catalog.add(title,author)",
+      "to": "m:library|library.catalog.Catalog.#books",
+      "kind": "use",
+      "count": 1
+    },
+    {
+      "from": "m:library|library.catalog.Catalog.available()",
+      "to": "m:library|library.catalog.Catalog.#books",
+      "kind": "use",
+      "count": 1
+    },
+    {
+      "from": "m:library|library.catalog.Catalog.find(title)",
+      "to": "m:library|library.catalog.Catalog.#books",
+      "kind": "use",
+      "count": 1
+    },
+    {
+      "from": "m:library|library.lending.LendingDesk.#remind(loan,fee)",
+      "to": "m:library|library.lending.LendingDesk.#notifier",
+      "kind": "use",
+      "count": 1
+    },
+    {
+      "from": "m:library|library.lending.LendingDesk.constructor(catalog,notifier)",
+      "to": "m:library|library.lending.LendingDesk.#catalog",
+      "kind": "use",
+      "count": 1
+    },
+    {
+      "from": "m:library|library.lending.LendingDesk.constructor(catalog,notifier)",
+      "to": "m:library|library.lending.LendingDesk.#notifier",
+      "kind": "use",
+      "count": 1
+    },
+    {
+      "from": "m:library|library.lending.LendingDesk.lend(title,member,due)",
+      "to": "m:library|library.lending.LendingDesk.#catalog",
+      "kind": "use",
+      "count": 1
+    },
+    {
+      "from": "m:library|library.lending.LendingDesk.lend(title,member,due)",
+      "to": "m:library|library.lending.LendingDesk.#loans",
+      "kind": "use",
+      "count": 1
+    },
+    {
+      "from": "m:library|library.lending.LendingDesk.lend(title,member,due)",
+      "to": "m:library|library.lending.LendingDesk.#notifier",
+      "kind": "use",
+      "count": 1
+    },
+    {
+      "from": "m:library|library.lending.LendingDesk.lend(title,member,due)",
+      "to": "m:library|library.lending.Loan.constructor(book,member,due)",
+      "kind": "call",
+      "count": 1
+    },
+    {
+      "from": "m:library|library.lending.LendingDesk.takeBack(loan,today)",
+      "to": "m:library|library.lending.LendingDesk.#loans",
+      "kind": "use",
+      "count": 2
+    },
+    {
+      "from": "m:library|library.lending.LendingDesk.takeBack(loan,today)",
+      "to": "m:library|library.lending.LendingDesk.#remind(loan,fee)",
+      "kind": "call",
+      "count": 1
+    },
+    {
+      "from": "m:library|library.lending.LendingDesk.takeBack(loan,today)",
+      "to": "m:library|library.lending.fees.lateFee(loan,today)",
+      "kind": "call",
+      "count": 1
+    },
+    {
+      "from": "m:library|library.lending.Loan.constructor(book,member,due)",
+      "to": "m:library|library.lending.Loan.book",
+      "kind": "use",
+      "count": 1
+    },
+    {
+      "from": "m:library|library.lending.Loan.constructor(book,member,due)",
+      "to": "m:library|library.lending.Loan.due",
+      "kind": "use",
+      "count": 1
+    },
+    {
+      "from": "m:library|library.lending.Loan.constructor(book,member,due)",
+      "to": "m:library|library.lending.Loan.member",
+      "kind": "use",
+      "count": 1
+    },
+    {
+      "from": "m:library|library.lending.Loan.isLate(today)",
+      "to": "m:library|library.lending.Loan.due",
+      "kind": "use",
+      "count": 1
+    },
+    {
+      "from": "m:library|library.lending.fees.lateFee(loan,today)",
+      "to": "m:library|library.lending.fees.DAILY_FEE",
+      "kind": "use",
+      "count": 1
+    },
+    {
+      "from": "m:library|library.lending.fees.lateFee(loan,today)",
+      "to": "m:library|library.lending.fees.daysBetween(from,to)",
+      "kind": "call",
+      "count": 1
+    },
+    {
+      "from": "m:library|library.notify.MailNotifier.notify(member,text)",
+      "to": "m:library|library.notify.MailNotifier.sent",
+      "kind": "use",
+      "count": 1
+    },
+    {
+      "from": "m:library|library.remote.BookFinder.byTitle(title)",
+      "to": "m:library|library.catalog.Book.constructor(title,author)",
+      "kind": "call",
+      "count": 1
+    }
+  ],
+  "analyses": {
+    "httpCalls": {
+      "version": 1,
+      "total": 3,
+      "byClient": {
+        "fetch": 3
+      },
+      "meaning": "One entry per place in the code that sends an HTTP request with fetch.",
+      "items": [
+        {
+          "client": "fetch",
+          "verb": "GET",
+          "path": "/api/books/${title}",
+          "member": "m:library|library.remote.BookFinder.byTitle(title)",
+          "type": "t:library|library.remote.BookFinder",
+          "file": "packages/library/src/remote/BookFinder.js",
+          "line": 6
+        },
+        {
+          "client": "fetch",
+          "verb": "POST",
+          "path": "/api/reservations",
+          "member": "m:library|library.remote.BookFinder.reserve(title,member)",
+          "type": "t:library|library.remote.BookFinder",
+          "file": "packages/library/src/remote/BookFinder.js",
+          "line": 12
+        },
+        {
+          "client": "fetch",
+          "verb": "GET",
+          "pathExpression": "link",
+          "member": "m:library|library.remote.BookFinder.follow(link)",
+          "type": "t:library|library.remote.BookFinder",
+          "file": "packages/library/src/remote/BookFinder.js",
+          "line": 16
+        }
+      ],
+      "limits": [
+        "Only calls of fetch are seen. A request sent another way (XMLHttpRequest, a library) is not in the list.",
+        "A call whose arguments span several lines is counted in total, not listed.",
+        "An address that is handed in as a value is written as pathExpression: where it leads is not known."
+      ]
+    }
+  },
+  "warnings": [
+    "23 calls on values are not in the model: this provider does not know the types of values, so who is called there is not known (not: nobody)"
+  ]
+}

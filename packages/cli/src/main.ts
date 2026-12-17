@@ -9,6 +9,7 @@
  *   codecivitas tours pdf [solution]      The same as one PDF file, with a picture of the city at each station.
  *   codecivitas bookmarks export [solution] [--name <bookmark>]  The user's bookmarks into .codecivitas/bookmarks.json.
  *   codecivitas city export [solution]    The city as one HTML file without source code, for readers without CodeCivitas.
+ *   codecivitas validate <file>...        Checks model, scene, tour and proposal files against the public formats.
  *
  * `bin/codecivitas.mjs` checks the Node version first and then loads this module (bundled as `dist/cli.js`).
  * Standalone, what the user reads goes to stdout and errors to stderr; under MCP stdout belongs to the protocol and
@@ -26,7 +27,7 @@ import { fileURLToPath } from "node:url";
 import { styleText } from "node:util";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { BOOKMARKS_MAX, hasMemberData, modelRefExists, solutionPathOf, TOUR_FILE_SUFFIX, TOURS_DIR, tourSymbolLookup, tourTitleIn, type Model, type ModelStatus, type TourMarkdownOptions } from "@codecivitas/core";
-import { AicbProvider, DEFAULT_AICB_LAUNCH, findExecutable, SHARED_VARIABLE } from "@codecivitas/provider-aicb";
+import { AicbProvider, DEFAULT_AICB_LAUNCH, findExecutable, hardenProgramStarts, programPath, SHARED_VARIABLE, windowsProgram } from "@codecivitas/provider-aicb";
 import {
   BOOKMARK_FILE_BYTES,
   bookmarkFileOf,
@@ -44,10 +45,12 @@ import {
   stopOnce,
   RECIPES,
   recipeText,
+  landNameOf,
   modelOfBytes,
   modelPathIn,
   readTourFile,
   solutionDirOf,
+  solutionKeyOf,
   TOUR_FILE_BYTES,
   toursDirOf,
   zoningFileOf,
@@ -61,14 +64,14 @@ import { linkBoundary, markdownLinkBase, noToursText, pickTour, tourLeftOutText,
 import { zoningExportNothingText, zoningExportText } from "./zoning-export.js";
 import { bookmarkFileShown, bookmarksExportNothingText, bookmarksExportText, bookmarksMissingText, bookmarksUnreadableText } from "./bookmarks-export.js";
 import { cityExportText, cityPage, defaultCityFile, findTraces, isCityPage, isPageName, machineNames, noAnalysisText, notACityPageText, pageBytes, tracesText } from "./city-export.js";
-import { collectCity, exportHome } from "./city-data.js";
+import { collectCity, exportHome, exportTours, tourFolderOf } from "./city-data.js";
 import { BrowserError, findBrowser, isFile, launchBrowser, type Browser } from "./browser.js";
 import { defaultPdfFile, isPdf, isPdfName, noBrowserText, PDF_PICTURE_QUALITY, pdfWrittenText, PICTURE_HEIGHT, PICTURE_WIDTH, pictureNames, picturesFolderName, picturesNeedModelText, picturesWrittenText, stalePictures } from "./tour-pictures.js";
 import { tourPrintPage } from "./tour-print.js";
 import { printPdf, takePictures, type Pictures } from "./tour-shots.js";
 import { parseArgs, targetKind, type RunOptions } from "./args.js";
 import { findSolutions } from "./find.js";
-import { acquireLock, lockKey, type AskHandler, type AskReply, type HeldLock, type JumpAnswer, type ShowPlace } from "./lock.js";
+import { acquireLock, lockKey, lockRecordOf, type AskHandler, type AskReply, type HeldLock, type JumpAnswer, type ShowPlace } from "./lock.js";
 import { parsePlace, SHOW_EXIT, showInRunning, showRunText } from "./show.js";
 import { installFailed, installSkills, installText, recipeListText, type InstallPlace } from "./recipe-files.js";
 import { ensureSample, sampleModelPath } from "./sample.js";
@@ -83,7 +86,9 @@ import {
   filtersBesideText,
   manySolutionsText,
   noSolutionText,
+  noSourceFolderText,
   notFoundText,
+  otherSourceText,
   portTakenText,
   quote,
   REPOSITORY,
@@ -174,6 +179,8 @@ const logTo = (prefix: string) => (line: string) => {
 // --- main ---------------------------------------------------------------------------------------
 
 async function main(): Promise<void> {
+  // A program started by name is never looked up in the current folder (Windows), also by what we start.
+  hardenProgramStarts();
   const command = parseArgs(process.argv.slice(2), {
     env: process.env,
     interactive: process.stdin.isTTY === true || process.stdout.isTTY === true,
@@ -202,7 +209,7 @@ async function main(): Promise<void> {
       return runWindow({ kind: "model", file: sampleModelPath(home), shown: "the sample city", sample: true }, command.options, write);
     }
     case "open":
-      return runWindow(resolveTarget(command.target), command.options);
+      return runWindow(withSource(resolveTarget(command.target), command.source), command.options);
     case "tours-check":
       return runToursCheck(command.target, command.model, command.format);
     case "tours-markdown":
@@ -228,6 +235,25 @@ async function main(): Promise<void> {
       return runRecipesInstall(command);
     case "show":
       return runShow(command);
+    case "validate":
+      return runValidate(command);
+  }
+}
+
+/**
+ * `codecivitas validate <file>...`: the findings as lines (or one JSON object) on stdout; exit code 0 when every file
+ * passed, 1 when one did not, 2 when the call itself lacks something (`validate.ts`).
+ */
+async function runValidate(command: Extract<ReturnType<typeof parseArgs>, { kind: "validate" }>): Promise<void> {
+  // Loaded here, so that no other command reads the validator and the schemas.
+  const { validateFiles, validationJson, validationText, ValidateUsageError, VALIDATE_EXIT } = await import("./validate.js");
+  try {
+    const run = await validateFiles(command.files, { strict: command.strict, ...(command.model !== undefined ? { model: command.model } : {}), ...(command.result !== undefined ? { result: command.result } : {}) });
+    say(command.json ? validationJson(run) : validationText(run));
+    process.exitCode = run.ok ? VALIDATE_EXIT.ok : VALIDATE_EXIT.failed;
+  } catch (e) {
+    if (e instanceof ValidateUsageError) return fail(e.message, VALIDATE_EXIT.usage);
+    throw e;
   }
 }
 
@@ -337,7 +363,7 @@ function runZoningExport(typed: string | null): void {
     fail(shared.code ? `The zoning cannot be written (${shared.code}).` : shared.message, 1);
   }
   const zoning = shared.file;
-  for (const line of zoningExportText({ shown: where.shown, districts: zoning.districts, types: zoning.types, lost: zoning.lost, pathsLeftOut: zoning.pathsLeftOut, unreadable: zoning.unreadable, changed: shared.changed })) say(line);
+  for (const line of zoningExportText({ shown: where.shown, file: shared.target, districts: zoning.districts, types: zoning.types, lost: zoning.lost, pathsLeftOut: zoning.pathsLeftOut, unreadable: zoning.unreadable, changed: shared.changed })) say(line);
 }
 
 // --- bookmarks export ------------------------------------------------------------------------------
@@ -371,7 +397,7 @@ function runBookmarksExport(typed: string | null, names: readonly string[] | und
       case "nothing":
         fail(bookmarksExportNothingText(basename(solution), where.shown, existsSync(bookmarkFileOf(where.dir))), 1);
       case "unusable":
-        fail(`${bookmarkFileShown(where.shown)} is there but cannot be used: ${shared.problem}\n  Fix or remove it first; it is not overwritten.`, 1);
+        fail(`${bookmarkFileShown(where.shown, shared.file)} is there but cannot be used: ${shared.problem}\n  Fix or remove it first; it is not overwritten.`, 1);
       case "unreadable":
         fail(bookmarksUnreadableText(bookmarkFileShown(where.shown), shared.skipped), 1);
       case "none-fits":
@@ -383,7 +409,7 @@ function runBookmarksExport(typed: string | null, names: readonly string[] | und
     }
   }
   const file = shared.file;
-  for (const line of bookmarksExportText({ shown: where.shown, count: file.count, added: file.added, replaced: file.replaced, same: file.same, kept: file.kept, pathsLeftOut: file.pathsLeftOut, unreadable: file.unreadable, changed: shared.changed })) say(line);
+  for (const line of bookmarksExportText({ shown: where.shown, file: shared.target, count: file.count, added: file.added, replaced: file.replaced, same: file.same, kept: file.kept, pathsLeftOut: file.pathsLeftOut, unreadable: file.unreadable, changed: shared.changed })) say(line);
 }
 
 // --- city export -----------------------------------------------------------------------------------
@@ -414,6 +440,7 @@ async function runCityExport(command: Extract<ReturnType<typeof parseArgs>, { ki
     modelFile = resolve(command.target);
     if (!existsSync(modelFile)) fail(notFoundText(command.target), 2);
   } else {
+    if (command.source !== undefined) fail(`--source goes with a model file, not with ${quote(command.target ?? ".")}: a solution has its own folder.`, 2);
     const where = locateSolution(command.target);
     if (!where.solution) fail(`No .sln, .slnx or .slnf was found ${command.target === null ? "here" : `in ${quote(command.target)}`} (or one level down).\n  Name it: codecivitas city export path/to/App.sln`, 2);
     modelFile = modelPathIn(home, where.solution);
@@ -429,7 +456,13 @@ async function runCityExport(command: Extract<ReturnType<typeof parseArgs>, { ki
   // A model made through a solution filter goes by the filter's name (core `solutionPathOf`), as its window does.
   const solutionPath = prepared.parsed.source ? solutionPathOf(prepared.parsed.source) || null : null;
   const solution = command.sample ? "Sample.slnx" : basename(solutionPath ?? modelFile);
-  const solutionDir = !command.sample && solutionPath ? solutionDirOf(solutionPath) : null;
+  // The folder the model file was opened with (`--source`): its tours and the zoning it shares go along, as in that
+  // window. Without it, the tours of the solution's folder; none for a model that names no solution file.
+  const sourceDir = command.source !== undefined ? resolve(command.source) : null;
+  if (command.source !== undefined && !isFolder(sourceDir!)) fail(noSourceFolderText(command.source), 2);
+  const solutionDir = command.sample ? null : (sourceDir ?? tourFolderOf(prepared.parsed.source));
+  // The land the tours must be for, named as the export's server names it (`landNameOf`).
+  const land = command.sample ? null : landNameOf(solutionKeyOf(prepared.parsed, prepared.model, join(prepared.home, "models")));
 
   const output = command.output ?? defaultCityFile(solution);
   const file = resolve(output);
@@ -441,21 +474,13 @@ async function runCityExport(command: Extract<ReturnType<typeof parseArgs>, { ki
   // What no part of the page may name: this machine's paths, user and computer.
   const names = machineNames([home, temp, dirname(modelFile), ...(solutionDir ? [solutionDir] : []), process.cwd()]);
 
-  // The solution's own tours, read as the window reads them; one that names this machine stays out.
-  const tours: NamedTour[] = [];
-  if (solutionDir && isFolder(solutionDir)) {
-    const check = checkTourFolder(solutionDir, null);
-    for (const f of check.link ? [] : check.files) {
-      const read = readTourFile(join(toursDirOf(solutionDir), `${f.name}${TOUR_FILE_SUFFIX}`));
-      if (!read.tour) note(tourLeftOutText(f.name, read.problems[read.problems.length - 1] ?? "it cannot play"));
-      else if (findTraces(read.tour, names, 1).length > 0) note(`Left out ${f.name}${TOUR_FILE_SUFFIX}: its text names a path of this computer.`);
-      else tours.push({ name: f.name, tour: read.tour });
-    }
-  }
+  // The tours of this land in that folder, read as the window reads them; one that names this machine stays out.
+  const { tours, notes } = exportTours(solutionDir !== null && isFolder(solutionDir) ? solutionDir : null, land, names);
+  for (const line of notes) note(line);
 
   // In a terminal only: piped, stdout carries the lines about the file alone.
   if (tty) progress(`Exporting the city of ${command.sample ? "the sample" : solution} …`);
-  const { city, outdated } = await collectCity({ home: prepared.home, model: prepared.model, solution, example: command.sample, version: VERSION, tours });
+  const { city, outdated } = await collectCity({ home: prepared.home, model: prepared.model, solution, example: command.sample, version: VERSION, tours, ...(sourceDir !== null ? { sourceDir } : {}) });
   clearProgress();
   for (const t of outdated) note(`The tour ${t.name}${TOUR_FILE_SUFFIX} names what is gone from the code at ${t.stations === 1 ? "1 station" : `${t.stations} stations`}; they show less (codecivitas tours check says more).`);
 
@@ -922,6 +947,18 @@ interface Target {
   shown: string;
   /** The sample city (`--sample`). */
   sample?: boolean;
+  /** The folder the paths of a model file are relative to (`--source`): whole, and as typed. */
+  source?: { dir: string; shown: string };
+}
+
+/** The target with the folder of `--source`, checked before anything starts. */
+function withSource(target: Target, typed: string | undefined): Target {
+  if (typed === undefined) return target;
+  // A folder named like a model file holds a solution.
+  if (target.kind !== "model") fail(`--source goes with a model file, not with ${target.shown}.`, 2);
+  const dir = resolve(typed);
+  if (!isFolder(dir)) fail(noSourceFolderText(typed), 2);
+  return { ...target, source: { dir, shown: typed } };
 }
 
 /** The file to open from what the user typed (a file, a folder, or nothing: the current folder). */
@@ -1014,7 +1051,7 @@ async function runWindow(target: Target, options: RunOptions, prepare?: () => vo
       aicbStart = startAicb(app.trailEnvFor(target.file));
       aicbStart.catch(() => {}); // said below, or by the server's export
     }
-    result = await app.open(target.file);
+    result = await app.open(target.file, target.source ? { sourceDir: target.source.dir } : {});
   } catch (e) {
     await Promise.all([app.close().catch(() => {}), dropAicb()]);
     const err = e as Error & { code?: string; syscall?: string; path?: string };
@@ -1060,7 +1097,7 @@ async function runWindow(target: Target, options: RunOptions, prepare?: () => vo
  */
 async function claimWindow(target: Target, options: RunOptions): Promise<HeldLock | null> {
   const kind: ShownKind = target.sample ? "sample" : target.kind;
-  const again = target.sample ? "codecivitas --sample --new-window" : `codecivitas ${quote(target.shown)} --new-window`;
+  const again = target.sample ? "codecivitas --sample --new-window" : `codecivitas ${quote(target.shown)}${target.source ? ` --source ${quote(target.source.shown)}` : ""} --new-window`;
   const startWaitMs = 60_000;
   const acquired = await acquireLock({
     dir: join(homeDir(), "running"),
@@ -1080,6 +1117,9 @@ async function claimWindow(target: Target, options: RunOptions): Promise<HeldLoc
     case "shown": {
       const { holder, answer } = acquired;
       say(alreadyShownText(kind, { role: holder.role, port: answer.port, pid: holder.pid }, answer, again));
+      // Read anew: a window that was still starting named its folder only once the model was read.
+      const key = lockKey(target.file);
+      if (target.source && (lockRecordOf(join(homeDir(), "running"), key) ?? holder).folder !== lockFolder(target.source.dir)) say(paint("yellow", otherSourceText(quote(target.source.shown), again)));
       process.exit(0);
     }
     case "stuck":
@@ -1275,7 +1315,7 @@ function lockAgentOpens(app: CodeCivitasServer, log: (line: string) => void): vo
   // One open at a time through the lock, in the order the agent sent them.
   let turn: Promise<unknown> = Promise.resolve();
   const open = app.open.bind(app);
-  app.open = (path: string) => {
+  app.open = (path, options) => {
     const run = turn.then(async () => {
       const key = lockKey(path);
       // What was shown before is no longer: a start on it from the terminal starts its own window.
@@ -1284,7 +1324,7 @@ function lockAgentOpens(app: CodeCivitasServer, log: (line: string) => void): vo
       await app.endpoint.start();
       await claim(key, portOf(app.url)).catch(() => {});
       try {
-        const result = await open(path);
+        const result = await open(path, options);
         // The folder of the solution, for `codecivitas show`.
         const folder = lockFolder(app.solutionFolder);
         if (folder && held?.key === key) held.update({ folder });
@@ -1351,7 +1391,7 @@ function installShutdown(app: CodeCivitasServer): void {
  */
 function openInBrowser(url: string, note: (line: string) => void = (line) => say(paint("dim", line))): void {
   const [cmd, args] =
-    process.platform === "win32" ? ["rundll32", ["url.dll,FileProtocolHandler", url]] : process.platform === "darwin" ? ["open", [url]] : ["xdg-open", [url]];
+    process.platform === "win32" ? [windowsProgram("rundll32"), ["url.dll,FileProtocolHandler", url]] : [programPath(process.platform === "darwin" ? "open" : "xdg-open"), [url]];
   lastBrowserAt = Date.now();
   // Not fatal: the address is printed. Said, because the line before claims the browser opened.
   // `note`: under MCP the log, never stdout (it carries the protocol).

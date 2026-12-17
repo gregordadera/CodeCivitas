@@ -12,6 +12,15 @@ describe("languageOfPath", () => {
     expect(languageOfPath("appsettings.json")).toBe("json");
   });
 
+  it("names the template of a component: HTML, and SVG as XML", () => {
+    expect(languageOfPath("src/app/orders/order-list.component.html")).toBe("html");
+    expect(languageOfPath("legacy/Index.HTM")).toBe("html");
+    expect(languageOfPath("src/app/chart.component.svg")).toBe("xml");
+    // The code file of the same component stays TypeScript.
+    expect(languageOfPath("src/app/orders/order-list.component.ts")).toBe("typescript");
+    expect(languageOfPath("Views/Home.cshtml")).toBe("text");
+  });
+
   it("reads Windows paths the same way", () => {
     expect(languageOfPath("C:\\src\\Shop\\Order.cs")).toBe("csharp");
     expect(languageOfPath("C:\\src\\dir.cs\\README")).toBe("text");

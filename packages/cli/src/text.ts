@@ -60,7 +60,7 @@ export function agentNotes(): string[] {
 export function helpText(version: string, how: Invocation): string {
   const agents = agentLines(how).map((a) => `  ${a.agent.padEnd(14)}${a.line}`);
   return [
-    `CodeCivitas ${version}: your .NET solution as a 3D city.`,
+    `CodeCivitas ${version}: your code as a 3D city, from a C# solution or an open-format model, such as one of TypeScript.`,
     "",
     "Usage",
     "  codecivitas [solution]   Open a .sln, .slnx, .slnf (solution filter) or .model.json in the window.",
@@ -77,12 +77,15 @@ export function helpText(version: string, how: Invocation): string {
     "  codecivitas city export [solution] [--sample] [--output <file>]  One HTML file to share: no code, its names.",
     "                           The page also holds your zoning reasons and the texts of the tours.",
     "  codecivitas show <file>[:line]  From your editor into the city: the running window flies to the type there.",
+    "  codecivitas validate <file>... [--strict] [--json] [--model <file>] [--result <file>]  Check model, scene, tour",
+    "                           and proposal files against the public formats (providers, CI); exit code 1 on errors.",
     "  codecivitas recipes [name [target]] | codecivitas recipes install [folder] [--user] [--for <agent>] [--force]",
     "                           Ways for an agent (show me around, what breaks, can it go); install: as skills.",
     "",
     "Options",
     "  --port <n>      Port of the window (default 47800, or a free one if that is taken)",
     "  --no-browser    Do not open the browser; only print the address",
+    "  --source <dir>  With a .model.json: the folder of its code, for the window and for city export (its tours, zoning)",
     "  --no-aicb       Do not start AICB; wait for the model file an agent writes",
     "  --aicb <cmd>    The AICB executable (default: aicb from the PATH; or CODECIVITAS_AICB)",
     "  --aicb-shared   Share one AICB with your agent, a solution loaded once (sets AICB_SHARED=1 for AICB)",
@@ -133,6 +136,15 @@ export function filtersBesideText(shown: string, filters: string[]): string {
 
 export function notFoundText(target: string): string {
   return `Not found: ${target}`;
+}
+
+export function noSourceFolderText(source: string): string {
+  return `--source takes the folder the paths of the model are relative to; there is no folder ${source}.`;
+}
+
+/** A second start named a source folder that the window running already does not use (`claimWindow`). */
+export function otherSourceText(source: string, again: string): string {
+  return [`  That window was started without the source folder ${source}. End it and start again, or start a window of its own:`, `  ${again}`].join("\n");
 }
 
 export function unsupportedText(target: string, kind: "project" | "other"): string {

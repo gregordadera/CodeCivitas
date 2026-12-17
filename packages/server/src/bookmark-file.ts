@@ -11,7 +11,8 @@
  * direction mark, an invisible tag character) is left out, as is one with more IDs than a window saves. The file holds
  * no time of saving (`savedAt` is read when there, else 1970); the history of the repository says when.
  * It names no machine: a file with the `solution` path of the home's bookmark file, or with an absolute path in a name
- * or ID, is not used at all. `solutionName` keeps two solutions in one folder apart. IDs are the provider's
+ * or ID, is not used at all. `solutionName` keeps two solutions in one folder apart; a second land in the folder keeps
+ * its own file, `bookmarks.<name>.json` (`land-files.ts`). IDs are the provider's
  * (`t:<project>|<type>`): names, not paths, the same on every machine. Whatever is wrong, the file is left aside with
  * one line in the log and the user's own bookmarks show as before.
  */
@@ -23,10 +24,11 @@ import { BOOKMARKS_MAX, type Bookmark } from "@codecivitas/core";
 import { BOOKMARKS_SCHEMA, cleanBookmark, sameName, type SharedBookmarks } from "./bookmarks.js";
 import { jsonProblem } from "./inside.js";
 import { plainFolderState } from "./tour-files.js";
-import { namesAbsolutePath, zoningFolderOf, zoningSolutionName } from "./zoning-file.js";
+import { idNamesAbsolutePath, landPlaceOf, namesAbsolutePath } from "./zoning-file.js";
+import { baseLandFile, isLandFile, landFilePath, landFileThere, landFileToRead, namedLandFile, type LandPlace } from "./land-files.js";
 
 /** Where a repository keeps its shared bookmarks, relative to the folder of the solution ("/"-separated). */
-export const BOOKMARK_FILE = ".codecivitas/bookmarks.json";
+export const BOOKMARK_FILE = baseLandFile("bookmarks");
 const BOOKMARK_FILE_DIR = ".codecivitas";
 /**
  * Larger files are not read. The most a file may hold, `BOOKMARKS_MAX` bookmarks with 50 selected and 50 framed IDs of
@@ -51,6 +53,10 @@ export function bookmarkFileOf(solutionDir: string): string {
 /** What reading the file gave: `bookmarks` null when there is none or it is not used (`problem` says why). */
 export interface BookmarkFileRead {
   bookmarks: Bookmark[] | null;
+  /** The file read (or looked for), relative to the folder ("/"-separated): `BOOKMARK_FILE` or the land's own. */
+  file?: string;
+  /** The file names another land of the folder (`solutionName`): it is that land's, and this land writes its own. */
+  other?: true;
   /** Why the file is not used; absent when it is used or there is none. */
   problem?: string;
   /** Bookmarks left out because they could not be read (a bad lens, focus, name or ID; a name twice). */
@@ -65,14 +71,32 @@ export interface BookmarkFileRead {
 const NONE: BookmarkFileRead = { bookmarks: null, skipped: 0 };
 
 /**
- * Reads and checks the bookmarks a solution folder shares. `solutionName`: the solution it is read for
- * (`zoningSolutionName`); a file for another one is left aside. Never throws.
+ * Reads and checks the bookmarks a solution folder shares. `solutionName`: the land it is read for
+ * (`zoningSolutionName`, `entryNameOf`): its own file `bookmarks.<name>.json` when that is there, else `bookmarks.json`,
+ * which is left aside when it names another land. Without a name, `bookmarks.json`. Never throws.
  */
 export function readBookmarkFile(solutionDir: string, solutionName?: string): BookmarkFileRead {
+  if (solutionName === undefined) return readBookmarkAt(solutionDir, BOOKMARK_FILE, undefined);
+  const file = landFileToRead("bookmarks", { dir: solutionDir, name: solutionName });
+  return { ...readBookmarkAt(solutionDir, file, solutionName), file };
+}
+
+/**
+ * The file the bookmarks of a land are written into: its own (`bookmarks.<name>.json`) when that is there; else
+ * `bookmarks.json` when there is none or it is this land's (or names none, or cannot be used: the writer then refuses
+ * it, as always); else, when `bookmarks.json` names another land, its own.
+ */
+export function bookmarkFileToWrite(place: LandPlace): string {
+  const named = namedLandFile("bookmarks", place.name);
+  if (landFileThere(place.dir, named)) return named;
+  return readBookmarkAt(place.dir, BOOKMARK_FILE, place.name).other ? named : BOOKMARK_FILE;
+}
+
+function readBookmarkAt(solutionDir: string, file: string, solutionName: string | undefined): BookmarkFileRead {
   const folder = plainFolderState(solutionDir, BOOKMARK_FILE_DIR);
   if (folder === "missing") return NONE;
   if (folder === "link") return { bookmarks: null, skipped: 0, problem: `${BOOKMARK_FILE_DIR} in the solution folder is a link or not a folder; bookmarks are read only from a plain folder there.` };
-  const path = bookmarkFileOf(solutionDir);
+  const path = landFilePath(solutionDir, file);
   const tooLarge = { bookmarks: null, skipped: 0, problem: `Larger than ${BOOKMARK_FILE_BYTES / 1024 / 1024} MB.` };
   try {
     const stat = lstatSync(path, { throwIfNoEntry: false });
@@ -123,7 +147,7 @@ export function readBookmarkText(raw: string, solutionName?: string): BookmarkFi
     if (typeof file.solutionName !== "string") return no("solutionName is not a text.");
     if (solutionName !== undefined && !sameName(file.solutionName, solutionName)) {
       const named = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/.test(file.solutionName) ? ` ("${file.solutionName}")` : "";
-      return no(`It holds the bookmarks of another solution in this folder${named}.`);
+      return { bookmarks: null, skipped: 0, other: true, problem: `It holds the bookmarks of another solution in this folder${named}.` };
     }
   }
   if (!Array.isArray(file.bookmarks)) return no("It has no list of bookmarks.");
@@ -146,14 +170,14 @@ export function readBookmarkText(raw: string, solutionName?: string): BookmarkFi
   return { bookmarks, skipped, raw: kept };
 }
 
-/** True when a raw bookmark names an absolute path in its name or an ID. A list longer than any bookmark holds is not looked into (it is skipped later). */
+/** True when a raw bookmark names an absolute path in its name (free text) or an ID (stricter, `idNamesAbsolutePath`). A list longer than any bookmark holds is not looked into (it is skipped later). */
 function bookmarkNamesPath(raw: unknown): boolean {
   if (!raw || typeof raw !== "object") return false;
   const r = raw as Record<string, unknown>;
-  const path = (t: unknown) => typeof t === "string" && namesAbsolutePath(t);
-  if (path(r.name)) return true;
+  if (typeof r.name === "string" && namesAbsolutePath(r.name)) return true;
+  const idPath = (t: unknown) => typeof t === "string" && idNamesAbsolutePath(t);
   for (const list of [r.select, r.frame]) {
-    if (Array.isArray(list) && list.length <= IDS_MAX && list.some(path)) return true;
+    if (Array.isArray(list) && list.length <= IDS_MAX && list.some(idPath)) return true;
   }
   return false;
 }
@@ -173,27 +197,29 @@ function sharedBookmarkOf(raw: unknown): Bookmark | null {
 }
 
 /**
- * The shared bookmarks of a solution for `BookmarkStore.open`: a reader of the repository's file, called when the
- * solution opens and with every new analysis. It answers `undefined` while the file (and its folder) is as it was at
- * the last call, so what the store followed since stays. One line in the log says what was taken or why the file was
- * left aside, only when that changed. Null when the key is no solution (a model file opened on its own) or lies on a
- * network share.
+ * The shared bookmarks of a land for `BookmarkStore.open`: a reader of the repository's file, called when the land
+ * opens and with every new analysis. It answers `undefined` while the files (and their folder) are as they were at the
+ * last call, so what the store followed since stays. One line in the log says what was taken or why the file was left
+ * aside, only when that changed. `land`: its place, or the key of a solution (`landPlaceOf`). Null without a place (a
+ * model file opened without its folder, a network share).
  */
-export function repositoryBookmarks(solutionKey: string, log?: (line: string) => void): SharedBookmarks | null {
-  const dir = zoningFolderOf(solutionKey);
-  if (dir === null) return null;
+export function repositoryBookmarks(land: LandPlace | string | null, log?: (line: string) => void): SharedBookmarks | null {
+  const place = typeof land === "string" ? landPlaceOf(land) : land;
+  if (place === null) return null;
+  const { dir, name } = place;
   let said: string | null = null;
   let stamp: string | null = null;
   return () => {
-    const now = fileStamp(dir);
+    const now = `${fileStamp(dir, BOOKMARK_FILE)}|${fileStamp(dir, namedLandFile("bookmarks", name))}`;
     if (now === stamp) return undefined;
     stamp = now;
-    const read = readBookmarkFile(dir, zoningSolutionName(solutionKey));
+    const read = readBookmarkFile(dir, name);
+    const file = read.file ?? BOOKMARK_FILE;
     const left = read.skipped > 0 ? ` (${read.skipped} left out: not readable)` : "";
     const line = read.problem
-      ? `bookmarks: ${BOOKMARK_FILE} of the solution is not used: ${read.problem}`
+      ? `bookmarks: ${file} of the solution is not used: ${read.problem}`
       : read.bookmarks
-        ? `bookmarks: ${read.bookmarks.length} shared in ${BOOKMARK_FILE}, listed beside your own${left}`
+        ? `bookmarks: ${read.bookmarks.length} shared in ${file}, listed beside your own${left}`
         : null;
     if (line !== null && line !== said) log?.(line);
     said = line;
@@ -201,12 +227,12 @@ export function repositoryBookmarks(solutionKey: string, log?: (line: string) =>
   };
 }
 
-/** What the file is now: the state of its folder, its kind, size and time of change. */
-function fileStamp(solutionDir: string): string {
+/** What a file is now: the state of its folder, its kind, size and time of change. */
+function fileStamp(solutionDir: string, file: string): string {
   const folder = plainFolderState(solutionDir, BOOKMARK_FILE_DIR);
   if (folder !== "ok") return folder;
   try {
-    const stat = lstatSync(bookmarkFileOf(solutionDir), { throwIfNoEntry: false });
+    const stat = lstatSync(landFilePath(solutionDir, file), { throwIfNoEntry: false });
     return stat ? `${stat.isFile() ? "file" : "other"}:${stat.size}:${stat.mtimeMs}:${stat.ino}` : "none";
   } catch (e) {
     return `error:${(e as NodeJS.ErrnoException).code ?? ""}`;
@@ -253,7 +279,7 @@ export function bookmarkFileText(own: readonly Bookmark[], existing: readonly Bo
   for (const b of own) {
     // Only the user's own: one listed from the file is in it already.
     if (b.fromRepository) continue;
-    if ([b.name, ...b.select, ...b.frame].some(namesAbsolutePath)) {
+    if (namesAbsolutePath(b.name) || [...b.select, ...b.frame].some(idNamesAbsolutePath)) {
       pathsLeftOut++;
       continue;
     }
@@ -306,20 +332,22 @@ export class BookmarkFileError extends Error {
 }
 
 /**
- * Writes `.codecivitas/bookmarks.json` of a solution folder (`codecivitas bookmarks export`): beside it, then renamed
- * over it, so a link put in its place is replaced, not followed. Refuses a `.codecivitas` that is a link or not a
- * folder, and a bookmarks.json that is not a plain file. `changed` is false when the file held these bytes already.
+ * Writes `.codecivitas/bookmarks.json` of a solution folder (`codecivitas bookmarks export`), or the land's own file
+ * (`file`, `bookmarkFileToWrite`): beside it, then renamed over it, so a link put in its place is replaced, not
+ * followed. Refuses a `.codecivitas` that is a link or not a folder, and a file there that is not a plain file.
+ * `changed` is false when the file held these bytes already.
  */
-export function writeBookmarkFile(solutionDir: string, text: string): { path: string; changed: boolean } {
+export function writeBookmarkFile(solutionDir: string, text: string, file: string = BOOKMARK_FILE): { path: string; changed: boolean } {
+  if (!isLandFile("bookmarks", file)) throw new BookmarkFileError(`${file} is no bookmark file of a repository.`);
   const linked = () => new BookmarkFileError(`${BOOKMARK_FILE_DIR} in the solution folder is a link or not a folder; bookmarks are written only into a plain folder there.`);
   if (plainFolderState(solutionDir, BOOKMARK_FILE_DIR) === "link") throw linked();
   const dir = join(solutionDir, BOOKMARK_FILE_DIR);
   mkdirSync(dir, { recursive: true });
   // Checked again: it could have been put in place as a link meanwhile.
   if (plainFolderState(solutionDir, BOOKMARK_FILE_DIR) !== "ok") throw linked();
-  const path = bookmarkFileOf(solutionDir);
+  const path = landFilePath(solutionDir, file);
   const existing = lstatSync(path, { throwIfNoEntry: false });
-  if (existing && !existing.isFile()) throw new BookmarkFileError(`${BOOKMARK_FILE} is not a plain file; it is not replaced.`);
+  if (existing && !existing.isFile()) throw new BookmarkFileError(`${file} is not a plain file; it is not replaced.`);
   if (existing && existing.size === Buffer.byteLength(text, "utf8") && readFileSync(path, "utf8") === text) return { path, changed: false };
   const temp = join(dir, `.bookmarks.${randomBytes(6).toString("hex")}.tmp`);
   const fd = openSync(temp, "wx");

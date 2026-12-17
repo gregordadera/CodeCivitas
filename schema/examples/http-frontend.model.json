@@ -1,0 +1,360 @@
+{
+  "schema": "codecivitas.model/0.1",
+  "source": {
+    "provider": "example",
+    "solution": "shop-web",
+    "analyzedAt": "2026-12-14T12:00:00Z",
+    "counts": {
+      "projects": 1,
+      "types": 5,
+      "members": 7,
+      "edges": 4,
+      "memberEdges": 2
+    },
+    "parts": [
+      "members",
+      "memberEdges",
+      "httpCalls"
+    ]
+  },
+  "projects": [
+    {
+      "id": "p:shop-web",
+      "name": "shop-web",
+      "path": "shop-web/package.json",
+      "folder": null,
+      "isTest": false,
+      "analyzed": true,
+      "language": "typescript"
+    }
+  ],
+  "types": [
+    {
+      "id": "t:shop-web|app.api.OrdersClient",
+      "project": "p:shop-web",
+      "ns": "app.api",
+      "name": "OrdersClient",
+      "qualifiedName": "app.api.OrdersClient",
+      "kind": "class",
+      "access": "public",
+      "outer": null,
+      "generated": true,
+      "files": [
+        {
+          "path": "shop-web/src/app/api/orders.client.ts",
+          "start": 6,
+          "end": 24,
+          "generated": true
+        }
+      ],
+      "metrics": {
+        "loc": 16,
+        "members": 1
+      }
+    },
+    {
+      "id": "t:shop-web|app.customers.CustomerService",
+      "project": "p:shop-web",
+      "ns": "app.customers",
+      "name": "CustomerService",
+      "qualifiedName": "app.customers.CustomerService",
+      "kind": "class",
+      "access": "public",
+      "outer": null,
+      "generated": false,
+      "files": [
+        {
+          "path": "shop-web/src/app/customers/customer.service.ts",
+          "start": 5,
+          "end": 14
+        }
+      ],
+      "metrics": {
+        "loc": 9,
+        "members": 1
+      }
+    },
+    {
+      "id": "t:shop-web|app.orders.OrderListComponent",
+      "project": "p:shop-web",
+      "ns": "app.orders",
+      "name": "OrderListComponent",
+      "qualifiedName": "app.orders.OrderListComponent",
+      "kind": "class",
+      "access": "public",
+      "outer": null,
+      "generated": false,
+      "files": [
+        {
+          "path": "shop-web/src/app/orders/order-list.component.ts",
+          "start": 9,
+          "end": 22
+        },
+        {
+          "path": "shop-web/src/app/orders/order-list.component.html",
+          "start": 1,
+          "end": 14
+        }
+      ],
+      "metrics": {
+        "loc": 26,
+        "members": 1
+      },
+      "role": {
+        "value": "page",
+        "source": "fact"
+      }
+    },
+    {
+      "id": "t:shop-web|app.orders.OrderService",
+      "project": "p:shop-web",
+      "ns": "app.orders",
+      "name": "OrderService",
+      "qualifiedName": "app.orders.OrderService",
+      "kind": "class",
+      "access": "public",
+      "outer": null,
+      "generated": false,
+      "files": [
+        {
+          "path": "shop-web/src/app/orders/order.service.ts",
+          "start": 6,
+          "end": 20
+        }
+      ],
+      "metrics": {
+        "loc": 13,
+        "members": 2
+      }
+    },
+    {
+      "id": "t:shop-web|app.reports.ReportService",
+      "project": "p:shop-web",
+      "ns": "app.reports",
+      "name": "ReportService",
+      "qualifiedName": "app.reports.ReportService",
+      "kind": "class",
+      "access": "public",
+      "outer": null,
+      "generated": false,
+      "files": [
+        {
+          "path": "shop-web/src/app/reports/report.service.ts",
+          "start": 3,
+          "end": 16
+        }
+      ],
+      "metrics": {
+        "loc": 12,
+        "members": 2
+      }
+    }
+  ],
+  "members": [
+    {
+      "id": "m:shop-web|app.api.OrdersClient.getById(number)",
+      "type": "t:shop-web|app.api.OrdersClient",
+      "name": "getById",
+      "kind": "method",
+      "access": "public",
+      "file": 0,
+      "start": 14,
+      "end": 18,
+      "loc": 5,
+      "complexity": 1,
+      "signature": "getById(id: number): Observable<Order>"
+    },
+    {
+      "id": "m:shop-web|app.customers.CustomerService.find(string)",
+      "type": "t:shop-web|app.customers.CustomerService",
+      "name": "find",
+      "kind": "method",
+      "access": "public",
+      "file": 0,
+      "start": 9,
+      "end": 11,
+      "loc": 3,
+      "complexity": 1,
+      "signature": "find(key: string): Observable<Customer>"
+    },
+    {
+      "id": "m:shop-web|app.orders.OrderListComponent.ngOnInit()",
+      "type": "t:shop-web|app.orders.OrderListComponent",
+      "name": "ngOnInit",
+      "kind": "method",
+      "access": "public",
+      "file": 0,
+      "start": 17,
+      "end": 19,
+      "loc": 3,
+      "complexity": 1,
+      "signature": "ngOnInit(): void"
+    },
+    {
+      "id": "m:shop-web|app.orders.OrderService.create(OrderDraft)",
+      "type": "t:shop-web|app.orders.OrderService",
+      "name": "create",
+      "kind": "method",
+      "access": "public",
+      "file": 0,
+      "start": 11,
+      "end": 13,
+      "loc": 3,
+      "complexity": 1,
+      "signature": "create(draft: OrderDraft): Observable<Order>"
+    },
+    {
+      "id": "m:shop-web|app.orders.OrderService.load(number)",
+      "type": "t:shop-web|app.orders.OrderService",
+      "name": "load",
+      "kind": "method",
+      "access": "public",
+      "file": 0,
+      "start": 15,
+      "end": 17,
+      "loc": 3,
+      "complexity": 1,
+      "signature": "load(id: number): Observable<Order>"
+    },
+    {
+      "id": "m:shop-web|app.reports.ReportService.fromLink(string)",
+      "type": "t:shop-web|app.reports.ReportService",
+      "name": "fromLink",
+      "kind": "method",
+      "access": "public",
+      "file": 0,
+      "start": 9,
+      "end": 11,
+      "loc": 3,
+      "complexity": 1,
+      "signature": "fromLink(link: string): Promise<Response>"
+    },
+    {
+      "id": "m:shop-web|app.reports.ReportService.monthly()",
+      "type": "t:shop-web|app.reports.ReportService",
+      "name": "monthly",
+      "kind": "method",
+      "access": "public",
+      "file": 0,
+      "start": 5,
+      "end": 7,
+      "loc": 3,
+      "complexity": 1,
+      "signature": "monthly(): Promise<Response>"
+    }
+  ],
+  "edges": [
+    {
+      "from": "t:shop-web|app.orders.OrderListComponent",
+      "to": "t:shop-web|app.orders.OrderService",
+      "kind": "call",
+      "count": 1
+    },
+    {
+      "from": "t:shop-web|app.orders.OrderListComponent",
+      "to": "t:shop-web|app.orders.OrderService",
+      "kind": "inject",
+      "count": 1
+    },
+    {
+      "from": "t:shop-web|app.orders.OrderService",
+      "to": "t:shop-web|app.api.OrdersClient",
+      "kind": "call",
+      "count": 1
+    },
+    {
+      "from": "t:shop-web|app.orders.OrderService",
+      "to": "t:shop-web|app.api.OrdersClient",
+      "kind": "inject",
+      "count": 1
+    }
+  ],
+  "memberEdges": [
+    {
+      "from": "m:shop-web|app.orders.OrderListComponent.ngOnInit()",
+      "to": "m:shop-web|app.orders.OrderService.load(number)",
+      "kind": "call",
+      "count": 1
+    },
+    {
+      "from": "m:shop-web|app.orders.OrderService.load(number)",
+      "to": "m:shop-web|app.api.OrdersClient.getById(number)",
+      "kind": "call",
+      "count": 1
+    }
+  ],
+  "analyses": {
+    "roles": {
+      "version": 1,
+      "rules": [
+        {
+          "value": "page",
+          "source": "fact",
+          "rule": "A component a table of routes names: the router shows it, no code calls it."
+        }
+      ]
+    },
+    "httpCalls": {
+      "version": 1,
+      "total": 5,
+      "byClient": {
+        "fetch": 2,
+        "generated": 1,
+        "httpClient": 2
+      },
+      "meaning": "One entry per place that sends an HTTP request. In a generated client that is the generated method; who calls it is in the relations between members.",
+      "items": [
+        {
+          "client": "generated",
+          "verb": "GET",
+          "path": "${this.baseUrl}/api/orders/${id}",
+          "operationId": "Orders_GetById",
+          "member": "m:shop-web|app.api.OrdersClient.getById(number)",
+          "type": "t:shop-web|app.api.OrdersClient",
+          "file": "shop-web/src/app/api/orders.client.ts",
+          "line": 16
+        },
+        {
+          "client": "httpClient",
+          "verb": "POST",
+          "path": "/api/orders",
+          "member": "m:shop-web|app.orders.OrderService.create(OrderDraft)",
+          "type": "t:shop-web|app.orders.OrderService",
+          "file": "shop-web/src/app/orders/order.service.ts",
+          "line": 12
+        },
+        {
+          "client": "httpClient",
+          "verb": "GET",
+          "path": "/api/customers/${key}",
+          "member": "m:shop-web|app.customers.CustomerService.find(string)",
+          "type": "t:shop-web|app.customers.CustomerService",
+          "file": "shop-web/src/app/customers/customer.service.ts",
+          "line": 10
+        },
+        {
+          "client": "fetch",
+          "verb": "GET",
+          "path": "/api/reports/monthly",
+          "member": "m:shop-web|app.reports.ReportService.monthly()",
+          "type": "t:shop-web|app.reports.ReportService",
+          "file": "shop-web/src/app/reports/report.service.ts",
+          "line": 6
+        },
+        {
+          "client": "fetch",
+          "verb": "GET",
+          "pathExpression": "link",
+          "member": "m:shop-web|app.reports.ReportService.fromLink(string)",
+          "type": "t:shop-web|app.reports.ReportService",
+          "file": "shop-web/src/app/reports/report.service.ts",
+          "line": 10
+        }
+      ],
+      "limits": [
+        "A base address set in configuration or by an interceptor is not followed.",
+        "An operationId is read from the generated client, never taken from a method name."
+      ]
+    }
+  }
+}

@@ -22,6 +22,7 @@
 
 import {
   HEALTH_VIEWS,
+  memberShortOfId,
   NodeKind,
   type CityPackage,
   type CodeFacts,
@@ -626,6 +627,8 @@ export function healthList(input: FactInput, view: HealthView): ListModel | null
 
 /** "Gone.Method" for a member the model no longer holds: the last two parts of its ID, without the parameters. */
 export function shortMember(id: string): string {
+  const path = memberShortOfId(id);
+  if (path !== null) return path;
   const key = id.slice(id.lastIndexOf("|") + 1);
   const head = key.includes("(") ? key.slice(0, key.indexOf("(")) : key;
   return head.split(".").slice(-2).join(".");

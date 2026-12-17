@@ -32,7 +32,8 @@ import {
   type RefreshAnswer,
 } from "./export.js";
 import { partsKey, solutionKey } from "./keys.js";
-import { VERSION_PROBE_MS, exitCodeOf, findExecutable, forwardLines, inheritedEnvironment, keepChild, notFound, startError, versionProbe } from "./launch.js";
+import { VERSION_PROBE_MS, exitCodeOf, forwardLines, inheritedEnvironment, keepChild, notFound, startError, versionProbe } from "./launch.js";
+import { findExecutable } from "./program.js";
 import * as liveCalls from "./live-calls.js";
 import { fileStamp, revisionOfHead, sameFile, type LastExport } from "./model-file.js";
 import { FOOTPRINT_DIR_VARIABLE, SERVER_GONE_EXIT_CODE, SERVER_INFO_TOOL, SHARED_VARIABLE, asksShared, closeAnswerOf, footprintsOf, processOf, serverInfo } from "./shared.js";
@@ -271,7 +272,8 @@ export class AicbProvider implements ModelProvider {
     for (let i = 0; ; i++) {
       const used = tries[i]!;
       try {
-        return await AicbProvider.connect(used, options);
+        // Started by its path, never by the bare name: the current folder must not choose the program (`program.ts`).
+        return await AicbProvider.connect({ ...used, command: executable }, options);
       } catch (e) {
         if (i === tries.length - 1 || !(e instanceof AicbError) || e.code !== "no-tool") throw e;
         options.log?.(`AICB lists no ${EXPORT_TOOL} with ${used.env?.AICB_MCP_TOOLS}; starting it with ${tries[i + 1]!.env?.AICB_MCP_TOOLS}`);
@@ -289,7 +291,7 @@ export class AicbProvider implements ModelProvider {
     const lastWords = forwardLines(transport, options.log);
     const childOf = keepChild(transport);
 
-    const client = new Client({ name: "codecivitas", version: "0.2.2" });
+    const client = new Client({ name: "codecivitas", version: "0.3.0" });
     try {
       await client.connect(transport);
     } catch (e) {

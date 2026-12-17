@@ -11,6 +11,7 @@ import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { windowsProgram } from "@codecivitas/provider-aicb";
 
 /** The variable that names the browser when `--browser` does not. */
 export const BROWSER_VARIABLE = "CODECIVITAS_BROWSER";
@@ -137,7 +138,7 @@ export const COMMAND_TIMEOUT_MS = 180_000;
 /** Ends a process and what it started: on Windows the whole tree (the browser's helpers hold the profile's files). */
 function killTree(child: ChildProcess): void {
   if (child.pid === undefined) return;
-  if (process.platform === "win32") spawnSync("taskkill", ["/pid", String(child.pid), "/T", "/F"], { stdio: "ignore", windowsHide: true });
+  if (process.platform === "win32") spawnSync(windowsProgram("taskkill"), ["/pid", String(child.pid), "/T", "/F"], { stdio: "ignore", windowsHide: true });
   else child.kill("SIGKILL");
 }
 

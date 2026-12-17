@@ -70,3 +70,35 @@ describe("the files of a partial type", () => {
     expect(fileChooser(28)).toBe("list");
   });
 });
+
+describe("the files of a component with a template", () => {
+  const app = "shop-web/src/app/orders/";
+  /** As EcmaScope writes an Angular component: the `.ts` first, the `.html` of `templateUrl` second. */
+  const component: TypeFile[] = [file("order-list.component.ts", 9, 22, app), file("order-list.component.html", 1, 140, app)];
+
+  it("takes the code as the main file, also when the template is longer or comes first", () => {
+    expect(mainFileIndex(component, "app.orders.OrderListComponent")).toBe(0);
+    expect(mainFileIndex([component[1]!, component[0]!], "OrderListComponent")).toBe(1);
+    // Named like the type, too: the code, not a template of the same stem.
+    expect(mainFileIndex([file("Chart.svg", 1, 300, app), file("Chart.ts", 1, 20, app)], "Chart")).toBe(1);
+    expect(mainFileIndex([file("legacy.component.HTM", 1, 80, app), file("legacy.component.js", 1, 30, app)], "LegacyComponent")).toBe(1);
+    // Only templates: the rules as before.
+    expect(mainFileIndex([file("a.html", 1, 10, app), file("b.html", 1, 90, app)], "B")).toBe(1);
+  });
+
+  it("offers the template as the second tab, beside the code", () => {
+    expect(fileOrder(component, "OrderListComponent")).toEqual([0, 1]);
+    expect(fileChooser(component.length)).toBe("tabs");
+    expect(cardFiles(component, "OrderListComponent").shown.map((f) => f.text)).toEqual([
+      `${app}order-list.component.ts:9–22`,
+      `${app}order-list.component.html:1–140`,
+    ]);
+    const source = { type: "t:X", path: "p", text: "a", startLine: 1, file: 1, files: 2 } as Parameters<typeof codeTitle>[0];
+    expect(codeTitle(source, "OrderListComponent", fileOrder(component, "OrderListComponent")).detail).toBe("file 2 of 2");
+  });
+
+  it("leaves a partial class of C# as it was", () => {
+    expect(mainFileIndex(partial, "CodeAnalyzer")).toBe(2);
+    expect(mainFileIndex([file("Main.xaml.cs", 1, 40), file("Main.g.cs", 1, 400)], "Main")).toBe(1);
+  });
+});

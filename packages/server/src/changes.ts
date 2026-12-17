@@ -246,6 +246,13 @@ export function idFollow(c: ModelComparison): IdFollow {
       const owner = map.get(`t:${id.slice(2, cut)}`);
       if (owner?.startsWith("t:")) return `m:${owner.slice(2)}${id.slice(cut)}`;
     }
+    // In path form a function of a module hangs at the module with "#" ("m:<package>|<module>#<name>"): a moved file
+    // takes it along. C# IDs hold no "#".
+    const hash = id.indexOf("#", bar);
+    if (hash > bar) {
+      const owner = map.get(`t:${id.slice(2, hash)}`);
+      if (owner?.startsWith("t:")) return `m:${owner.slice(2)}${id.slice(hash)}`;
+    }
     return undefined;
   };
   return { pairs: [...map], next };

@@ -149,11 +149,10 @@
       "audit": { "audited": 1, "notAudited": ["p:Shop.Tests"], "unknown": [], "noAuditData": [], "narrowed": [], "vulnerablePackages": 2, "bySeverity": { "low": 0, "moderate": 1, "high": 1, "critical": 1 } }
     },
     "refactorPriority": {
-      "version": 1, "complex": 6, "uncovered": 4, "candidates": 3, "notMembers": 0, "reachedOnlyThroughDispatch": 0,
+      "version": 1, "complex": 6, "uncovered": 4, "candidates": 2, "notMembers": 0, "reachedOnlyThroughDispatch": 0,
       "items": [
         { "member": "m:Shop.Web|Shop.Web.Billing.Invoice.Pay(Shop.Web.Billing.Payment)", "complexity": 3, "parameters": 1, "testState": "indirect", "depth": 1 },
-        { "member": "m:Shop.Web|Shop.Web.OrdersController.Cancel(int)", "complexity": 2, "parameters": 1, "testState": "none" },
-        { "member": "m:Shop.Web|Shop.Web.Gone.Method()", "complexity": 2, "parameters": 0, "testState": "unknown", "why": ["unfollowedAccessor"] }
+        { "member": "m:Shop.Web|Shop.Web.OrdersController.Cancel(int)", "complexity": 2, "parameters": 1, "testState": "none" }
       ]
     },
     "diagnostics": {

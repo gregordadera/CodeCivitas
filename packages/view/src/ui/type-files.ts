@@ -4,8 +4,12 @@
  * out of reach. The main file comes first, the rest is named by its file name and folded away.
  *
  * The main file: the one named like the type ("CodeAnalyzer.cs" for `CodeAnalyzer`, "Repository.cs" for
- * `Repository<T>`), else the one with the most lines of the type. No DOM here, tested in Node.
+ * `Repository<T>`), else the one with the most lines of the type. The template of a component (an Angular
+ * `order-list.component.html` beside its `.ts`) is never the main file while the type has a file of code. No DOM
+ * here, tested in Node.
  */
+
+import { isTemplatePath } from "@codecivitas/core";
 
 export interface TypeFile {
   path: string;
@@ -32,20 +36,23 @@ function stem(name: string): string {
 
 /**
  * The index of the main file of a type among its files: the one whose name is the type's name and nothing else
- * ("CodeAnalyzer.cs", also "CodeAnalyzer.g.cs" is not), else the largest, else the first. -1 without files.
+ * ("CodeAnalyzer.cs", also "CodeAnalyzer.g.cs" is not), else the largest, else the first. A template is chosen only
+ * when every file is one: a component's code is where its class is, however long its template. -1 without files.
  */
 export function mainFileIndex(files: readonly TypeFile[], typeName: string): number {
   if (files.length === 0) return -1;
   if (files.length === 1) return 0;
+  const code = files.map((_, k) => k).filter((k) => !isTemplatePath(files[k]!.path));
+  const candidates = code.length > 0 ? code : files.map((_, k) => k);
   const name = simpleName(typeName).toLowerCase();
-  const exact = files.findIndex((f) => {
+  const exact = candidates.find((k) => {
     // "CodeAnalyzer.cs", not "CodeAnalyzer.AccessorFacts.cs" or "CodeAnalyzer.g.cs".
-    const n = fileName(f.path).toLowerCase();
+    const n = fileName(files[k]!.path).toLowerCase();
     return stem(n) === name && n.split(".").length === 2;
   });
-  if (exact >= 0) return exact;
-  let best = 0;
-  for (let k = 1; k < files.length; k++) if (files[k]!.end - files[k]!.start > files[best]!.end - files[best]!.start) best = k;
+  if (exact !== undefined) return exact;
+  let best = candidates[0]!;
+  for (const k of candidates) if (files[k]!.end - files[k]!.start > files[best]!.end - files[best]!.start) best = k;
   return best;
 }
 

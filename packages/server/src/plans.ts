@@ -8,6 +8,10 @@
  * its plans; for a model elsewhere it is the hash of its absolute path, as before. Plans of the
  * earlier naming (the absolute path of a model inside the home) are found and taken over once (`adoptLegacyPlan`).
  *
+ * A city that folds its pure data types into the building of their file (`konzept/19`) has buildings of its own, so it
+ * keeps a plan of its own beside the other: `<name>-<hash>.folded.plan.json`. Both stay stable, whichever is shown;
+ * the server asks for it with the key `planKey(modelPath, true)`. A land with nothing to fold has only the first.
+ *
  * A plan file made under other layout rules (another `metric` or schema: an older or newer CodeCivitas) is never
  * replaced without a copy: `writePlan` and `writePlanText` copy it first, byte for byte, to
  * `<name>-<hash>.before-new-rules.<time>.plan.json` beside it (`keepOldRulesPlan`); the last `OLD_RULES_PLANS_MAX` stay.
@@ -43,15 +47,34 @@ function placeInHome(home: string, full: string): string | null {
   return `models/${rel}`;
 }
 
-/** Where the plan for a model file is kept. */
+/** What a plan key adds to the model path for the plan of the folded city (`planKey`); no path holds it. */
+const FOLDED_PLAN = "\u0000folded";
+
+/**
+ * The key of the plan of a model file: its path, for the folded city (`LayoutOptions.fold`) with a mark of its own.
+ * Every part that keeps plans by model path takes it in place of the path.
+ */
+export function planKey(modelPath: string, folded: boolean): string {
+  return folded ? modelPath + FOLDED_PLAN : modelPath;
+}
+
+/** The model path of a plan key and whether it is that of the folded city. */
+export function ofPlanKey(key: string): { modelPath: string; folded: boolean } {
+  return key.endsWith(FOLDED_PLAN) ? { modelPath: key.slice(0, -FOLDED_PLAN.length), folded: true } : { modelPath: key, folded: false };
+}
+
+/** Where the plan for a model file is kept; for the key of a folded city (`planKey`) its own file beside it. */
 export function planPathFor(home: string, modelPath: string): string {
-  const full = resolve(modelPath);
+  const { modelPath: path, folded } = ofPlanKey(modelPath);
+  const full = resolve(path);
   const place = placeInHome(home, full);
-  return join(home, "plans", `${stemOf(full)}-${hashOf(place ?? full)}.plan.json`);
+  return join(home, "plans", `${stemOf(full)}-${hashOf(place ?? full)}${folded ? ".folded" : ""}.plan.json`);
 }
 
 /** Where the plan of a model file was kept by older versions: named after the absolute path of the model. */
 export function legacyPlanPathFor(home: string, modelPath: string): string {
+  // The plan of a folded city came after the earlier naming: it has no other name.
+  if (ofPlanKey(modelPath).folded) return planPathFor(home, modelPath);
   const full = resolve(modelPath);
   return join(home, "plans", `${stemOf(full)}-${hashOf(full)}.plan.json`);
 }
@@ -64,6 +87,7 @@ export function legacyPlanPathFor(home: string, modelPath: string): string {
  * elsewhere (its plan never depended on the home).
  */
 export function findLegacyPlan(home: string, modelPath: string): string | null {
+  if (ofPlanKey(modelPath).folded) return null;
   const full = resolve(modelPath);
   if (placeInHome(home, full) === null) return null;
   const today = planPathFor(home, full);

@@ -553,7 +553,7 @@ export class ModelWorker implements LotLayouts {
    * Lays out a model the thread holds (`hold`, `build`) with a plan and a zoning (`buildCityOn`); the city comes in parts
    * (`part`), each in a message of its own. `derived`: the derived model is the last part (a new analysis).
    */
-  lay(input: { model: Model; plan: CityPlan | null; planOnDisk: boolean; zoning: LayoutZoning | null; derived: boolean }): WorkerLayout {
+  lay(input: { model: Model; plan: CityPlan | null; planOnDisk: boolean; zoning: LayoutZoning | null; fold?: boolean; derived: boolean }): WorkerLayout {
     const key = this.keys.get(input.model);
     const pending = new Set<(e: Error) => void>();
     // The jobs of this layout (the lay, a lay sent again, the pulls), for `cancel`.
@@ -595,7 +595,7 @@ export class ModelWorker implements LotLayouts {
           keys: [key],
         });
         try {
-          const sent: ThreadMessage = { kind: "lay", job: id, model: key, plan: known === undefined ? pack(plan) : null, planRef: known ?? null, planToken, outToken, planOnDisk: input.planOnDisk, zoning: pack(input.zoning), derived: input.derived };
+          const sent: ThreadMessage = { kind: "lay", job: id, model: key, plan: known === undefined ? pack(plan) : null, planRef: known ?? null, planToken, outToken, planOnDisk: input.planOnDisk, zoning: pack(input.zoning), fold: input.fold === true, derived: input.derived };
           worker.postMessage(sent);
         } catch (e) {
           this.jobs.delete(id);
@@ -647,7 +647,7 @@ export class ModelWorker implements LotLayouts {
    * when at hand, else as an object up to `cloneTypes`) and kept for layouts. The thread measures after the comparisons
    * and layouts that wait. Starts the thread if none runs.
    */
-  fresh(input: { model: Model; file?: { path: string; mtimeMs: number } | null; zoning: LayoutZoning | null; shown?: { kind: Uint8Array; lot: Float32Array; ways?: string } }): WorkerFresh {
+  fresh(input: { model: Model; file?: { path: string; mtimeMs: number } | null; zoning: LayoutZoning | null; fold?: boolean; shown?: { kind: Uint8Array; lot: Float32Array; ways?: string } }): WorkerFresh {
     let cancel = (): void => {};
     const done = new Promise<{ land: { width: number; depth: number }; ms: number; readMs: number; totalMs: number; same?: boolean }>((resolve, reject) => {
       if (this.closed) return reject(new Error("the worker is closed"));
@@ -679,7 +679,7 @@ export class ModelWorker implements LotLayouts {
           this.rest();
         };
         worker.ref();
-        worker.postMessage({ kind: "fresh", job: id, model: key, zoning: pack(input.zoning), ...(input.shown ? { shown: input.shown } : {}) } satisfies ThreadMessage);
+        worker.postMessage({ kind: "fresh", job: id, model: key, zoning: pack(input.zoning), fold: input.fold === true, ...(input.shown ? { shown: input.shown } : {}) } satisfies ThreadMessage);
       } catch (e) {
         this.jobs.delete(id);
         reject(e as Error);
@@ -732,7 +732,7 @@ export class ModelWorker implements LotLayouts {
         this.sendForLayout(worker, input.model, input.file ?? null);
         if (this.sentGround !== groundKey) {
           this.sentGround = groundKey;
-          worker.postMessage({ kind: "ground", key: groundKey, plan: input.plan, zoning: input.zoning, groups: groupBoxesOf(input.city) } satisfies ThreadMessage);
+          worker.postMessage({ kind: "ground", key: groundKey, plan: input.plan, zoning: input.zoning, groups: groupBoxesOf(input.city), fold: input.city.folded !== undefined } satisfies ThreadMessage);
         }
         const start = performance.now();
         this.jobs.set(id, {

@@ -3,13 +3,18 @@
  * (package.json, README, LICENSE) plus the `files` list, walked on disk. The bundle must be complete (every chunk an
  * entry imports is there, no workspace package left unresolved) and must hold nothing private. The checks on the
  * bundle need `pnpm build`; without it they are skipped, the checks on package.json run always.
+ *
+ * The last part does run `npm pack`: it installs the tarball into an empty folder outside the repository and calls
+ * `codecivitas validate` there, as a provider does in its own tests. That finds what the repository would hide, such as
+ * schema files that are not in the package.
  */
 import { spawnSync } from "node:child_process";
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { builtinModules } from "node:module";
+import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 
 const pkgDir = fileURLToPath(new URL("..", import.meta.url));
 const repo = join(pkgDir, "..", "..");
@@ -101,6 +106,12 @@ describe.skipIf(!built)("the tarball's files (after pnpm build)", () => {
     expect(files.some((f) => /^dist\/window\/assets\/index-[^/]+\.js$/.test(f))).toBe(true);
   });
 
+  it("holds every schema of the public formats", () => {
+    const schemas = readdirSync(join(repo, "schema")).filter((f) => f.endsWith(".schema.json"));
+    expect(schemas.length).toBeGreaterThan(0);
+    expect(files.filter((f) => f.startsWith("dist/schema/"))).toEqual(schemas.map((f) => `dist/schema/${f}`).sort());
+  });
+
   it("holds nothing private and no sources or source maps", () => {
     expect(files.filter((f) => PRIVATE.some((p) => p.test(f)))).toEqual([]);
     expect(files.filter((f) => /\.(map|ts|tsx|tsbuildinfo|tgz)$/.test(f))).toEqual([]);
@@ -156,5 +167,98 @@ describe.skipIf(!built)("the tarball's files (after pnpm build)", () => {
     const r = spawnSync(process.execPath, [join(pkgDir, "bin", "codecivitas.mjs"), "recipes", "can-it-go"], { encoding: "utf8", timeout: 20_000 });
     expect(r.status).toBe(0);
     expect(r.stdout).toContain("**Never answer yes.**");
+  });
+});
+
+/** npm is a .cmd file on Windows and needs a shell there. */
+function npm(args: string[], cwd: string): void {
+  const options = { cwd, encoding: "utf8", timeout: 120_000 } as const;
+  const r = process.platform === "win32" ? spawnSync(["npm", ...args.map((a) => `"${a}"`)].join(" "), { ...options, shell: true }) : spawnSync("npm", args, options);
+  if (r.status !== 0) throw new Error(`npm ${args[0]} failed (exit ${r.status}): ${r.stderr}${r.error?.message ?? ""}`);
+}
+
+describe.skipIf(!built)("codecivitas validate from the installed package, outside the repository", () => {
+  /** A project of somebody else: the package as its only dependency, a model and the answer of the provider. */
+  let project = "";
+  const write = (name: string, data: unknown) => writeFileSync(join(project, name), typeof data === "string" ? data : JSON.stringify(data));
+  const read = (name: string) => JSON.parse(readFileSync(join(project, name), "utf8")) as Record<string, any>;
+  const validate = (...args: string[]) =>
+    spawnSync(process.execPath, [join(project, "node_modules", "codecivitas", "bin", "codecivitas.mjs"), "validate", ...args], { cwd: project, encoding: "utf8", timeout: 30_000 });
+
+  beforeAll(() => {
+    project = mkdtempSync(join(tmpdir(), "codecivitas-package-"));
+    write("package.json", { name: "somebody-else", private: true });
+    npm(["pack", "--ignore-scripts", "--pack-destination", project], pkgDir);
+    const tarball = readdirSync(project).find((f) => f.endsWith(".tgz"))!;
+    npm(["install", "--offline", "--ignore-scripts", "--no-audit", "--no-fund", "--save-dev", join(project, tarball)], project);
+
+    // The reference provider writes the model and prints the answer of `export_model`.
+    const provider = join(repo, "examples", "reference-provider");
+    const r = spawnSync(process.execPath, [join(provider, "provider.mjs"), join(provider, "sample"), "--out", "App.model.json", "--include", "members,memberEdges,httpCalls"], { cwd: project, encoding: "utf8", timeout: 30_000 });
+    if (r.status !== 0) throw new Error(`the reference provider failed: ${r.stderr}`);
+    write("answer.json", r.stdout);
+  }, 240_000);
+
+  it("passes what the reference provider writes, without a finding", () => {
+    const text = validate("App.model.json", "--strict");
+    expect(text.stderr).toBe("");
+    expect(text.status).toBe(0);
+    expect(text.stdout).toMatch(/^ok {3}App\.model\.json \(model: 2 projects, 9 types/);
+    const json = validate("App.model.json", "--strict", "--json");
+    expect(json.status).toBe(0);
+    expect(JSON.parse(json.stdout)).toMatchObject({ ok: true, strict: true, errors: 0, warnings: 0, infos: 0, files: [{ file: "App.model.json", format: "model", ok: true, findings: [] }] });
+  });
+
+  it("answers a faulty model with exit code 1 and exactly one JSON object on stdout", () => {
+    const model = read("App.model.json");
+    model.types[0].kind = "klass";
+    write("bad.model.json", model);
+    const r = validate("bad.model.json", "--json");
+    expect(r.status).toBe(1);
+    expect(r.stderr).toBe("");
+    // JSON.parse takes the whole of stdout: nothing stands before or after the object.
+    const run = JSON.parse(r.stdout) as Record<string, any>;
+    // The field names docs/contracts.md promises to providers: new ones may come, none of these may go.
+    for (const name of ["ok", "strict", "errors", "warnings", "infos", "files"]) expect(run).toHaveProperty(name);
+    for (const name of ["file", "format", "ok", "errors", "warnings", "infos", "findings", "summary", "bytes", "ms"]) expect(run.files[0]).toHaveProperty(name);
+    expect(run).toMatchObject({ ok: false, errors: 1, files: [{ file: "bad.model.json", format: "model", ok: false, errors: 1 }] });
+    expect(run.files[0].findings[0]).toMatchObject({ level: "error", code: "schema-enum", path: "/types/0/kind", message: expect.any(String), expected: expect.any(String), actual: '"klass"' });
+  });
+
+  it("compares the model with the answer of the export", () => {
+    const same = validate("App.model.json", "--strict", "--json", "--result", "answer.json");
+    expect(same.status).toBe(0);
+    expect(JSON.parse(same.stdout).files[0].findings).toEqual([]);
+    const answer = read("answer.json");
+    write("other.json", { ...answer, counts: { ...answer.counts, types: answer.counts.types + 1 } });
+    const other = validate("App.model.json", "--json", "--result", "other.json");
+    expect(other.status).toBe(1);
+    expect(JSON.parse(other.stdout).files[0].findings).toEqual([expect.objectContaining({ level: "error", code: "count-mismatch", path: "/counts/types" })]);
+  });
+
+  it("answers a call that lacks something with exit code 2 and nothing on stdout", () => {
+    for (const args of [[], ["App.model.json", "--json", "--result", "missing.json"], ["App.model.json", "--nonsense"]]) {
+      const r = validate(...args);
+      expect(r.status, args.join(" ")).toBe(2);
+      expect(r.stdout, args.join(" ")).toBe("");
+      expect(r.stderr, args.join(" ")).not.toBe("");
+    }
+  });
+
+  it("runs the example for a provider's tests as schema/README.md prints it", () => {
+    const guide = readFileSync(join(repo, "schema", "README.md"), "utf8").replace(/\r\n/g, "\n");
+    const examples = [...guide.matchAll(/^```js\n([\s\S]*?)^```$/gm)].map((m) => m[1]!).filter((code) => code.includes('"validate"'));
+    expect(examples).toHaveLength(1);
+    write("model.test.mjs", examples[0]!);
+    const run = () => spawnSync(process.execPath, ["model.test.mjs"], { cwd: project, encoding: "utf8", timeout: 30_000 });
+    const good = run();
+    expect(good.stderr).toBe("");
+    expect(good.status).toBe(0);
+    const answer = readFileSync(join(project, "answer.json"), "utf8");
+    write("answer.json", { ...JSON.parse(answer), counts: { projects: 1, types: 1, members: 1, edges: 1, memberEdges: 1 } });
+    const bad = run();
+    write("answer.json", answer);
+    expect(bad.status).not.toBe(0);
+    expect(bad.stderr).toContain("count-mismatch");
   });
 });

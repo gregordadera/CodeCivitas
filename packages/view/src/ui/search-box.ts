@@ -6,6 +6,7 @@
 import type { CityPackage, MemberHit } from "@codecivitas/core";
 import { h } from "./dom.js";
 import { KIND_NAMES } from "./places.js";
+import { typeKindWord } from "../app/window-text.js";
 import { matchCommands, SearchIndex, type Command, type SearchHit } from "./search.js";
 import { messages } from "../i18n/i18n.js";
 
@@ -206,7 +207,7 @@ export class SearchBox {
       const member = entry.type === "member" ? (this.options.describeMember?.(entry.hit) ?? { label: entry.hit.name, where: "", kind: entry.hit.kind }) : null;
       const li =
         entry.type === "node"
-          ? h(doc, "li", { attrs: { role: "option", id: `hit-${k}` } }, h(doc, "span", { cls: "name", text: entry.hit.label }), h(doc, "span", { cls: "where", text: entry.hit.where }), h(doc, "span", { cls: "kind", text: KIND_NAMES[entry.hit.kind] }))
+          ? h(doc, "li", { attrs: { role: "option", id: `hit-${k}` } }, h(doc, "span", { cls: "name", text: entry.hit.label }), h(doc, "span", { cls: "where", text: entry.hit.where }), h(doc, "span", { cls: "kind", text: entry.hit.folded ? foldedKindName(entry.hit.folded.what) : KIND_NAMES[entry.hit.kind] }))
           : member
             ? h(doc, "li", { attrs: { role: "option", id: `hit-${k}` } }, h(doc, "span", { cls: "name", text: member.label }), h(doc, "span", { cls: "where", text: member.where }), h(doc, "span", { cls: "kind", text: member.kind }))
             : entry.type === "command"
@@ -271,11 +272,16 @@ export class SearchBox {
   }
 }
 
+/** What a folded type is, as the card says it: "type alias" as written, a known kind in the words of the window. */
+function foldedKindName(what: string): string {
+  return typeKindWord(what);
+}
+
 function keyOf(entry: Entry | undefined): string | null {
   if (!entry) return null;
   switch (entry.type) {
     case "node":
-      return `n${entry.hit.index}`;
+      return entry.hit.folded ? `f${entry.hit.folded.id}` : `n${entry.hit.index}`;
     case "member":
       return `m${entry.hit.id}`;
     case "command":

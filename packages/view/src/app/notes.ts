@@ -9,7 +9,9 @@
 
 import {
   isOpenOrder,
+  memberShortOfId,
   noteLine,
+  shortNameOfId,
   type CodeOrder,
   type LocalNote,
   type NoteOrderKind,
@@ -126,6 +128,8 @@ export function localRows(info: OrdersInfo): (LocalNote & { short: string })[] {
 
 /** "Shop.Billing.InvoiceService.Issue" → "InvoiceService.Issue" for a member (ID `m:…`), the simple name for a type. */
 export function shortName(name: string, id: string): string {
+  const path = id.startsWith("m:") ? memberShortOfId(id) : shortNameOfId(id);
+  if (path !== null) return path;
   const parts = name.replace(/<.*>/, "").split(".");
   return parts.slice(id.startsWith("m:") ? -2 : -1).join(".");
 }

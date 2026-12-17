@@ -3,10 +3,11 @@
  * townscape of every building, brownfields and plazas, and how each lot compares with the plan (the report).
  */
 
-import { allocateCity, Flag, NodeKind, Roof, type CitySource } from "../city.js";
+import { allocateCity, Flag, FOLDED_STRIDE, NodeKind, Roof, type CitySource } from "../city.js";
+import type { Derived } from "../derive.js";
 import { ACCESS_LEVELS, ORIGINS, TYPE_KINDS } from "../model.js";
 import { ProjectFlag, TypeFlag } from "../normalize.js";
-import { hashString } from "../text.js";
+import { compareStrings, hashString } from "../text.js";
 import { classifyBuilding, doorsFor, isUiProject, packTraits } from "../townscape.js";
 import { zonedForm, ZONE_RINGS } from "../zoning.js";
 import { RimSide } from "./landscape.js";
@@ -53,7 +54,8 @@ export function emitCity(state: PassState) {
   }
 
   // --- top-down: absolute positions, city package and plan -----------------------------------------------------
-  let nodeCount = stage === "site" ? 0 : tc;
+  let nodeCount = 0;
+  if (stage !== "site") for (let g = 0; g < groupCount; g++) nodeCount += h.types[g]!.length;
   for (let g = 0; g < groupCount; g++) if (stage !== "site" || h.kind[g]! !== NodeKind.District) nodeCount++;
   const source: CitySource = { provider: model.source.provider, solution: model.source.solution };
   if (model.source.revision !== undefined) source.revision = model.source.revision;
@@ -115,13 +117,42 @@ export function emitCity(state: PassState) {
     traits[b] = packTraits(doorsFor(ACCESS_LEVELS[types.access[t]!]!, publicMembers), result.guessed);
     // Distinct types that depend on this one. The incoming edges are grouped by source, one row per kind.
     let dependants = 0;
-    let previous = -1;
-    for (let i = derived.inStart[t]!, end = derived.inStart[t + 1]!; i < end; i++) {
-      const source = edges.from[derived.inEdge[i]!]!;
-      if (source !== previous) dependants++;
-      previous = source;
+    const guests = foldedInto?.get(t);
+    if (guests) dependants = buildingsUsing(t, guests);
+    else {
+      let previous = -1;
+      for (let i = derived.inStart[t]!, end = derived.inStart[t + 1]!; i < end; i++) {
+        const source = edges.from[derived.inEdge[i]!]!;
+        if (source !== previous) dependants++;
+        previous = source;
+      }
     }
     fanIn[b] = Math.min(0xffff, dependants);
+  };
+  // A host of folded types (`derived.folded`) is used by whoever uses one of them: its users and theirs, each building
+  // counted once (a folded user as its host), the host itself and its own folded types not.
+  const into = derived.folded;
+  let foldedInto: Map<number, number[]> | null = null;
+  if (into && full) {
+    foldedInto = new Map();
+    for (let t = 0; t < into.length; t++) {
+      const host = into[t]!;
+      if (host < 0) continue;
+      const list = foldedInto.get(host);
+      if (list) list.push(t);
+      else foldedInto.set(host, [t]);
+    }
+  }
+  const buildingsUsing = (host: number, guests: number[]): number => {
+    const users = new Set<number>();
+    for (const t of [host, ...guests]) {
+      for (let i = derived.inStart[t]!, end = derived.inStart[t + 1]!; i < end; i++) {
+        const source = edges.from[derived.inEdge[i]!]!;
+        const building = into![source]! >= 0 ? into![source]! : source;
+        if (building !== host) users.add(building);
+      }
+    }
+    return users.size;
   };
   const record = (i: number, id: string, parent: number, parentId: string | null, x: number, z: number, w: number, d: number): void => {
     plan.ids[i] = id;
@@ -215,6 +246,7 @@ export function emitCity(state: PassState) {
         if (city.height[b]! > maxHeight) maxHeight = city.height[b]!;
         townscape(b, t, inherited !== 0);
         record(b, typeId(t), i, id, bx[t]!, bz[t]!, s, s);
+        if (nodeOfType) nodeOfType[t] = b;
       }
     }
     for (const c of h.children[g]!) {
@@ -223,12 +255,39 @@ export function emitCity(state: PassState) {
     }
     city.subtreeEnd[i] = cursor;
   };
+  const nodeOfType = derived.folded && full ? new Int32Array(tc).fill(-1) : null;
   emit(0, -1, 0, 0);
+  const folded = nodeOfType ? foldedColumn(derived, nodeOfType, internRow, intern) : undefined;
+  if (folded) city.folded = folded;
 
   city.palette = palette;
   city.bounds = { minX: 0, minZ: 0, maxX: gw[0]!, maxZ: gd[0]!, maxHeight };
 
   return { city, plan, nodeOfGroup, perLine, full, form, traits, fanIn, brownfields, plazas };
+}
+
+/**
+ * The column `folded` of the package (`CityPackage.folded`): every folded type with its host's node, ordered by the
+ * host's node, then by name and ID, so the same city gives the same bytes whatever the row order of the model.
+ */
+function foldedColumn(derived: Derived, nodeOfType: Int32Array, internRow: (row: number) => number, intern: (text: string) => number): Uint32Array | undefined {
+  const { types, strings } = derived.model;
+  const into = derived.folded!;
+  const rows: number[] = [];
+  for (let t = 0; t < types.count; t++) if (into[t]! >= 0 && nodeOfType[into[t]!]! >= 0) rows.push(t);
+  if (rows.length === 0) return undefined;
+  const name = (t: number) => strings[types.name[t]!]!;
+  const id = (t: number) => strings[types.id[t]!]!;
+  rows.sort((a, b) => nodeOfType[into[a]!]! - nodeOfType[into[b]!]! || compareStrings(name(a), name(b)) || compareStrings(id(a), id(b)));
+  const out = new Uint32Array(rows.length * FOLDED_STRIDE);
+  rows.forEach((t, k) => {
+    const what = types.nativeKind[t]! >= 0 ? strings[types.nativeKind[t]!]! : TYPE_KINDS[types.kind[t]!]!;
+    out[k * FOLDED_STRIDE] = internRow(types.id[t]!);
+    out[k * FOLDED_STRIDE + 1] = internRow(types.name[t]!);
+    out[k * FOLDED_STRIDE + 2] = intern(what);
+    out[k * FOLDED_STRIDE + 3] = nodeOfType[into[t]!]!;
+  });
+  return out;
 }
 
 /**

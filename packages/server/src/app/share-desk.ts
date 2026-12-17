@@ -15,8 +15,8 @@ import type { ModelStatus, ServerMessage, ShareFiles, ShareWhat, ViewMessage } f
 import type { ViewHub } from "../hub.js";
 import { BookmarkStore } from "../bookmarks.js";
 import { reason } from "../refusal.js";
-import { RepositoryFilesWatch, shareBookmarks, shareFilesOf, shareZoning, type NotWritten } from "../share-files.js";
-import { zoningFolderOf, zoningSolutionName } from "../zoning-file.js";
+import { RepositoryFilesWatch, shareBookmarks, shareFilesOf, shareFilesStamp, shareZoning, type NotWritten } from "../share-files.js";
+import type { LandPlace } from "../land-files.js";
 import { ZoningStore } from "../zoning.js";
 import type { ServerOptions } from "./options.js";
 import type { ServerHost } from "./host.js";
@@ -24,7 +24,7 @@ import type { ServerHost } from "./host.js";
 export type ShareMessage = Extract<ViewMessage, { type: "share" }>;
 
 /** What this part reads of the server (`host.ts`). */
-export type ShareDeskHost = Pick<ServerHost, "closed" | "home" | "solution">;
+export type ShareDeskHost = Pick<ServerHost, "closed" | "home" | "landPlace" | "solution">;
 
 export class ShareDesk {
   constructor(
@@ -37,29 +37,40 @@ export class ShareDesk {
 
   /** The watch of the shared files of the solution open; null without one. */
   watch: RepositoryFilesWatch | null = null;
-  /** The files of the solution open as the user finds them, for the key they were made for. */
+  /** The files of the land open as the user finds them, for the state of the folder they were made for. */
   private files: { key: string; files: ShareFiles | null } | null = null;
+  /** The key of the land whose files are followed (`follow`): a solution, or a model file opened with its folder. */
+  private land: string | null = null;
 
-  /** The files "Share with the team" writes for the solution open; null when it has no folder to write into. */
+  /** Where the land open shares (`landPlaceOf`): beside its solution, or in the folder its model file was opened with. */
+  private place(): LandPlace | null {
+    return this.host.landPlace(this.host.solution?.path ?? this.land);
+  }
+
+  /** The files "Share with the team" writes for the land open; null when it has no folder to write into. */
   shareFiles(): ShareFiles | null {
-    const solution = this.host.solution?.path ?? null;
-    if (solution === null) return null;
-    if (this.files?.key !== solution) this.files = { key: solution, files: shareFilesOf(solution) };
+    const place = this.place();
+    if (place === null) return null;
+    // Made again when a file came or went: a second land's own file decides where this one writes.
+    const key = shareFilesStamp(place);
+    if (this.files?.key !== key) this.files = { key, files: shareFilesOf(place) };
     return this.files.files;
   }
 
   /**
-   * Watches the shared files of a solution from now on (null: none, a model file opened on its own). Called when a
-   * solution opens; the watch of the one before ends.
+   * Watches the shared files of a land from now on (null: none, a model file opened without its folder). Called when a
+   * solution opens, and when a model file opened with its folder is shown; the watch of the one before ends.
    */
-  follow(solution: string | null): void {
-    const dir = solution === null ? null : zoningFolderOf(solution);
-    if (this.watch && this.watch.solutionDir === dir) return;
+  follow(land: string | null): void {
+    this.land = this.host.solution === null ? land : null;
+    const place = land === null ? null : this.host.landPlace(land);
+    const watched = this.watch?.place;
+    if (place !== null && typeof watched === "object" && watched.dir === place.dir && watched.name === place.name) return;
     this.watch?.stop();
     this.watch = null;
     this.files = null;
-    if (dir === null || this.options.repositoryWatch === false) return;
-    this.watch = new RepositoryFilesWatch(dir, (what) => this.heard(what), this.options.repositoryWatch ?? {});
+    if (place === null || this.options.repositoryWatch === false) return;
+    this.watch = new RepositoryFilesWatch(place, (what) => this.heard(what), this.options.repositoryWatch ?? {});
     this.watch.start();
   }
 
@@ -81,7 +92,7 @@ export class ShareDesk {
   decorateStatus(status: ModelStatus): ModelStatus {
     const next: ModelStatus = { ...status };
     delete next.shareFiles;
-    const solution = this.host.solution?.path;
+    const solution = this.host.solution?.path ?? this.land;
     if (!solution || status.solution === null || status.solution === undefined) return next;
     const files = this.shareFiles();
     if (files) next.shareFiles = files;
@@ -92,16 +103,17 @@ export class ShareDesk {
   shareRequest(message: ShareMessage, reply: (m: ServerMessage) => void): void {
     const requestId = String(message.requestId);
     const what = message.what;
-    const solution = this.host.solution?.path ?? null;
+    const solution = this.host.solution?.path ?? this.land;
     const files = this.shareFiles();
-    const dir = solution === null ? null : zoningFolderOf(solution);
+    const place = this.place();
+    const dir = place?.dir ?? null;
     const refuse = (text: string, fields: ReturnType<typeof reason>) => reply({ type: "error", requestId, code: "share-refused", message: text, ...fields });
     if (what !== "bookmarks" && what !== "zoning") return reply({ type: "error", requestId, code: "bad-share", message: 'Share takes "bookmarks" or "zoning".' });
-    if (solution === null || dir === null || files === null) {
-      return refuse("Only a solution in a folder of this machine can share into its repository; open the .sln.", reason("share-no-folder"));
+    if (solution === null || place === null || dir === null || files === null) {
+      return refuse("Only a solution in a folder of this machine can share into its repository; open the .sln (a model file: give its folder with --source).", reason("share-no-folder"));
     }
     const file = files[what];
-    const name = zoningSolutionName(solution);
+    const name = place.name;
     const failed = (r: NotWritten) => {
       this.options.log?.(`share: ${file} was not written: ${r.code ?? r.message}`);
       refuse(`${file} cannot be written${r.code ? ` (${r.code})` : `: ${r.message}`}. Nothing was written.`, reason("share-not-written", { file }));

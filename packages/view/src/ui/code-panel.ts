@@ -36,8 +36,9 @@ import {
   livesWithTypeText,
   locationText,
   markPieces,
-  MEMBER_KIND_SHORT,
   memberHeadline,
+  memberKindMark,
+  memberKindShort,
   memberLabel,
   memberSignsText,
   memberTestText,
@@ -46,11 +47,13 @@ import {
   readingFloor,
   readingLine,
   shownLine,
+  relationGroupLabel,
+  relationSideLabel,
   relationsBar,
   scrollTopFor,
   stepMatch,
   type Floor,
-  type RelationChip,
+  type RelationGroup,
   type TextMatch,
   type Token,
 } from "./code.js";
@@ -66,7 +69,7 @@ const m = messages("code.panel", {
   copyLocationTitle: { en: "Copy the location (path:line)", de: "Ort kopieren (Pfad:Zeile)" },
   find: { en: "Find in code", de: "Im Code suchen" },
   editorTitle: { en: "Open the file at this line in VS Code", de: "Die Datei an dieser Zeile in VS Code öffnen" },
-  relationsLabel: { en: "Callers and callees of the member being read", de: "Wer den gelesenen Member aufruft und was er aufruft" },
+  relationsLabel: { en: "Calls and uses of the member being read", de: "Aufrufe und Benutzungen des gelesenen Members" },
   city: { en: "City", de: "Stadt" },
   cityTitle: { en: "Show the building in the city", de: "Das Gebäude in der Stadt zeigen" },
   closeTitle: { en: "Close the code (Esc)", de: "Code schließen (Esc)" },
@@ -95,10 +98,6 @@ const m = messages("code.panel", {
   previousChangeShort: { en: "↑ change", de: "↑ Änderung" },
   nextChangeShort: { en: "↓ change", de: "↓ Änderung" },
   alsoChanged: { en: "Also changed:", de: "Auch geändert:" },
-  calledBy: { en: "Called by", de: "Aufgerufen von" },
-  calledByN: { en: "Called by {count}", de: "Aufgerufen von {count}" },
-  calls: { en: "Calls", de: "Ruft auf" },
-  callsN: { en: "Calls {count}", de: "Ruft {count} auf" },
   noMatch: { en: "none", de: "keiner" },
   copiedLines: { en: "Copied lines {from}–{to}.", de: "Zeilen {from}–{to} kopiert." },
   copiedAll: { en: "Copied all lines shown.", de: "Alle gezeigten Zeilen kopiert." },
@@ -431,7 +430,7 @@ export class CodePanel {
     this.measured = measured;
     for (const f of floors) {
       const b = button(this.doc, memberLabel(f.name, f.kind, simple), () => this.jump(f), { cls: `${f.access === "public" ? "public" : ""}${f.facts?.summary ? " has-summary" : ""}`, title: floorTitle(f), attrs: { [ROW_KEY]: f.id } });
-      b.prepend(h(this.doc, "span", { cls: "kind", text: MEMBER_KIND_SHORT[f.kind] }));
+      b.prepend(h(this.doc, "span", memberKindMark(f)));
       if (f.facts?.summary) b.append(h(this.doc, "span", { cls: "summary", text: f.facts.summary }));
       this.floorButtons.set(f.id, b);
       this.rail.append(b);
@@ -643,7 +642,7 @@ export class CodePanel {
       if (!b) continue;
       b.title = floorTitle(f);
       const kind = b.querySelector(".kind");
-      if (kind) kind.textContent = MEMBER_KIND_SHORT[f.kind];
+      if (kind) kind.textContent = memberKindShort(f);
     }
     this.renderFiles();
     this.renderRelations();
@@ -873,7 +872,7 @@ export class CodePanel {
           row.append(h(this.doc, "span", { cls: "label", text: g.label }));
           for (const ref of g.refs) {
             const b = button(this.doc, kinLabel(ref, own), () => this.options.openKin?.(ref), { title: `${ref.owner}.${ref.name}` });
-            b.prepend(h(this.doc, "span", { cls: "kind", text: MEMBER_KIND_SHORT[ref.kind] }));
+            b.prepend(h(this.doc, "span", memberKindMark(ref)));
             row.append(b);
           }
           if (g.more) row.append(h(this.doc, "span", { cls: "muted", text: g.more }));
@@ -911,19 +910,24 @@ export class CodePanel {
     const bar = relationsBar(r, s.type);
     this.links.hidden = bar === null;
     if (!bar) return;
-    const group = (label: "calledBy" | "calls", chips: RelationChip[], more: number) => {
-      // The count stands in the label: chips that do not fit are cut off at the right.
-      const total = chips.length + more;
-      const row = h(this.doc, "div", { cls: "row" }, h(this.doc, "span", { cls: "label", text: total > 0 ? m(`${label}N`, { count: total }) : m(label) }));
-      if (chips.length === 0) row.append(h(this.doc, "span", { cls: "muted", text: m("noneKnown") }));
-      for (const c of chips) {
-        const b = button(this.doc, c.label, () => this.options.openRelated(c.relation), { cls: c.relation.uncertain ? "uncertain" : "", title: c.title });
-        b.prepend(h(this.doc, "span", { cls: "kind", text: MEMBER_KIND_SHORT[c.relation.kind] }));
-        row.append(b);
+    // One row per side, as before: a bar that changed its height would move the reading line. Each group of the side
+    // is a part of the row with its count in its label ("Calls 4", "Uses 3"); chips that do not fit are cut off at
+    // the right of their part, so the label of the next group stays in view.
+    const side = (incoming: boolean, groups: RelationGroup[]) => {
+      const row = h(this.doc, "div", { cls: "row" });
+      if (groups.length === 0) row.append(h(this.doc, "span", { cls: "label", text: relationSideLabel(incoming) }), h(this.doc, "span", { cls: "muted", text: m("noneKnown") }));
+      for (const g of groups) {
+        const part = h(this.doc, "span", { cls: `group g-${g.group}` }, h(this.doc, "span", { cls: "label", text: relationGroupLabel(g, incoming) }));
+        for (const c of g.chips) {
+          const b = button(this.doc, c.label, () => this.options.openRelated(c.relation), { cls: c.relation.uncertain ? "uncertain" : "", title: c.title });
+          b.prepend(h(this.doc, "span", memberKindMark(c.relation)));
+          part.append(b);
+        }
+        row.append(part);
       }
       return row;
     };
-    this.links.append(group("calledBy", bar.callers, bar.moreCallers), group("calls", bar.callees, bar.moreCallees));
+    this.links.append(side(true, bar.callers), side(false, bar.callees));
   }
 
   // --- search, copy ------------------------------------------------------------------------------------------

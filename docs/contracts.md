@@ -9,19 +9,22 @@ formats and which are internal and may change in any release.
 | Contract | Between | Where | Format |
 |---|---|---|---|
 | Model `codecivitas.model/0.1` | provider → server | `core/src/model.ts`, `schema/model-0.1.schema.json` | JSON file |
-| `export_model` tool | server/LLM → provider | `core/src/provider.ts` | MCP tool, JSON text result |
+| `export_model` tool | server/LLM → provider | `core/src/provider.ts`, `schema/export-model-0.1.schema.json` | MCP tool, JSON text result |
 | Scene `codecivitas.scene/0.1` | LLM ↔ server ↔ view, tours, bookmarks | `core/src/scene.ts`, `schema/scene-0.1.schema.json` | JSON |
 | Tour `codecivitas.tour/0.1` | agent/user → server → view; files in the repository | `core/src/tour.ts`, `schema/tour-0.1.schema.json` | JSON |
 | City package `codecivitas.city/0.1` | layout (core) → renderer (view) | `core/src/city.ts` | typed arrays; base64 columns on the wire |
 | Proposal `codecivitas.proposal/0.1` | user/agent → server → agent (order) | `core/src/proposal.ts`, `schema/proposal-0.1.schema.json` | JSON |
 | City plan `codecivitas.plan/0.1` | layout (core) ↔ server (storage) | `core/src/layout/plan.ts` | JSON |
+| Zoning of a repository `codecivitas.zoning/0.1` | team → server | `server/src/zoning-file.ts`, `schema/zoning-0.1.schema.json` | JSON file |
+| Bookmarks of a repository `codecivitas.bookmarks/0.1` | team → server | `server/src/bookmark-file.ts`, `schema/bookmarks-0.1.schema.json` | JSON file |
 | View protocol `codecivitas.ws/0.1` | server ↔ view | `core/src/protocol.ts` | JSON messages over WebSocket |
 | MCP tools `codecivitas_*` | LLM → server | `server/src/tools.ts` | MCP |
 | Bridge, renderer | inside the view | `view/src/bridge/types.ts`, `view/src/render/types.ts` | TypeScript interfaces |
 
 ## Implementing the formats
 
-The model and scene formats are open. Anyone may implement them in any software, open source or closed, commercial
+The formats with a schema in `schema/` are open: model, scene, tour, proposal, the tool `export_model`, and the two
+files of a repository (zoning, bookmarks). Anyone may implement them in any software, open source or closed, commercial
 or not: write a provider that produces model files, read them in another viewer, or exchange scenes. No permission
 and no attribution are needed for that. The schema files themselves are covered by the Apache License 2.0 like the
 rest of the repository, so copying or adapting them only needs the usual license notice.
@@ -46,11 +49,30 @@ provider-aicb → core  way 2: starts AICB, calls export_model
   `use`, `inject`, `event`. Unknown kinds are treated like `use`. `uncertain` marks reflection or dynamic resolution.
 - `role` and `layer` carry their origin: `fact`, `explicit`, `rule`, `inferred`.
 - Readers ignore unknown fields. `checkModel()` covers what the schema cannot (unique IDs, references, spans).
-- `checkConformance(model, { counts })` (`core/src/conformance.ts`) adds consistent counts: errors when the `counts`
-  of `export_model` differ from the file (`projects`, `types`, `edges` count the rows of those arrays, `members` the
-  rows of `members`, 0 without); warnings for more listed members than `metrics.members`, a member outside its type's
-  span or with more `loc` than lines, more root nodes of a kind than `analyses.usage.roots` counts, unknown projects
-  in `notJudged`. `pnpm validate <model> --result <export_model result>` runs it.
+- `checkConformance(model, { result })` (`core/src/conformance.ts`) is the check for an author of a provider: what a
+  model says against what else it says, and against the answer of the `export_model` call that wrote it. Errors when
+  the `counts` of the answer differ from the file (`projects`, `types`, `edges` count the rows of those arrays,
+  `members` the rows of `members`, 0 without); warnings and information for the rest. `codecivitas validate` runs it;
+  see [Checking files](#checking-files-codecivitas-validate) for every code. The server does not: it loads every model
+  `checkModel` finds no error in.
+- Languages other than C# (additive, optional): `projects[].language` (one lower-case word), `nativeKind` on types
+  and members (the language's own word where `kind` is the nearest of the closed list). The window shows `nativeKind`
+  as written in place of the word for `kind` (card, member titles; `TypeDetails.nativeKind` and
+  `TypeDetails.members[].nativeKind`, absent without one). One rule derives from it: a type with `nativeKind:
+  "module"` (the module of a file) is not static for its building form (`staticForForm`): it holds the code of its
+  file and is no shed. `ns` separates its segments with dots whatever the language writes; `name` writes type
+  parameters in angle brackets. See [language-neutrality.md](language-neutrality.md).
+- IDs in path form (a provider for languages of files and modules, as EcmaScope for TypeScript and JavaScript):
+  `t:<package>|<module>`, `t:<package>|<module>#<Type>`, `m:<package>|<module>#<name>`,
+  `m:<package>|<module>#<Type>.<name>(static)`. The first `|` ends the package, the first `#` the module; dots and
+  parentheses in the module path (`order.service`, `app/(shop)/page`) belong to it. Where CodeCivitas splits a written
+  name (a scene, a tour, the search, a member name typed by an agent, names of members that are gone), it splits such a
+  name at `#` and at the last dot after it, outside brackets (`core/path-ids.ts`: `pathMemberRef`, `shortNameOfId`,
+  `memberShortOfId`, `endsAtPart`); the owner of a member it knows comes from `member.type`, its short name from
+  `name`. Names without `#` are read as before, so dotted IDs of C# give the same answers byte for byte. A type is also
+  found by the end of its path (`orders/order.service`, `src/orders/cart#Cart`): parts end at `.`, `/`, `#` and `|`. In
+  the window's search a building of a city in path form is named by its whole label, and a query with `#` or `|` is a
+  full name.
 - `analyses` holds the results of optional analyses (`notes`, `usage`); a reader ignores an analysis it does not know.
 
 ## export_model
@@ -58,7 +80,9 @@ provider-aicb → core  way 2: starts AICB, calls export_model
 Input `{ sessionId, outputPath, include?: ExportPart[] }` (the parts: `EXPORT_PARTS` in `core/src/provider.ts`, first
 "members", "memberEdges", "notes" and "usage"; the later ones are listed with the version that brought them in the
 sections below); `sessionId` is the absolute `.sln`/`.slnx`/`.slnf` path (AICB's schema; it also accepts the old name
-`solution`). `provider-aicb` sends `sessionId` and asks an AICB that refuses that name once more with `solution`. The
+`solution`; in CodeCivitas' own code the value is `ExportModelInput.solution`, which is not the wire name). The
+arguments and the answer are written down once, in `schema/export-model-0.1.schema.json` (`$defs.arguments`,
+`$defs.result`). `provider-aicb` sends `sessionId` and asks an AICB that refuses that name once more with `solution`. The
 next step CodeCivitas names to an agent uses `sessionId`, and so does the `refresh_session` call it names before it.
 The provider writes the model file to
 `outputPath` (atomically) and returns one JSON object as text: `{ outputPath, schema, revision?, counts, warnings }`.
@@ -226,7 +250,10 @@ All optional; absent means not known; foreign values are dropped (`core/src/mode
   unlocated {counts, items}}`. `notRun` is not "0 errors".
 - `packages[].vulnerabilities[] {severity low|moderate|high|critical, advisoryUrl?}`, `projects[].vulnerablePackages[]`,
   and `analyses.references` version 3 `audit {audited, notAudited, unknown, noAuditData, narrowed,
-  vulnerablePackages, bySeverity}`.
+  vulnerablePackages, bySeverity}`. An entry of `narrowed` (a project whose audit has a level above low or a mode
+  other than all) is a project ID or, as AICB writes it since 0.5.530.212, an object `{project, level?, mode?}` with
+  the settings read (absent: not recorded); both forms may stand in one list, and `project` names a project of the
+  model (`unknown-audit-project`). `readPackageAudit` gives objects only.
 - `reachedVia.userForm accessor|file|name` and `userNode`; `analyses.usage.reachedViaUserForms`. `witnessChain`
   follows `userNode` when it names a node.
 
@@ -484,6 +511,18 @@ plan) is byte-for-byte as before; `LAYOUT_METRIC` stays `ccl-4`. For reference: 
 `ResurveyInfo.ways` are filled by the server for `resurvey` and `resurveyUndo`; `ViewState.map2d` is read
 by the server, and `look` then reports the 2D map in one line.
 
+**The land of a tour (world contract B-1, 3.4, rule 3).**
+- `Tour.solutionName` (schema `tour-0.1`, additive, optional): the land the tour is for, by the name of its entry, as
+  the shared files name it (`landNameOf`): a solution's file name without its ending (`Shop`), any other entry's file
+  name with it (`shop.model.json`), `.` for a folder. At most 255 characters, no `/` or `\`, no control character, not
+  `..` (`isTourLandName`); a reader leaves another value out and says so, and the tour plays for every land. All tours
+  stay in `.codecivitas/tours/`. A tour with the field is listed (`TourFileInfo`, the window's list, `look`) and played
+  by name only for the land of that name, case not counted (`tourIsForLand`); started by name in another land it is
+  refused with the land it names. A tour without it is listed for every land of the folder, as before. CodeCivitas
+  writes it on every save of a tour of a land it knows (the agent's `save`, the window's `tour.save`), after `origin`.
+  A reader of 0.2.x leaves the unknown field out and says so; the tour plays. `codecivitas tours check` checks every
+  tour of the folder, whichever land it names.
+
 **Draft author and layer direction hint.**
 - `Tour.draftedBy` (schema `tour-0.1`, additive, optional, never null): who wrote the draft a person reviewed (an
   agent's name or another person), one line cut like `author`. With `origin: "reviewed"`, `author` names the reviewer.
@@ -578,12 +617,19 @@ open: a value a reader does not know is kept as written and counted apart, never
   authorization? {effective required|anonymous, from member|type|route|group}}`. An absent authorization is unknown,
   never open; a lambda handler names no member.
 - `source.parts`, `source.refactorLimit`, `source.buildInputs`.
+- `source.mappingVersion` (world contract B-1, 7; additive in `codecivitas.model/0.1`): an integer from 1, the version
+  of a provider's public mapping rules; absent means not said. In the schema and so in `codecivitas validate` (0, 1.5
+  or a text is a `schema-minimum` or `schema-type` error), in `ModelSource` and in the head of a model file
+  (`readModelHead`). No reader acts on it yet: telling a change of mapping from a change of code (no chronicle "all
+  removed, all new", no following of bookmarks by guessed renames) comes with the readers of B1.
 - Export parts `effects`, `lifecycle`, `injection`, `insights`, `routes` from 0.5.530.215. `EXPORT_INCLUDE` asks for the
   first four (+6.1 MB, +4.9 % on AICB; injection about 6 s once per session) and leaves `insights` on request
   (`exportIncludeFor({ insights: true })`): it runs the insight producers on every export (AICB: about +2.7 s each).
 - `export_model` result (additive): `unchanged?: true`, `loaded?: false` (decided before loading the solution),
   `countsUnknown?: true`. An unchanged answer without counts is accepted; `parseExportResult` then sets them to 0 and
-  `countsUnknown`.
+  `countsUnknown`. Such counts are placeholders, not numbers: `checkConformance(model, { result })` does not compare
+  them with the file and says so (`counts-not-compared`, information); passing them as `{ counts }` compares them,
+  as before.
 - Second start (way 2): on the first export of a solution in its process the provider reads the head of the existing
   model file in pieces (`readHeadOf`, `ModelHeadReader`: schema and the scalars of `source`, stopping where `source`
   ends) and sends that file's revision as `unlessRevision` only if the file is by aicb and names the same solution, its
@@ -633,6 +679,69 @@ core, kept per model (WeakMap); each is null when the model does not carry its p
   the rules and their policy) answers `{layerRuleCount, sidecarPath?}`; the next export refreshes. `readLayerRules` /
   `readLayerRulesFile` read `<Solution>.aicb.json` (`sidecarPathOf`); an unreadable file is refused. Way 1:
   `apply_solution_config {"sessionId", "layerRulesJson"}`, then `export_model`.
+
+**Outgoing HTTP calls and links between two models (additive; since 0.3.0).** A service says which addresses it
+offers (`analyses.routes`), a caller says which addresses its code calls (`analyses.httpCalls`). No provider knows
+the other side; a reader that holds both models derives the link. Nothing of it is drawn in the window yet.
+- Routes, additions only (no field changes name or meaning): an item gains `operationId?` (the identifier of the route
+  in the API description of the service; written only when the provider knows it, compared with the `operationId` of
+  a call) and `name?` (the route name as the framework knows it; shown, never compared on its own: whether a route
+  name is also the operation's identifier only the provider of the service knows, and then it writes both). The
+  analysis gains `bySource? {word: count}` for frameworks the counters `controller` and `minimalApi` do not fit.
+  The words of `source`, read for any framework: `controller` (a method of a controller class), `minimalApi` (a call
+  that maps an address to a handler), and newly known `routeHandler` (a handler file of a file-based router);
+  the list stays open. `template` is the address a client calls (not a file path), with a leading slash, prefixes
+  joined, placeholders as the framework writes them. `type` is the type the route belongs to (the controller that
+  answers at this address), `member` the member that answers; where several controllers inherit an action, a provider
+  may write one item per concrete controller, whose `type` is that controller and whose `member` is the inherited
+  member of the base type. No reader or check assumes that `member` lies in `type`.
+- `analyses.httpCalls {version, total?, cap?, byClient? {word: count}, meaning?, items[]?, limits?}`; an item `{client
+  fetch|xhr|httpClient|axios|generated|other (open, kept as written), verb | verbExpression, path | pathExpression,
+  baseKnown?, operationId?, member?, type?, file?, line?}`. One item per place that sends a request; in a generated
+  client that is the generated method, and who calls it is in the relations of the model. `verb` is upper case and
+  includes the default of the interface (`fetch(address)` is `GET`). `path` holds what is constant with placeholders
+  as the code writes them (`/api/orders/${id}`); a base address the provider followed stands in front. Without a
+  constant the source text goes to `verbExpression` or `pathExpression`; never both forms. `baseKnown: false`: a
+  base the analysis did not follow may stand in front (the counterpart of `prefixKnown`). `operationId` only for a
+  generated client and only when read (from the generated code or the description it was generated from). An absent
+  analysis means nobody looked; `items: []` with `total: 0` means looked and found none.
+- Export part `httpCalls` (`EXPORT_PARTS`, `source.parts`). It is not in `EXPORT_INCLUDE`: CodeCivitas does not
+  ask AICB for it.
+- Readers: `routesOf` carries `operationId` and `name`; `httpCallsOf(model)` (`core/src/http-calls.ts`) gives
+  `{calls, total, capped, byType, byMember, byClient}` or null without the analysis; `httpCallText`.
+- Normal form of a path (`normalizeHttpPath`, `core/src/http-links.ts`). Providers write placeholders as the code
+  does; the comparison is the reader's: scheme and host fall away; a placeholder in front of the first slash
+  (`${environment.apiUrl}/orders`) is an unknown base and makes the path open at the front; query and fragment fall
+  away; empty segments fall away; a segment that is one placeholder is a parameter (`{id}`, `{id:int}`, `{id?}`,
+  `${expr}`, `:id`, `[id]`; optional: `{id?}`, `{id=value}`, `:id?`, `[[...rest]]`; the rest of the path:
+  `{*rest}`, `{**rest}`, `[...rest]`, `:rest*`, `*`, `**`); a segment of text and placeholders keeps its text;
+  constant text is compared without regard to case.
+- Derivation (`deriveHttpLinks(routesModel, callsModel)`, `linkHttpCalls(routes, calls, complete)`): a pure function,
+  no window, no world, nothing stored. Null when one of the two analyses is missing: **not examined**, never "no
+  connection". Per call, in this order: (1) its `operationId` on exactly one route is a link of grade `fact`; on
+  several routes it is `ambiguous`; when verb and path are constant on both sides and contradict, it is a `conflict`
+  and no link; on no route the call goes on to (2). (2) verb and path, only where both sides are constant: the verb
+  is among the route's `verbs` or the route names `*`; the path fits segment by segment (text only on the same text,
+  a parameter of the route takes any segment, a parameter of the call fits only a parameter of the route). If one
+  side is open at the front (`baseKnown: false`, `prefixKnown: false`, a placeholder in front) the ends are compared,
+  at least one constant segment must agree, and the link carries `prefixAssumed`. Of several fitting routes the one
+  with the most agreeing constant segments wins, as routers do; exactly one left is a link of grade `derived`,
+  several are `ambiguous`, which is no link. (3) Otherwise `unmatched` (comparable, no counterpart) or
+  `notComparable` (nothing constant to compare). The same route name is compared nowhere.
+- Result `HttpLinks {links[] {call, route, grade fact|derived, by operationId|verbAndPath, prefixAssumed?},
+  outcomes[] (one per call: fact|derived|ambiguous|conflict|unmatched|notComparable), candidates (the routes of an
+  ambiguous call), linked, facts, derived, ambiguous, conflicting, unmatched, notComparable, routesNotComparable,
+  complete}`. `complete: false` when one of the two lists is capped: "unmatched" is then no safe statement. A reader
+  draws `derived` as uncertain.
+- `checkConformance` (warnings): `unknown-http-call-ref`, `constant-and-expression`, `duplicate-operation-id`, and
+  for the list of calls `absolute-path`, `total-below-list`, `list-over-cap`.
+- Roles for entrances of a user interface: a component a routing table names as a view carries `role {value: "page",
+  source: "fact"}`, the same word as a page of a file-based router, and becomes the gate `page`; a route handler is
+  `endpoint` (gate `request`). Gates from roles exist only while no `usage` analysis judged the project; with one,
+  the provider says the same there (`usage.entry.kind: "page"`).
+- Examples: `http-backend.model.json` and `http-frontend.model.json` give one fact, one derived link, one ambiguous
+  call, one unmatched and one not comparable (`core/test/http-links.test.ts`); the reference provider writes
+  `httpCalls` for its sample.
 
 **Measured test coverage and large solutions, rests.**
 - Coverage files are read from their bytes: a byte order mark of UTF-16 (FF FE little endian, FE FF big endian) reads
@@ -920,6 +1029,17 @@ calls the started provider lists in `runtimeCalls`.
   out and counted in `warnings`; if no row of a filled list is valid, or the form cannot be read (limits: 10,000,000
   rows, 1,000 kinds, 100 characters per kind), the model has no `memberEdges`. `checkModel` reports
   `bad-member-edge-row`, `bad-member-edges-compact`, and warns `member-edges-forms-differ`.
+- The schema states the rows exactly: four or five integers, `fromIndex`, `toIndex`, `kindIndex` from 0, `count` from
+  1, `generatedCount` from 0 (two exact tuples under `anyOf`, so that a validator in strict mode takes the schema);
+  `kinds` distinct, at most 1,000 of at most 100 characters; at most 10,000,000 rows; `members` required beside it.
+- `checkModel` checks the rows without expanding them (`inspectMemberEdgesCompact`, `core/src/member-edges.ts`: typed
+  arrays, a counting sort by `from`; two million rows in well under a second): per row its shape, that the numbers are
+  whole and in range, that `from` and `to` are positions in `members` and `kind` one in `kinds`, `count` at least 1,
+  `generatedCount` from 0. Faulty rows give one `bad-member-edge-row` with the number per reason and the first rows;
+  a `(from, to, kind)` written twice is `duplicate-edge`; a kind listed twice is `duplicate-member-edge-kind` (error);
+  kinds out of order are `unsorted-member-edge-kinds` (warning); `generatedCount` above `count` is
+  `generated-over-count` (warning, `checkConformance`). `self-edge` and `member-edge-without-type-edge` are judged
+  as for the long form. A file with both forms is compared by content.
 - Requesting: `EXPORT_INCLUDE` still names `memberEdges`; `relationsAs` puts the list in the form the analyser knows.
   Way 2: the provider asks an AICB from 0.5.530.230 for the compact form, an older one for the long one, and repeats
   with the long one if refused; `ModelProvider.compactsMemberEdges` (optional). Way 1: by `source.providerVersion` of
@@ -1409,6 +1529,7 @@ reads the building form from the roof and gives every building one door).
 | `usage: Uint8Array` | Per node: the verdict of the analysis of use, only when the model has `analyses.usage` (see below). |
 | `usageWhy: Uint16Array` | Per node: the reasons and doubts of a candidate as bits, or the kind of root. |
 | `usageInfo` | Not a column: what the verdict needs beside the nodes (source, limits, islands, notes, members). JSON. |
+| `folded: Uint32Array` | Not per node: the pure data types folded into the building of their file (see "Data types" below), four numbers each (`FOLDED_STRIDE`): the type's ID, its display name, what it is (its `nativeKind`, else its kind; all three indices into `strings`) and the node of its building. Such a type has no node of its own; a view that looks up its ID finds that building (core `foldedTypes`, `foldedNodes`). Absent when nothing is folded, so the package of a C# solution has none. |
 
 The columns per node have the length of the package, the others any length. They travel in the binary form of the
 package like every other column; a reader that does not know them skips them.
@@ -2198,6 +2319,7 @@ View → server:
 | `resurvey`, `resurveyUndo` | Lays the city out anew, or puts the plan before back (`resurveyed`). |
 | `layerStyle` | Sets the layer direction of the solution (answered with `model.status`). |
 | `scenery` | Sets the landscape of the solution (answered with `model.status`). |
+| `fold` | Folds the pure data types of the land into the building of their file, or gives each a building of its own (answered with `model.status` and a new `city`). |
 | `codeFacts.request` | Asks for the data of the lenses Domain, Security and Health (`codeFacts`). |
 | `domainRules.preview`, `domainRules.write` | Shows or writes the domain map from the user's picks (`domainRules`). |
 | `layerRules.preview`, `layerRules.write` | Shows or writes the layer rules from the user's picks (`layerRules`). |
@@ -2430,7 +2552,26 @@ View → server:
   file and that folder lie in one tree (one within the other), or the model file lies in `<home>/models`. Otherwise
   there is no source text, the status starts with `SOLUTION_OUTSIDE_NOTE` and `source.request` answers `no-source`
   with it. Bookmarks, notes, to-dos, proposals and zoning of such a model are kept for the model file
-  (`ModelStore.solutionKey`), not for the solution it names.
+  (`ModelStore.solutionKey`), not for the solution it names. So are those of a model whose `source.solution` is a name
+  and no absolute path (a provider without a solution file, as EcmaScope): a name from the model is never a key.
+- `codecivitas <model> --source <folder>` (`CodeCivitasServer.open(path, { sourceDir })`) names the folder the paths of
+  a model file are relative to, for a model that names no solution file of this computer. It stands in place of the
+  folder above, also when the file is read again. Only the command line gives it: never the model, and
+  `codecivitas_open` has no such field. Everything that needs the solution directory works on that folder (source text,
+  `codecivitas show`, curated tours, Git, project files), inside it only, as for a solution. The repository files of
+  bookmarks and zoning are read from its `.codecivitas` folder, watched there and shared into it ("Share with the
+  team"), for the entry name of the model file (see "Two lands in one folder"). It changes nothing about whose lists
+  the model gets: `solutionKey` is as without it. It goes with a model file only; with another file, or when
+  the folder does not exist, the command ends with exit code 2. When a window without this folder shows the model
+  already, a second start says so and names `--new-window`.
+- Source text is coloured by the extension of its file (`languageOfPath`, core): C#, VB, F#, XML, JSON, and
+  TypeScript (`.ts .mts .cts`), TSX, JavaScript (`.js .mjs .cjs`), JSX and Vue. The same files open in the editor and
+  can be edited in the window (`LOCAL_SOURCE_EXTENSIONS`, `server/local-source.ts`).
+- Programs are started by their absolute path: AICB, Git, the opener of the browser (`rundll32`, `open`, `xdg-open`) and
+  `taskkill` (`provider-aicb/program.ts`). A bare name is looked up on the absolute folders of the PATH only, never in
+  the current folder; Windows programs come from the system folder. The command line and the server set
+  `NoDefaultCurrentDirectoryInExePath=1` for themselves and what they start, so a `git.exe` in a solution folder never
+  runs instead of Git.
 - Source files are read through one handle (`readInside`, `server/inside.ts`): the path is checked before and after the
   open, and the handle must hold the file checked (device and file ID; on Linux the path the system gives for the
   handle). Only regular files are read, opened without blocking.
@@ -2465,12 +2606,17 @@ View → server:
   `totalLines`, so the view moves between members without asking again; `highlight` marks the member or line.
   Only the window (same machine) gets `fullPath` for "open in the editor". Paths stay inside the solution directory.
 - `members.request` finds members by name (`Issue`, `InvoiceService.Issue`): exact, prefix, word start, contained;
-  public first. Members are not in the city package, so the search asks the server.
+  public first. Members are not in the city package, so the search asks the server. A `MemberHit` (and a `MemberRef`
+  of `overrides`, `implements` …) carries `nativeKind` where the model has one (`function`, `enum member`): lists
+  and chips show it before the kind (`memberKindShort` in the view, the one place that decides it). C# models have none.
 - `member.relations.request` names a member ID; the answer (`MemberRelations`) lists who calls or uses it
-  (`callers`) and what it calls or uses (`callees`), most frequent first, at most `limit` of each (default 30), with
-  `moreCallers` / `moreCallees` for the rest. Each entry is a `MemberHit` plus `owner` (simple type name), `edge`,
-  `count` and `uncertain`. `known: false` when the model has no `memberEdges`. `look` adds the first five of each to
-  the member in the code panel.
+  (`callers`) and what it calls or uses (`callees`), most frequent first, at most `limit` per group of each side
+  (default 30; the groups are `MEMBER_RELATION_GROUPS`: calls, uses with every kind but call and event, event
+  subscriptions), with `moreCallers` / `moreCallees` for the rest and `moreByGroup` for the rest per group. Each entry
+  is a `MemberHit` plus `owner` (simple type name), `edge`, `count` and `uncertain`. `known: false` when the model
+  has no `memberEdges`. The code panel shows the groups apart ("Calls 4 · Uses 3", "Called by 2"), a use is never
+  counted as a call. `look` adds the first five of each group to the member in the code panel ("called by …; calls
+  …; uses …").
 - The scene's `open.symbol` may name a member (`InvoiceService.Issue` or a member ID); the panel then opens the
   member's file at its lines. The view writes the member being read back into `open` (the LLM sees it in `look`).
 - **Opened building.** The type whose code is open is drawn as a stack of floors, one per member. The member
@@ -2902,6 +3048,24 @@ Impact names them in its direct stage (`ImpactResult.ownNested`). `TourInfo.agen
   every state of the status, so a window never shows another landscape first. An older server does not answer the
   message; the view says so after 10 s and stops offering the choice. Both additions are optional; the protocol stays
   `codecivitas.ws/0.1`. The static demo keeps the choice in the cookie `codecivitas_scenery`.
+- **Data types (`fold`).** A model of a language of modules has a type for every file (`kind: "class"`,
+  `nativeKind: "module"`, `static`) and a type for every interface, enum and type alias in it. A **pure data type** is
+  an interface (a type alias is one, with `nativeKind: "type alias"`), an enum or a namespace (`class` with
+  `nativeKind: "namespace"`) without code: `metrics.complexity` missing or 0, no member with a complexity above 0, and
+  every type nested in it a pure data type too. Its **host** is the module of the same project and namespace whose
+  `files` hold every file of the data type, when there is exactly one; for a nested one, the nearest outer type that
+  stays a building. Without a host it stays a building. The layout folds such types into their host (core `fold.ts`):
+  they get no building, the host's footprint counts each like a member, relations of a folded type are the host's,
+  and the host counts every building that uses it or one of its folded types once (`fanIn`). The model, its IDs and
+  everything the server reads from it (search by name, details, tools) stay as they are; a scene, tour or bookmark
+  naming a folded type shows its host. `ModelStatus.dataTypes?: { count, folded }` says how many pure data types the
+  land has and whether they are folded; it is absent when there are none, as in every C# model (AICB writes no
+  modules), and then there is nothing to choose and the city is the same, bit for bit. The view sends
+  `{ type: "fold", requestId?, fold }`. The server keeps the choice per solution in the home (`settings/<name>-<hash>.json`,
+  field `foldDataTypes`; absent means folded), lays the city out again and answers with `model.status` and a new `city`.
+  Each state has a city plan of its own (`plans/<name>-<hash>.plan.json` unfolded, `<name>-<hash>.folded.plan.json`
+  folded), so switching back and forth puts every building on the lot it had in that state. Errors: `invalid`,
+  `no-model`, `nothing` (no data types to fold), `failed`. Optional; the protocol stays `codecivitas.ws/0.1`.
 - core: `SCENERIES`, `Scenery`, `DEFAULT_SCENERY`, `isScenery`, `sceneryOf`, `SCENERY_TEXT`, `landscapeText(scenery)`
   and `crossingText(scenery)` (the words of the four borders and of the ways in a scenery; for the default the
   objects `LANDSCAPE_TEXT` and `CROSSING_TEXT` themselves). The meaning of a border is the same sentence in every
@@ -3324,6 +3488,13 @@ Additive, no protocol change.
   has its members, no warnings, `source.solution` = the file name (made through a solution filter: `source.filter` =
   the filter's file name, `solution` and the page's name go by the filter; plan, zoning and settings are the filter's). `tours[]` are `{ name, tour, labels }` with refs as
   IDs. Written and read by the same version; no public interface.
+- Plan, zoning and settings come from the user's home under the key the user's server gives the model file
+  (`solutionKeyOf`: the solution, the filter, or for a model naming no solution file the model file) and are put where
+  the export's own server looks. Tours: those of the folder of the solution the model names by its path, or with
+  `--source <folder>` (a model file only) those of that folder; in both, only tours for this land (`tourIsForLand`). With
+  `--source` the export's server opens the model with that folder, so the zoning it shares counts while the home has
+  none of its own (as in the window); it reads no source text, and the folder is among the paths no part of the page
+  may name.
 - One file: the module script, the worker of the lens Architecture (`?worker&inline`) and the license texts inline;
   CSP `default-src 'none'`, scripts by hash, `worker-src blob: data:`, `connect-src 'none'`; the inline script must
   leave the HTML tokenizer outside its double escaped state (`endsInScriptData`), else the build fails.
@@ -3398,7 +3569,9 @@ Additive; no change to `codecivitas.ws/0.1`, core types or `CityRenderer`.
   never for a model file opened on its own. The whole file is left aside when it is not JSON, has another schema,
   has a `solution` field, a `solutionName` of another solution (case does not matter), no `entries` list, more than
   50,000 entries, or an absolute path (drive, UNC, `~/`, `file://`, `/home/`, `/Users/`, …) in a target, name, reason
-  or agent name. Each entry is then checked strictly: a target of at most 1,000 characters without control characters,
+  or agent name; in a target also a leading `\` since 0.3.0 (`idNamesAbsolutePath`; in a name, reason or agent name
+  `\n` or `\d+` is an escape and allowed). Chains of `..` are relative and allowed. Each entry is then checked strictly:
+  a target of at most 1,000 characters without control characters,
   a district's starting with `~` and a type's not; a name with a control character becomes the target; a reason or
   agent name with a control character or direction mark is left out; a time that is not an ISO time reads as
   1970-01-01. Bad entries are skipped and counted. The server logs one line: what it took, or why the file is not used.
@@ -3412,8 +3585,23 @@ Additive; no change to `codecivitas.ws/0.1`, core types or `CityRenderer`.
   team and pulls".
 - Server: `ZoningStore.open(home, solution, { seed? })`, `ZoningStore.fromRepository`; `zoning-file.ts`:
   `readZoningFile(dir, solutionName?)`, `readZoningText`, `zoningFileText(entries, solutionName)`,
-  `writeZoningFile`, `repositoryZoningSeed(solutionKey, log?)`, `zoningFolderOf`, `zoningSolutionName`,
-  `namesAbsolutePath`, `ZONING_FILE`, `ZONING_FILE_BYTES`; `zoning.ts`: `zoningEntriesOf(raw, strict?)`.
+  `writeZoningFile(dir, text, file?)`, `zoningFileToWrite(place)`, `repositoryZoningSeed(land, log?)`, `landPlaceOf`,
+  `zoningFolderOf`, `zoningSolutionName`, `namesAbsolutePath`, `ZONING_FILE`, `ZONING_FILE_BYTES`; `zoning.ts`:
+  `zoningEntriesOf(raw, strict?)`.
+- **Two lands in one folder** (world contract B-1, 3.4; `land-files.ts`). The repository files of a land lie in the
+  folder of its entry: beside a solution (of the solution it filters, for a filter), or in the folder a model file was
+  opened with (`--source`); never in one the model names (`landPlaceOf`). The name of the entry, written as
+  `solutionName`: a solution's file name without its ending (as always), any other entry's file name with its ending
+  (`shop.model.json`), `.` for a folder. The second land in a folder keeps its own files, `bookmarks.<name>.json` and
+  `zoning.<name>.json`, `<name>` without the ending `.model.json` or `.json` (`bookmarks.shop.json` for
+  `shop.model.json`), lower case with every character outside `[a-z0-9._-]` as `_` and a folder as `_folder`
+  (`entryNameSlug`). Reading for the land N: `<kind>.<N>.json` when it is there, else `<kind>.json` unless it names
+  another land (`other: true` in the read). Writing: the land's own file when it is there; else `<kind>.json` when
+  there is none, it is N's, it names no land, or it cannot be used (the share refuses that one, as before); else the
+  land's own file. A land's own file that names another land (two names of one spelling) is never overwritten. The
+  watch of a land stamps both files. For a solution alone in its folder nothing changes. A second solution in the folder
+  of another now writes its own files: before, sharing its bookmarks was refused ("another solution") and sharing its
+  zoning overwrote the other's `zoning.json`.
 
 ## Origin of the zoning
 
@@ -3427,8 +3615,8 @@ no values). The protocol stays `codecivitas.ws/0.1`.
   the repository's is shown. `differs` means the repository's decides the city otherwise than the plan it follows: per
   target, kind plus form, place, ring and keep of both layers; reasons, times, names, agent names and `lost` entries do
   not count. With "repository" it means the file changed since the city took its plan (`repositoryEntries` then counts
-  the file's entries). `earlier` (0.2.3): the plans set aside before `setAside`, newest first. `repositoryChanged`
-  (0.2.3): when the server heard the file change into a plan that differs (see "Share with the team and pulls").
+  the file's entries). `earlier` (0.3.0): the plans set aside before `setAside`, newest first. `repositoryChanged`
+  (0.3.0): when the server heard the file change into a plan that differs (see "Share with the team and pulls").
   `switchedAt` is the last switch by a window of this server; views drop their undo steps when it changes.
 - **Adopt** (`{ type: "zoning.origin", requestId, action: "adopt" }`). The own zoning is set aside in
   `<home>/zoning/<name>-<hash>.set-aside.json` as the newest of the last `ZONING_SET_ASIDE_MAX` (5): `{ schema,
@@ -3445,7 +3633,7 @@ no values). The protocol stays `codecivitas.ws/0.1`.
   the newest, is written as the user's own and leaves the list. An own zoning made since the adoption (not empty) is
   set aside as the newest in its place; the set-aside file goes with its last plan. Refused when nothing (or nothing at
   `at`) is set aside.
-- **Later** (`action: "later"`, 0.2.3). Drops the question about a changed plan of the repository (`repositoryChanged`)
+- **Later** (`action: "later"`, 0.3.0). Drops the question about a changed plan of the repository (`repositoryChanged`)
   for every window until the file changes again; nothing is switched. Answered with `zoning.switched`, `action: "later"`.
 - Writes run under the zoning file's lock. The set-aside file is written under a temporary name and renamed: adopt
   renames it before marking the zoning file; back writes the zoning file first and, if the rename fails while an own
@@ -3470,7 +3658,12 @@ Additive: `Bookmark.fromRepository?: true` and the error reason `bookmark-shared
   (no symbolic link or junction), only a plain file of at most 16 MB (`BOOKMARK_FILE_BYTES`), read from the opened
   handle and never past the limit, never from a network share, never for a model file opened on its own. The whole file
   is left aside when it is not JSON, has another schema, a `solution` field, a `solutionName` of another solution (case
-  does not matter), no `bookmarks` list, more than 200 bookmarks, or an absolute path in a name or ID. Each bookmark is
+  does not matter), no `bookmarks` list, more than 200 bookmarks, or an absolute path in a name or ID
+  (`namesAbsolutePath`: a folder such as `/users/` or `/home/` counts only from the root, not after a name, `)`, `]`,
+  `}`, `@` or `$`, so IDs of Next.js routes such as `app/(admin)/users/page` pass; in an ID a leading `\` counts
+  since 0.3.0 (`idNamesAbsolutePath`), not in a name, where `\n` is an escape; chains of `..` never; the zoning file the
+  same). No file is opened by a path from this file: a bookmark names
+  symbols by ID, and code is opened through the model's files, inside the solution folder. Each bookmark is
   then checked as one from a window (`cleanBookmark`) and stricter: one whose name or ID holds a control or format
   character (direction marks, invisible tag characters, soft hyphens, lone surrogates, private use, line separators,
   Hangul fillers), with more than 50 IDs in `select` or `frame`, or with a name taken already is skipped and counted;
@@ -3500,7 +3693,7 @@ Additive: `Bookmark.fromRepository?: true` and the error reason `bookmark-shared
 
 ## Share with the team and pulls
 
-Additive (0.2.3): `ModelStatus.shareFiles?: ShareFiles`, the view message `share` with its answer `shared`, the error
+Additive (0.3.0): `ModelStatus.shareFiles?: ShareFiles`, the view message `share` with its answer `shared`, the error
 code `share-refused` with the reasons `share-no-folder`, `share-nothing`, `share-unusable`, `share-unreadable`,
 `share-none-fits`, `share-too-large`, `share-not-written`; `ZoningOrigin.repositoryChanged` and the action `later`
 (see "Origin of the zoning"). The protocol stays `codecivitas.ws/0.1`.
@@ -3809,12 +4002,93 @@ stands as long as one of its buildings stands. The choice of buildings is pure i
 types of kind `added` (from the chronicle report since the last visit, or from `changes` since the previous analysis)
 rise; renamed, moved and changed ones stand.
 
+## Checking files (`codecivitas validate`)
+
+One check for every public format, as a command of the published package and, in a clone, as `pnpm validate`
+(`packages/core/scripts/validate.mjs`, a thin wrapper). The logic exists once: `core/src/validate-data.ts` (what a
+file is, what a schema error says, the checks beyond the schema; no Node APIs) and `cli/src/validate.ts` (files, the
+schema validator, text and JSON). The schemas are shipped with the package (`dist/schema/`); the validator (Ajv, draft
+2020-12, strict) is loaded only by this command.
+
+`codecivitas validate <file>... [--strict] [--json] [--model <file>] [--result <file>]`
+
+- **Format.** The `schema` field decides (`detectFormat`); the file name only where there is none
+  (`*.model.json`, `*.scene.json`, `*.tour.json`, `*.proposal.json`, `zoning.json`, `bookmarks.json`). A name that says
+  another format than the field: error `format-mismatch`, and the file is checked as its field says. A known format
+  in another version: error `unsupported-version`, nothing else is checked. A `schema` text of no known format:
+  `unknown-schema`. Neither: `unknown-format`. The answer of `export_model` carries the model's schema name and is told
+  apart by `outputPath` without the model's lists (`export-result`).
+- **Levels.** `error`: the file breaks the format. `warning`: readable, and doubtful or contradictory. `info`: worth
+  knowing. `IssueLevel` in `core/src/check.ts`; `checkModel` and `checkConformance` use the same three.
+- **Exit code.** 0: every file passed. 1: a file has an error, or with `--strict` a warning; also a file that cannot be
+  read or is no JSON (`file-not-read`, `not-json`). 2: the call lacks something (no file, `--model` or `--result`
+  unreadable, `--model` no valid model, an unknown option).
+- **A finding** (`Finding`): `level`, `code`, `path` (JSON pointer, "" for the file), `message`, and where it helps
+  `expected` and `actual`. Schema errors are `schema-<keyword>` (`schema-required`, `schema-enum`, `schema-type`, …)
+  with the field, the allowed values or the bound as `expected` and the value found as `actual`; an error that only
+  wraps others (`oneOf`, `anyOf`, `if`) is left out where a branch says more.
+- **`--json`**: `{ ok, strict, errors, warnings, infos, files: [{ file, format, ok, errors, warnings, infos, findings,
+  summary?, bytes?, ms }] }`. The text form names at most 30 findings per file, errors first.
+- **`--strict`**: warnings fail; `field-outside-schema` becomes a warning.
+- **`--model`**: the model a scene, tour or proposal speaks about (itself checked against the schema first, compact
+  relations expanded). Scene: `unknown-symbol`, `ambiguous-symbol` (warnings). Tour: `outdated-station` (warning),
+  `symbol-not-checked` (a member, and the model has none). Proposal: `checkProposal` with the model (`proposal-<code>`
+  errors, notices as information). Without it: `symbols-not-checked`, `targets-not-checked` (information), and a
+  proposal is checked for its shape alone (`checkProposalShape`: which fields an operation takes).
+- **`--result`** (one model file): the saved answer of `export_model`, checked against its schema
+  (`result-schema-…`) and compared with the file. The `path` of a `result-schema-…`, `count-…` or
+  `counts-not-compared` finding points into the answer.
+
+**What a provider may rely on** (from 0.3.0). `codecivitas validate` is a public interface: a provider may call it in
+its own tests and in CI. Stable are the exit codes 0, 1 and 2, the options, and the field names of the `--json` output
+with their meaning. With `--json`, exit codes 0 and 1 come with exactly one JSON object on stdout; with exit code 2
+stdout is empty and stderr says what was wrong with the call. An exit code 1 without JSON is no verdict on a file: the
+command could not run (Node.js older than 24, an unexpected error; stderr says which). New fields and new finding
+codes may be added: a reader skips what it does not know. `message`, `expected`, `actual`, `summary` and the text form
+are for people, and their wording may change. `--strict` may become stricter with a new version, because new warnings
+are added: whoever does not want that pins the exact version.
+
+Codes beyond the schemas. A model that is deliberately small gets none of them: a missing part, analysis or optional
+field is never a finding.
+
+| Level | Codes |
+|---|---|
+| error (`checkModel`; the server refuses such a model) | duplicate IDs, references that lead nowhere, spans, reserved IDs; `duplicate-edge`, `member-edges-without-members`, `bad-member-edges-compact`, `bad-member-edge-row`, `duplicate-member-edge-kind` |
+| error (`checkConformance` only) | `count-missing`, `count-mismatch` (against the answer of `export_model`); `outer-cycle` (nested types that contain each other over more than one step) |
+| warning, structure | `self-edge`, `member-edge-without-type-edge`, `member-edges-forms-differ`, `unsorted-member-edge-kinds`, `generated-over-count`, `member-loc-over-span`, `member-outside-span`, `members-over-count`, `absolute-path`, `backslash-path`, `no-files`, `type-in-unanalyzed-project`, `unknown-overrides`, `overrides-own-type`, `unknown-implements`, `flag-kind-mismatch` (`enumMember`, `primary`, `implicit` on a member of another kind) |
+| warning, what the file says about itself | `source-count-mismatch` (`source.counts`), `part-without-data` (`source.parts` names a part the file does not hold), `facts-without-analysis` (facts of an analysis without `analyses.<name>`), `result-revision-mismatch`, `result-parts-mismatch`, `result-schema-mismatch` |
+| warning, analyses | `usage-roots-count`, `unknown-not-judged-project`, `root-without-kind`, `root-kind-without-root`, `unknown-reached-via`, `usage-not-carried` (a usage on an enum member or an implicit or primary constructor), `value-and-explicitly-none`, `unknown-tested-by`, `total-below-list`, `list-over-cap`, `propagated-effect-not-in-effects`, `effects-via-not-propagated`, `unknown-effects-via`, `bad-note-file`, `layer-rule-without-rule`, `bad-layer-rule`, `ranked-as-unknown-layer`, `not-run-with-results`, `unknown-lifecycle-ref`, `reason-without-uncertain`, `implementations-not-inject`, `unknown-implementation`, `unknown-cycle-node`, `cycle-path-outside-nodes`, `unknown-route-ref`, `duplicate-operation-id`, `unknown-http-call-ref`, `constant-and-expression`, `unknown-registration-ref`, `unknown-refactor-member`, `stale-restore-over-count`, `unknown-audit-project`, `duplicate-package`, `outside-project-in-solution`, `references-without-analysis`, `unknown-not-read-project` |
+| information | `other-part`, `other-analysis`, `other-edge-kind` (a name this version does not describe: an addition, or a typo), `field-outside-schema` (one per kind of place, with the number of places; not for `x-` fields), `counts-not-compared`, and for a scene `metric-without-effect`, `path-without-effect`, `health-view-without-effect`, `focus-without-selection` |
+
+Each code is listed at most 20 times per file (`ISSUES_PER_CODE`), then one line says how many there are in all; a
+schema error counts per keyword and kind of place (every type is one kind), a missing field also per field. `errors`,
+`warnings` and `infos` count the findings listed. A reference into `members` is judged only when the model lists members (an empty list counts as none).
+
+Measured: a real model of 126 MB (5,518 types, 60,004 members, 53,151 relations, 183,771 compact member relations)
+in about 1.6 s, a generated one of 184 MB (100,000 types, 627,458 relations) in about 2.1 s, each with reading the
+file, the schema and the checks. A file is read in one piece, so the limit is what Node holds as one text (about
+500 MB).
+
+**Schema and types in step.** `core/test/schema-parity.test.ts` reads the interfaces of `model.ts`, `scene.ts`,
+`tour.ts`, `proposal.ts` and `provider.ts` (`core/test/ts-shapes.ts`, no compiler) and compares them with the
+schemas: every field, required or optional, every closed list and limit, the analyses and the parts. A difference
+that is meant is listed in the test with its reason (`MEANT`); any other fails the test with the place. Found by it
+and corrected in the model schema: `analyses.diagnostics.staleRestore` and `inStaleRestore`, `staleRestore` on a
+diagnostic item, `analyses.insights.solutionKnown` and `degradedProducers` (all written by AICB before, none in the
+schema). `server/test/repository-schemas.test.ts` does the same for the zoning and bookmark files against their
+writers and readers.
+
+**Examples.** `core/test/examples.test.ts`: every example of `schema/examples/` passes schema and checks and gives a
+city; `minimal.model.json` holds exactly the required fields; `members.model.json` and `compact-edges.model.json` say
+the same; `custom-provider.model.json` is, byte for byte, what `examples/reference-provider/provider.mjs` writes; a
+model with unknown fields, an unknown relation kind, part and analysis is valid and gives the same city.
+
 ## Test data
 
 ```
 pnpm build
 node packages/sample/dist/cli.js --preset S --out sample.model.json   # tiny | S (2k) | M (20k) | L (100k types)
-node packages/core/scripts/validate.mjs sample.model.json              # schema + checkModel; no argument = examples
+node packages/core/scripts/validate.mjs sample.model.json              # codecivitas validate; no argument = examples and fixtures
 ```
 
 `generateModel` takes `shape`: `tangled` (default; the generator as it always was, one knot of most of the solution)

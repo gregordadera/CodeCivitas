@@ -6,12 +6,12 @@
  * parts goes through the context (`context.ts`).
  */
 
-import { Flag, mermaidFlowchart, neighbourhoodDiagram, NodeKind, wayDiagram, type TypeDetails } from "@codecivitas/core";
+import { Flag, foldedTypes, memberShortOfId, mermaidFlowchart, neighbourhoodDiagram, NodeKind, wayDiagram, type FoldedType, type TypeDetails } from "@codecivitas/core";
 import { formOf } from "../../render/building-shape.js";
 import {
   accessWord,
   complexityText,
-  MEMBER_KIND_SHORT,
+  memberKindMark,
   memberHeadline,
   memberLabel,
   memberRows,
@@ -74,6 +74,9 @@ import { zoningCardLines } from "../../i18n/core/zoning.js";
 import { modifierWord, sourceWord, typeKindWord, usedByText, w } from "../window-text.js";
 import { ROW_KEY } from "../../ui/roving-list.js";
 import { share, type WindowContext } from "./context.js";
+
+/** How many folded data types the card of their building lists before the rest goes behind one line. */
+const FOLDED_NAMES_SHOWN = 8;
 
 export function setupCard(ctx: WindowContext): void {
   const {
@@ -293,6 +296,8 @@ export function setupCard(ctx: WindowContext): void {
 
   /** "OrdersController.Get" from a member ID ("m:Shop.Web|Shop.Web.OrdersController.Get(int)"). */
   const memberLabelOf = (id: string): string => {
+    const path = memberShortOfId(id);
+    if (path !== null) return readableName(path);
     const key = id.slice(id.lastIndexOf("|") + 1);
     const head = key.includes("(") ? key.slice(0, key.indexOf("(")) : key;
     return readableName(head.split(".").slice(-2).join("."));
@@ -524,10 +529,30 @@ export function setupCard(ctx: WindowContext): void {
     const kind = c.kind[i] as NodeKind;
     const d = detailsOf(sel[0]);
     card.append(cardTitle(breakAtDots(doc, d ? d.qualifiedName : app.labelOf(i))));
-    card.append(h(doc, "div", { cls: "muted where", text: [d ? [typeKindWord(d.kind), accessWord(d.access), ...d.modifiers.map(modifierWord)].join(" · ") : KIND_NAMES[kind], whereOf(i)].filter((t) => t).join(w("inPlace")) }));
+    // A folded type (`CityPackage.folded`) is selected by its own ID and lies in the building of its file.
+    const foldedSelected = kind === NodeKind.Building && app.idOf(i) !== sel[0];
+    const place = foldedSelected ? [whereOf(i), app.labelOf(i)].filter((t) => t).join(" › ") : whereOf(i);
+    card.append(h(doc, "div", { cls: "muted where", text: [d ? [d.nativeKind ?? typeKindWord(d.kind), accessWord(d.access), ...d.modifiers.map(modifierWord)].join(" · ") : KIND_NAMES[kind], place].filter((t) => t).join(w("inPlace")) }));
     // The purpose in one sentence, as its author wrote it; nothing when there is none.
     const purpose = summaryOf(d);
     if (purpose) card.append(h(doc, "div", { cls: "summary more", text: purpose, title: purpose }));
+    // The data types folded into the building, each a button: it selects the type and opens its code at its line.
+    const foldedHere = kind === NodeKind.Building && !foldedSelected ? foldedTypes(c).filter((f) => f.host === i) : [];
+    if (foldedHere.length > 0) {
+      const host = i;
+      const open = (f: FoldedType) => button(doc, f.name, () => {
+        app.setSelection([f.id]);
+        openBuilding(host, f.id);
+      }, { cls: "link folded-type", title: w("foldedOpen", { name: f.name, what: typeKindWord(f.what) }) });
+      const box = h(doc, "div", { cls: "folded-types" }, h(doc, "div", { cls: "muted", text: w("foldedHere") }));
+      for (const f of foldedHere.slice(0, FOLDED_NAMES_SHOWN)) box.append(open(f));
+      if (foldedHere.length > FOLDED_NAMES_SHOWN) {
+        const rest = h(doc, "details", { cls: "folded-types" }, h(doc, "summary", { text: w("foldedMore", { count: foldedHere.length - FOLDED_NAMES_SHOWN }) }));
+        for (const f of foldedHere.slice(FOLDED_NAMES_SHOWN)) rest.append(open(f));
+        box.append(rest);
+      }
+      card.append(box);
+    }
     const understood = kind === NodeKind.Building ? understoodSection(sel[0]!, d) : null;
     if (understood) card.append(understood);
     // The build mode comes first: it is what the user came for while it is on.
@@ -718,7 +743,7 @@ export function setupCard(ctx: WindowContext): void {
             title: `${memberHeadline(m)}\n${[w("lines", { count: m.loc }), ...(m.file === null ? [] : [w("lineN", { n: m.start })]), ...(m.facts ? extra : []), ...(mark ? [FLOOR_VERDICT_WORDS[mark]] : [])].join(" · ")}`,
             attrs: { role: "listitem", [ROW_KEY]: m.id },
           });
-          b.prepend(h(doc, "span", { cls: "kind", text: MEMBER_KIND_SHORT[m.kind] }));
+          b.prepend(h(doc, "span", memberKindMark(m)));
           b.append(h(doc, "span", { cls: "loc", text: String(m.loc) }));
           if (m.facts?.summary) b.append(h(doc, "span", { cls: "summary", text: m.facts.summary }));
           if (m.file === null) b.disabled = true;

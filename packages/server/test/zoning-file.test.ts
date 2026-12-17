@@ -285,7 +285,7 @@ describe("zoning store: the home before the repository", () => {
   it("keeps two solutions of one folder apart, and leaves texts with control or direction marks out", () => {
     const text = zoningFileText(shopEntries(), "Shop").text;
     expect(readZoningText(text, "shop").entries).toHaveLength(4);
-    expect(readZoningText(text, "Admin")).toEqual({ entries: null, skipped: 0, problem: 'It is the zoning of another solution in this folder ("Shop").' });
+    expect(readZoningText(text, "Admin")).toEqual({ entries: null, skipped: 0, other: true, problem: 'It is the zoning of another solution in this folder ("Shop").' });
     expect(readZoningText(fileText({ schema: ZONING_SCHEMA, solutionName: 7, entries: [] }), "Shop").problem).toBe("solutionName is not a text.");
     // A file without a name is taken (written by hand for the one solution there).
     expect(readZoningText(fileText({ schema: ZONING_SCHEMA, entries: shopEntries() }), "Shop").entries).toHaveLength(4);

@@ -88,6 +88,7 @@ import { Proposals } from "./proposals.js";
 import { LiveRequests } from "./live.js";
 import { CityActions } from "./city-actions.js";
 import { LayerStyleRequests } from "./layer-style.js";
+import { FoldRequests } from "./fold-choice.js";
 import { SceneryChoice } from "./scenery-choice.js";
 import { ZoningOriginRequests } from "./zoning-origin.js";
 import { ShareRequests } from "./share-requests.js";
@@ -164,6 +165,8 @@ export class ViewApp {
    * carries the style. Request IDs start with "v", like those of `cityActions`.
    */
   readonly layerStyles: LayerStyleRequests;
+  /** Whether the city folds its data types (`fold-choice.ts`): the request to the server and its answer. */
+  readonly folds: FoldRequests;
   /** The landscape of the solution: what applies, the user's choice, the request to the server (`scenery-choice.ts`). */
   readonly sceneries: SceneryChoice;
   /**
@@ -227,6 +230,11 @@ export class ViewApp {
       () => this.core.nextId("v"),
       (note) => this.core.emit(note ? { type: "city", note } : { type: "changed" }),
       this.core.now,
+    );
+    this.folds = new FoldRequests(
+      (m) => this.bridge.send(m),
+      () => this.core.nextId("v"),
+      () => this.core.emit({ type: "changed" }),
     );
     this.layerStyles = new LayerStyleRequests(
       (m) => this.bridge.send(m),

@@ -16,6 +16,7 @@
  * - **The same tour gives the same bytes**: no time of the export, dates as the tour and the analysis name them.
  */
 
+import { pathMemberRef } from "./path-ids.js";
 import { buildSymbolIndex } from "./resolve.js";
 import type { Model, TypeNode } from "./model.js";
 import type { CameraDistance, Lens, Scene, SymbolRef } from "./scene.js";
@@ -265,12 +266,14 @@ export function tourSymbolLookup(model: Model): TourSymbolLookup {
     const ownerId = memberRefOwner(ref, typeOf);
     const owner = ownerId !== null ? types.get(ownerId) : undefined;
     if (!owner) return { status: "missing" };
-    const bare = (ref.startsWith("m:") ? ref.slice(2) : ref).replace(/\(.*$/, "");
-    const name = bare.slice(bare.lastIndexOf(".") + 1);
+    // In path form ("…/order.service#calculateTotal") the name follows the "#" or the last dot after it.
+    const path = pathMemberRef(ref);
+    const bare = path ? "" : (ref.startsWith("m:") ? ref.slice(2) : ref).replace(/\(.*$/, "");
+    const name = path ? path.name : bare.slice(bare.lastIndexOf(".") + 1);
     if (!withMembers) {
       const facts = typeFacts(owner);
       // A member ID keeps its parameters: two overloads stay two entries.
-      const params = ref.startsWith("m:") && ref.includes("(") ? ref.slice(ref.indexOf("(")) : "";
+      const params = !ref.startsWith("m:") ? "" : path ? path.params : ref.includes("(") ? ref.slice(ref.indexOf("(")) : "";
       return { status: "unchecked", facts: { ...facts, kind: "member", name: `${owner.qualifiedName}.${name}${params}`, detail: "member" } };
     }
     // A member ID names one overload: it matches exactly (resolved above) or not at all, never another overload of

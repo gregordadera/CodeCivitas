@@ -98,6 +98,15 @@ describe("MCP tools", () => {
     expect(instructions.length).toBeLessThan(820);
   });
 
+  it("does not tie the city to .NET: a model file in the open format, such as TypeScript, opens too", async () => {
+    const { client } = await connected();
+    const instructions = client.getInstructions() ?? "";
+    // The start, all some hosts show, names no language; the end says what opens.
+    expect(instructions.split(". ")[0]).toBe("CodeCivitas shows code as a 3D city you share with the user");
+    expect(instructions).not.toContain(".NET");
+    expect(instructions).toContain("It opens a C# solution, or a model file in the open format, such as one of TypeScript or JavaScript.");
+  });
+
   it("runs open → show → look through the protocol", async () => {
     const { ws, client } = await connected();
     const opened = textOf(await client.callTool({ name: "codecivitas_open", arguments: { path: ws.modelPath } }));

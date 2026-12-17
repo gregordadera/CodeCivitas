@@ -207,6 +207,90 @@ describe("the file tree", () => {
     expect(fileTreePath(rows, rows.findIndex((r) => r.name === "Counter.razor.cs"))).toBe("src/App/Pages/Counter.razor.cs");
   });
 
+  it("nests the template of a component under its code file, as editors nest an Angular component", () => {
+    const dir = "apps/admin/src/app/orders";
+    const m = model(
+      [project("admin", "apps/admin/package.json")],
+      [
+        type("admin", "order-list.component", [{ path: `${dir}/order-list.component.ts`, start: 1, end: 14 }]),
+        type("admin", "OrderListComponent", [
+          { path: `${dir}/order-list.component.ts`, start: 4, end: 14 },
+          { path: `${dir}/order-list.component.html`, start: 1, end: 8 },
+        ]),
+        type("admin", "order.service", [{ path: `${dir}/order.service.ts`, start: 1, end: 9 }]),
+      ],
+    );
+    const rows = fileTreeRows(buildFileTree(m));
+    expect(outline(rows)).toEqual([
+      "proj admin",
+      "  dir src",
+      "    dir app",
+      "      dir orders",
+      "        file order-list.component.ts",
+      "          file order-list.component.html",
+      "            type OrderListComponent [1]",
+      "          type order-list.component [0]",
+      "          type OrderListComponent [0]",
+      "        file order.service.ts",
+      "          type order.service [0]",
+    ]);
+    // The nested template still has its own path, and the type a row in each of its files.
+    expect(fileTreePath(rows, rows.findIndex((r) => r.name === "order-list.component.html"))).toBe(`${dir}/order-list.component.html`);
+    expect(fileTreeRowsOf(rows, "t:admin|Acme.OrderListComponent").map((r) => r.file).sort()).toEqual([0, 1]);
+  });
+
+  it("leaves a template where it lies when it is in another folder, shared by two components, or the only file", () => {
+    const app = "apps/admin/src/app";
+    const m = model(
+      [project("admin", "apps/admin/package.json")],
+      [
+        // templateUrl: "../shared/list.html"
+        type("admin", "OrdersComponent", [{ path: `${app}/orders/orders.component.ts`, start: 3, end: 9 }, { path: `${app}/shared/list.html`, start: 1, end: 5 }]),
+        // Two components with one templateUrl.
+        type("admin", "AComponent", [{ path: `${app}/pair/a.component.ts`, start: 3, end: 9 }, { path: `${app}/pair/pair.html`, start: 1, end: 4 }]),
+        type("admin", "BComponent", [{ path: `${app}/pair/b.component.ts`, start: 3, end: 9 }, { path: `${app}/pair/pair.html`, start: 1, end: 4 }]),
+        type("admin", "Page", [{ path: `${app}/page.html`, start: 1, end: 3 }]),
+      ],
+    );
+    expect(outline(fileTreeRows(buildFileTree(m)))).toEqual([
+      "proj admin",
+      "  dir src",
+      "    dir app",
+      "      dir orders",
+      "        file orders.component.ts",
+      "          type OrdersComponent [0]",
+      "      dir pair",
+      "        file a.component.ts",
+      "          type AComponent [0]",
+      "        file b.component.ts",
+      "          type BComponent [0]",
+      "        file pair.html",
+      "          type AComponent [1]",
+      "          type BComponent [1]",
+      "      dir shared",
+      "        file list.html",
+      "          type OrdersComponent [1]",
+      "      file page.html",
+      "        type Page [0]",
+    ]);
+  });
+
+  it("keeps a markup file of .NET as it was, beside a template rule that does not touch it", () => {
+    const m = model(
+      [project("App")],
+      [type("App", "MainWindow", ["src/App/Views/MainWindow.xaml.cs", "src/App/Views/MainWindow.g.cs"], { markupFile: "src/App/Views/MainWindow.xaml" })],
+    );
+    expect(outline(fileTreeRows(buildFileTree(m)))).toEqual([
+      "proj App",
+      "  dir Views",
+      "    file MainWindow.g.cs",
+      "      type MainWindow [1]",
+      "    file MainWindow.xaml +2",
+      "      file MainWindow.xaml.cs",
+      "        type MainWindow [0]",
+    ]);
+  });
+
   it("lists files the analysis read that declare no type, and nothing it did not read", () => {
     const m = model(
       [project("Billing"), project("Billing.Inner", "src/Billing/Inner/Billing.Inner.csproj")],

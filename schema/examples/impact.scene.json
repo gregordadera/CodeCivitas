@@ -1,0 +1,24 @@
+{
+  "schema": "codecivitas.scene/0.1",
+  "select": [
+    "Shop.Billing.Invoice"
+  ],
+  "lens": "impact",
+  "focus": {
+    "direction": "in",
+    "depth": 3,
+    "rest": "dim"
+  },
+  "camera": {
+    "frame": [
+      "Shop.Billing"
+    ],
+    "distance": "city"
+  },
+  "marks": [
+    {
+      "at": "Shop.Web.Controllers.InvoiceController",
+      "text": "takes an invoice from the request"
+    }
+  ]
+}

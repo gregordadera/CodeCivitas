@@ -176,26 +176,41 @@ export function pathModeOf(path: PathMode | null | undefined, selected: number):
   return selected >= 2 ? "between" : "gate";
 }
 
-export type Direction = "in" | "out" | "both";
+/** The direction a focus follows relations in: towards the selection, away from it, or both. */
+export const FOCUS_DIRECTIONS = ["in", "out", "both"] as const;
+export type Direction = (typeof FOCUS_DIRECTIONS)[number];
+
+/** What a focus does with everything outside it: `dim` fades it, `isolate` hides it. */
+export const FOCUS_RESTS = ["dim", "isolate"] as const;
+export type FocusRest = (typeof FOCUS_RESTS)[number];
+
+/** The deepest a focus follows relations (hops). */
+export const FOCUS_DEPTH_MAX = 5;
 
 export interface Focus {
   direction: Direction;
-  /** Hops along edges, 1 = direct neighbours. */
+  /** Hops along edges, 1 = direct neighbours; 1 to `FOCUS_DEPTH_MAX`. */
   depth: number;
   /** Empty or missing = all kinds. */
   kinds?: KnownEdgeKind[];
   /** What happens to everything outside the focus. Position never changes. */
-  rest: "dim" | "isolate";
+  rest: FocusRest;
 }
 
-export type CameraDistance = "land" | "city" | "district" | "building" | "close";
+/** How far the camera stands, from the whole land to one building up close. */
+export const CAMERA_DISTANCES = ["land", "city", "district", "building", "close"] as const;
+export type CameraDistance = (typeof CAMERA_DISTANCES)[number];
+
+/** How the camera gets there: `fly` (default) animates, `cut` jumps. */
+export const CAMERA_TRANSITIONS = ["fly", "cut"] as const;
+export type CameraTransition = (typeof CAMERA_TRANSITIONS)[number];
 
 export interface Camera {
   /** Symbols that must be in view. Empty = whole land. */
   frame: SymbolRef[];
   distance?: CameraDistance;
   /** `fly` (default) animates, `cut` jumps. */
-  transition?: "fly" | "cut";
+  transition?: CameraTransition;
 }
 
 export interface OpenCode {

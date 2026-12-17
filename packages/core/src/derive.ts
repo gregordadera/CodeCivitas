@@ -103,6 +103,12 @@ export interface Derived {
   sizeClass: Uint8Array;
   /** Lines of code at which building heights are capped (98th percentile, rounded up to two digits). */
   locCap: number;
+  /**
+   * Only in the copy a folding layout works on (`foldedView` in `layout/layout.ts`): per type row the row of the
+   * building it is folded into, -1 for a building of its own. `hierarchy.types` of that copy leaves the folded types
+   * out; everything else stays as derived.
+   */
+  folded?: Int32Array;
 }
 
 export function deriveModel(model: NormalizedModel): Derived {

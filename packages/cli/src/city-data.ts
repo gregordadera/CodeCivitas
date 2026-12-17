@@ -26,9 +26,13 @@ import {
   type TourStation,
   type TypeDetails,
   type ViewCapabilities,
+  solutionPathOf,
+  TOUR_FILE_SUFFIX,
+  tourIsForLand,
 } from "@codecivitas/core";
-import { CodeCivitasServer, keyPathOf, planPathFor, SERVER_VERSION, zoningPathFor } from "@codecivitas/server";
-import { CITY_EXPORT_FORMAT, withoutComments, type CommentsLeftOut } from "./city-export.js";
+import { checkTourFolder, CodeCivitasServer, planKey, planPathFor, readTourFile, SERVER_VERSION, solutionDirOf, solutionKeyOf, toursDirOf, zoningPathFor } from "@codecivitas/server";
+import { CITY_EXPORT_FORMAT, findTraces, withoutComments, type CommentsLeftOut } from "./city-export.js";
+import { tourLeftOutText, type NamedTour } from "./tours-markdown.js";
 
 /** The page's block (`CityFile` in `packages/view/src/bridge/city-file.ts`). */
 export interface CityExport {
@@ -68,8 +72,9 @@ export interface ExportHome {
  * Makes the export's home in the empty folder `dir`: the model file without comments under `models/` (named as the
  * file, so its plan is found by name), and from the user's home `userHome` the city plan of the model file and the
  * zoning and settings of its solution. Null `userHome`: none of them (the sample city). The user's home is only read.
- * The zoning and settings are kept under the key the server gives the model (`keyPathOf`): for a model made through a
- * solution filter the filter's, not those of the solution it filters; the export's server finds them under the same key.
+ * The zoning and settings are kept under the key the server gives the model (`solutionKeyOf`): for a model made through
+ * a solution filter the filter's, not those of the solution it filters; for a model without a solution of its own
+ * (TypeScript) the model file's. The export's server finds them under the key it gives its copy of the model.
  */
 export function exportHome(dir: string, userHome: string | null, modelFile: string): ExportHome {
   const { model, left } = withoutComments(JSON.parse(readFileSync(modelFile, "utf8")) as Model);
@@ -84,17 +89,56 @@ export function exportHome(dir: string, userHome: string | null, modelFile: stri
     return true;
   };
   let plan = false;
-  const solution = model.source ? keyPathOf(model.source) : "";
   if (userHome !== null) {
     plan = copy(planPathFor(userHome, resolve(modelFile)), planPathFor(home, target));
-    if (solution !== "") {
-      const zoning = zoningPathFor(userHome, solution);
-      copy(zoning, zoningPathFor(home, solution));
-      // The settings (the layer direction) are kept under the zoning's name in their own folder.
-      copy(join(userHome, "settings", basename(zoning)), join(home, "settings", basename(zoning)));
+    // The plan of the city with its data types folded (`konzept/19`), which a land of modules shows unless the user
+    // unfolded them.
+    if (copy(planPathFor(userHome, planKey(resolve(modelFile), true)), planPathFor(home, planKey(target, true)))) plan = true;
+    // The zoning and settings are taken from where the user's server keeps them for this model file and put where the
+    // export's server looks (`solutionKeyOf`): for a solution (or a filter, `keyPathOf`) under it in both homes; for a
+    // model without a solution of its own (TypeScript, a name in `source.solution`) under the model file, there the
+    // user's, here the export's copy.
+    const from = solutionKeyOf(model, resolve(modelFile), join(userHome, "models"));
+    const to = solutionKeyOf(model, target, join(home, "models"));
+    if (from !== "" && to !== "") {
+      copy(zoningPathFor(userHome, from), zoningPathFor(home, to));
+      // The settings (the layer direction, the folding) are kept under the zoning's name in their own folder.
+      const settings = (h: string, key: string) => join(h, "settings", basename(zoningPathFor(h, key)));
+      copy(settings(userHome, from), settings(home, to));
     }
   }
   return { home, model: target, plan, left, parsed: model };
+}
+
+/**
+ * The folder whose tours go along: the folder of the solution the model names by its path (of the solution a filter
+ * filters). None for a model that names its solution by a name only (TypeScript, or a model from elsewhere): a name
+ * would stand for the folder the command runs in, whose tours are no tours of this model.
+ */
+export function tourFolderOf(source: Model["source"] | undefined): string | null {
+  const path = source ? solutionPathOf(source) : "";
+  return path && isAbsolute(path) && !/^[\\/]{2}/.test(path) ? solutionDirOf(path) : null;
+}
+
+/**
+ * The tours of the folder `dir` (its `.codecivitas/tours`) for the land named `land` (`landNameOf`), read as the window
+ * reads them: a tour naming another land of the folder (`Tour.solutionName`) stays out, as one that cannot play or that
+ * names a path of this computer (`names`, `machineNames`). `notes`: one line for each tour left out but another land's.
+ * Null `dir`: none.
+ */
+export function exportTours(dir: string | null, land: string | null, names: readonly string[]): { tours: NamedTour[]; notes: string[] } {
+  const tours: NamedTour[] = [];
+  const notes: string[] = [];
+  if (dir === null || !existsSync(dir)) return { tours, notes };
+  const check = checkTourFolder(dir, null);
+  for (const f of check.link ? [] : check.files) {
+    const read = readTourFile(join(toursDirOf(dir), `${f.name}${TOUR_FILE_SUFFIX}`));
+    if (!read.tour) notes.push(tourLeftOutText(f.name, read.problems[read.problems.length - 1] ?? "it cannot play"));
+    else if (!tourIsForLand(read.tour, land)) continue;
+    else if (findTraces(read.tour, names, 1).length > 0) notes.push(`Left out ${f.name}${TOUR_FILE_SUFFIX}: its text names a path of this computer.`);
+    else tours.push({ name: f.name, tour: read.tour });
+  }
+  return { tours, notes };
 }
 
 export interface CollectInput {
@@ -106,6 +150,11 @@ export interface CollectInput {
   version: string;
   tours: readonly { name: string; tour: Tour }[];
   now?: Date;
+  /**
+   * The folder the model file was opened with (`--source`): the export's server opens the model with it, as that window,
+   * so the zoning the folder shares counts. It reads no source text (`sources: false`) and the page names no path.
+   */
+  sourceDir?: string;
 }
 
 export interface Collected {
@@ -118,7 +167,7 @@ export interface Collected {
 export async function collectCity(input: CollectInput): Promise<Collected> {
   const server = new CodeCivitasServer({ home: input.home, port: 0, openBrowser: false, sources: false, trail: false, chronicle: false, buildWorker: false, compareWorker: false, lotWorker: false });
   try {
-    await server.open(input.model);
+    await server.open(input.model, input.sourceDir !== undefined ? { sourceDir: input.sourceDir } : {});
     const hub = server.hub;
     const got: ServerMessage[] = [];
     const view = hub.attach((m) => got.push(m), CAPABILITIES);

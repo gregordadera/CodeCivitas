@@ -6,16 +6,19 @@
  * code there; scrolling the code tells which member is being read.
  */
 
-import type {
-  Access,
-  MemberDetailFacts,
-  MemberKind,
-  MemberRef,
-  MemberRelation,
-  MemberRelations,
-  MemberTestReach,
-  SourceText,
-  TypeDetails,
+import {
+  MEMBER_RELATION_GROUPS,
+  memberRelationGroup,
+  type Access,
+  type MemberDetailFacts,
+  type MemberKind,
+  type MemberRef,
+  type MemberRelation,
+  type MemberRelationGroup,
+  type MemberRelations,
+  type MemberTestReach,
+  type SourceText,
+  type TypeDetails,
 } from "@codecivitas/core";
 import { localTable, locale, messages } from "../i18n/i18n.js";
 import { memberKindWord } from "../i18n/core/proposal.js";
@@ -46,6 +49,15 @@ const m = messages("code", {
   useOut: { en: "uses {member}", de: "benutzt {member}" },
   eventIn: { en: "{member} subscribes to this", de: "{member} abonniert dieses Ereignis" },
   eventOut: { en: "subscribes to {member}", de: "abonniert {member}" },
+  // The label of a group of the relations bar: calls and uses apart, a use is no call.
+  callGroupIn: { en: "Called by {count}", de: "Aufgerufen von {count}" },
+  callGroupOut: { en: "Calls {count}", de: "Ruft {count} auf" },
+  useGroupIn: { en: "Used by {count}", de: "Benutzt von {count}" },
+  useGroupOut: { en: "Uses {count}", de: "Benutzt {count}" },
+  eventGroupIn: { en: "Subscribed to by {count}", de: "Abonniert von {count}" },
+  eventGroupOut: { en: "Subscribes to {count}", de: "Abonniert {count}" },
+  noneGroupIn: { en: "Called or used by", de: "Aufgerufen oder benutzt von" },
+  noneGroupOut: { en: "Calls or uses", de: "Ruft auf oder benutzt" },
   times: { en: "{count}×", de: "{count}×" },
   uncertain: { en: "uncertain", de: "unsicher" },
   fileOf: { en: "file {n} of {files}", de: "Datei {n} von {files}" },
@@ -62,6 +74,8 @@ export interface Floor {
   id: string;
   name: string;
   kind: MemberKind;
+  /** What the language calls the member where `kind` is only the nearest (`function`, `template`); for its titles. */
+  nativeKind?: string;
   access: Access;
   /** Index into the files of the type, `null` if unknown. */
   file: number | null;
@@ -85,6 +99,7 @@ export function memberRows(details: TypeDetails | null | undefined): Floor[] {
       id: m.id,
       name: m.name,
       kind: m.kind,
+      ...(m.nativeKind !== undefined ? { nativeKind: m.nativeKind } : {}),
       access: m.access,
       file: m.file,
       start: m.start,
@@ -127,7 +142,7 @@ export function floorAt(floors: readonly Floor[], line: number): Floor | null {
   return floors[found]!;
 }
 
-/** The short sign of a member kind in lists and on chips: "method", "ctor" / "Methode", "Konstr.". */
+/** The short sign of a member kind: "method", "ctor" / "Methode", "Konstr.". Lists and chips take {@link memberKindShort}. */
 export const MEMBER_KIND_SHORT: Record<MemberKind, string> = localTable(() => ({
   method: m("kindMethod"),
   constructor: m("kindConstructor"),
@@ -153,13 +168,43 @@ export function accessWord(access: Access): string {
   return ACCESS_WORDS[access] ?? access;
 }
 
+/** What a member is named by: its kind in the format and, where the provider wrote one, the language's own word. */
+export interface KindOfMember {
+  kind: MemberKind;
+  nativeKind?: string | undefined;
+}
+
+/**
+ * The kind of a member where lists and chips show it: the language's own word where the provider wrote one ("function",
+ * "constant", as written), else the short sign of the kind ("method", "ctor" / "Methode", "Konstr."). The one place
+ * that decides it: a TS function never reads "method" here while its title says "function". C# has no such word.
+ */
+export function memberKindShort(member: KindOfMember): string {
+  return member.nativeKind ?? MEMBER_KIND_SHORT[member.kind];
+}
+
+/**
+ * The kind of a member as a sign in front of its name, the props of its `span`: `native` marks the language's own
+ * word, which may be longer than the short signs a column of them is made for.
+ */
+export function memberKindMark(member: KindOfMember): { cls: string; text: string } {
+  return { cls: member.nativeKind !== undefined ? "kind native" : "kind", text: memberKindShort(member) };
+}
+
+/**
+ * The kind of a member written out, for titles: the language's own word where the provider wrote one, else "method" /
+ * "Methode". `short` keeps the short English sign ("ctor"); German always writes the word out.
+ */
+export function memberKindText(member: KindOfMember, short = false): string {
+  return member.nativeKind ?? (locale() === "de" ? memberKindWord(member.kind) : short ? MEMBER_KIND_SHORT[member.kind] : member.kind);
+}
+
 /**
  * What a member is, for titles: "public method" / "Methode · öffentlich". `short` keeps the short English sign of the
  * kind ("public ctor", the floors under the pointer); German always writes the word out.
  */
-export function memberTitle(member: { access: Access; kind: MemberKind }, short = false): string {
-  const kind = locale() === "de" ? memberKindWord(member.kind) : short ? MEMBER_KIND_SHORT[member.kind] : member.kind;
-  return m("memberTitle", { access: accessWord(member.access), kind });
+export function memberTitle(member: { access: Access } & KindOfMember, short = false): string {
+  return m("memberTitle", { access: accessWord(member.access), kind: memberKindText(member, short) });
 }
 
 const OPERATORS: Record<string, string> = {
@@ -204,19 +249,27 @@ export interface RelationChip {
   title: string;
 }
 
-export interface RelationsBar {
-  callers: RelationChip[];
-  callees: RelationChip[];
+/** The relations of one group on one side: "Calls 4", "Used by 3". */
+export interface RelationGroup {
+  group: MemberRelationGroup;
+  chips: RelationChip[];
   /** Those not shown, beyond `max` and beyond what the server sent. */
-  moreCallers: number;
-  moreCallees: number;
+  more: number;
+  /** All of the group: shown and not shown. */
+  total: number;
 }
 
-const EDGE_KEYS: Record<string, "call" | "use" | "event"> = { call: "call", use: "use", event: "event" };
+export interface RelationsBar {
+  /** Who calls, uses or subscribes to the member, one entry per group that has any, in `MEMBER_RELATION_GROUPS` order. */
+  callers: RelationGroup[];
+  /** What the member calls, uses or subscribes to, the same way. */
+  callees: RelationGroup[];
+}
 
 /**
- * The bar for the member being read: who calls or uses it, what it calls or uses, most frequent first, at most
- * `max` of each. Null when the model knows no relations between members.
+ * The bar for the member being read: who calls or uses it, what it calls or uses, calls and uses apart (a use is no
+ * call), most frequent first, at most `max` of each group. A group without any is left out. Null when the model knows
+ * no relations between members.
  */
 export function relationsBar(r: MemberRelations | null, ownType: string, max = 6): RelationsBar | null {
   if (!r || !r.known) return null;
@@ -225,17 +278,29 @@ export function relationsBar(r: MemberRelations | null, ownType: string, max = 6
     const ctor = x.kind === "constructor";
     const name = ctor ? `new ${x.owner}` : memberLabel(x.name, x.kind, x.owner);
     const full = ctor ? name : `${x.owner}.${name}`;
-    const edge = EDGE_KEYS[x.edge] ?? "use";
-    const parts = [m(`${edge}${incoming ? "In" : "Out"}`, { member: full }), m("times", { count: x.count }), locale() === "de" ? memberKindWord(x.kind) : x.kind];
+    const edge = memberRelationGroup(x.edge);
+    const parts = [m(`${edge}${incoming ? "In" : "Out"}`, { member: full }), m("times", { count: x.count }), memberKindText(x)];
     if (x.uncertain) parts.push(uncertainText(x.uncertainReason));
     return { relation: x, label: `${x.type === ownType || ctor ? name : full}${x.count > 1 ? ` ×${x.count}` : ""}`, title: parts.join(" · ") };
   };
-  return {
-    callers: r.callers.slice(0, max).map((x) => chip(x, true)),
-    callees: r.callees.slice(0, max).map((x) => chip(x, false)),
-    moreCallers: Math.max(0, r.callers.length - max) + r.moreCallers,
-    moreCallees: Math.max(0, r.callees.length - max) + r.moreCallees,
-  };
+  const side = (list: readonly MemberRelation[], beyond: Partial<Record<MemberRelationGroup, number>>, incoming: boolean): RelationGroup[] =>
+    MEMBER_RELATION_GROUPS.flatMap((group) => {
+      const all = list.filter((x) => memberRelationGroup(x.edge) === group);
+      const chips = all.slice(0, max).map((x) => chip(x, incoming));
+      const more = Math.max(0, all.length - max) + (beyond[group] ?? 0);
+      return chips.length + more > 0 ? [{ group, chips, more, total: chips.length + more }] : [];
+    });
+  return { callers: side(r.callers, r.moreByGroup.callers, true), callees: side(r.callees, r.moreByGroup.callees, false) };
+}
+
+/** The label of a group of the relations bar with its count: "Calls 4", "Used by 3" / "Ruft 4 auf", "Benutzt von 3". */
+export function relationGroupLabel(g: Pick<RelationGroup, "group" | "total">, incoming: boolean): string {
+  return m(`${g.group}Group${incoming ? "In" : "Out"}`, { count: g.total });
+}
+
+/** The label of a side of the relations bar without any: "Called or used by" / "Aufgerufen oder benutzt von". */
+export function relationSideLabel(incoming: boolean): string {
+  return m(incoming ? "noneGroupIn" : "noneGroupOut");
 }
 
 // --- reading position ------------------------------------------------------------------------------------------
@@ -568,7 +633,7 @@ export function livesWithTypeText(floor: Pick<Floor, "facts">): { text: string; 
  * What a member is, for its tooltip: the declaration as written where the model gives it, else "public method"; and
  * its summary on a line of its own.
  */
-export function memberHeadline(floor: Pick<Floor, "access" | "kind" | "facts">): string {
+export function memberHeadline(floor: Pick<Floor, "access" | "kind" | "nativeKind" | "facts">): string {
   const head = floor.facts?.signature ?? memberTitle(floor);
   return floor.facts?.summary ? `${head}\n${floor.facts.summary}` : head;
 }

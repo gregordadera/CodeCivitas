@@ -4,14 +4,14 @@ import { describe, expect, it } from "vitest";
 import { LENS_METRICS, LENSES } from "../src/index.js";
 import { readJson, validators } from "./helpers.js";
 
-const { model, scene, tour } = validators();
+const { model, scene, tour, proposal } = validators();
 const examplesDir = fileURLToPath(new URL("../../../schema/examples/", import.meta.url));
 
 describe("JSON Schema", () => {
   for (const file of readdirSync(examplesDir)) {
     it(`accepts example ${file}`, () => {
       const data = readJson(`schema/examples/${file}`);
-      const validate = file.endsWith(".model.json") ? model : file.endsWith(".tour.json") ? tour : scene;
+      const validate = file.endsWith(".model.json") ? model : file.endsWith(".tour.json") ? tour : file.endsWith(".proposal.json") ? proposal : scene;
       const ok = validate(data);
       expect(validate.errors ?? []).toEqual([]);
       expect(ok).toBe(true);

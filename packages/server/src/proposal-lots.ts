@@ -247,11 +247,12 @@ export function layoutLots(
   model: Model,
   plan: CityPlan,
   asks: readonly LotAsk[],
-  options: { zoning?: LayoutZoning | null; groups?: GroupBoxes | null } = {},
+  options: { zoning?: LayoutZoning | null; groups?: GroupBoxes | null; fold?: boolean } = {},
 ): LotLayout {
   const start = performance.now();
   const after = modelAfterSteps(model, preview);
-  const built = layoutModel(after, { plan, zoning: options.zoning ?? null });
+  // Folded as the city shown (`LayoutOptions.fold`): its plan knows only the buildings of that state.
+  const built = layoutModel(after, { plan, zoning: options.zoning ?? null, fold: options.fold === true });
   const ms = performance.now() - start;
   const city = built.city;
   const nodes = new Map<string, number>();
@@ -379,7 +380,7 @@ export function roomOf(candidates: readonly RoomCandidate[] | undefined, city: C
  * they are. In the main thread; `ProposalStore` uses it only without a worker (`ModelWorker`).
  */
 export function estimateLots(preview: ProposalPreview, model: Model, plan: CityPlan, asks: readonly EstimateAsk[], options: EstimateOptions = {}): EstimateResult {
-  const laid = layoutLots(preview, model, plan, asks, { zoning: options.zoning ?? null, groups: options.city ? groupBoxesOf(options.city) : null });
+  const laid = layoutLots(preview, model, plan, asks, { zoning: options.zoning ?? null, groups: options.city ? groupBoxesOf(options.city) : null, fold: options.city?.folded !== undefined });
   let placed = 0;
   asks.forEach((a, k) => {
     const lot = laid.lots[k];

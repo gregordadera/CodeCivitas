@@ -10,6 +10,7 @@
  */
 
 import type { Model } from "./model.js";
+import { pathMemberRef } from "./path-ids.js";
 import { symbolIndexOf } from "./proposal.js";
 import type { SymbolRef } from "./scene.js";
 import { checkTourSymbols, hasMemberData, memberRefOwner, type Tour, type TourLevel, type TourOrigin, type TourRefFound } from "./tour.js";
@@ -100,6 +101,12 @@ export function modelRefExists(model: Model): (ref: SymbolRef) => TourRefFound {
     if (ids.has(ref)) return true;
     // A member ID names one overload: exactly, or it is gone (as `tourSymbolLookup` reads it for the document).
     if (ref.startsWith("m:")) return false;
+    const path = pathMemberRef(ref);
+    if (path) {
+      const owner = typeOf(path.owner);
+      const list = owner === null ? [] : (byType.get(owner) ?? []);
+      return list.includes(path.name) || list.some((n) => n.toLowerCase() === path.name.toLowerCase());
+    }
     const dot = ref.lastIndexOf(".");
     if (dot <= 0) return false;
     const owner = typeOf(ref.slice(0, dot));

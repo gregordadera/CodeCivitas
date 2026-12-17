@@ -5,9 +5,7 @@
  */
 
 import { execFile, type ChildProcess } from "node:child_process";
-import { existsSync, statSync } from "node:fs";
 import { homedir } from "node:os";
-import { delimiter, extname, isAbsolute, join } from "node:path";
 import type { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { AicbError, saidLast } from "./errors.js";
 import type { AicbLaunch } from "./types.js";
@@ -128,27 +126,6 @@ export function withoutHome(text: string, home: string = homedir()): string {
 /** How many of AICB's last stderr lines an error names, and how long each may be. */
 const LAST_LINES = 3;
 const LAST_LINE_CHARS = 200;
-
-/** The file a command runs: itself when it is a path, else the first match on PATH (with PATHEXT on Windows). */
-export function findExecutable(command: string, env: NodeJS.ProcessEnv = process.env): string | null {
-  const isFile = (p: string) => {
-    try {
-      return existsSync(p) && statSync(p).isFile();
-    } catch {
-      return false;
-    }
-  };
-  const extensions = process.platform === "win32" && extname(command) === ""
-    ? (env.PATHEXT ?? ".COM;.EXE;.BAT;.CMD").split(";").filter((e) => e !== "")
-    : [""];
-  const firstFile = (base: string) => extensions.map((e) => base + e).find(isFile) ?? null;
-  if (isAbsolute(command) || command.includes("/") || command.includes("\\")) return firstFile(command);
-  for (const dir of (env.PATH ?? env.Path ?? "").split(delimiter)) {
-    const hit = dir.trim() === "" ? null : firstFile(join(dir.replace(/^"|"$/g, ""), command));
-    if (hit) return hit;
-  }
-  return null;
-}
 
 /** The head of an entry of AICB's log below a warning ("info: Category[0]"); its text follows on indented lines. */
 const LOG_CHATTER = /^(trce|dbug|info): /;

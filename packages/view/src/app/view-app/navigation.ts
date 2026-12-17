@@ -278,12 +278,16 @@ export class Navigation {
     }
   }
 
-  /** Asks for the details of the one selected building; with none, the card has no details. */
+  /**
+   * Asks for the details of the one selected building; with none, the card has no details. A selected folded type
+   * (`CityPackage.folded`) lies in the building of its file: its own details, by its ID, not those of that building.
+   */
   requestSelectedDetails(): void {
     const selected = this.host.selectedIndices();
     const only = selected.length === 1 ? selected[0]! : null;
     if (only !== null && this.host.city?.kind[only] === NodeKind.Building) {
-      this.host.askDetails(this.host.idOf(only));
+      const ids = this.host.current.select;
+      this.host.askDetails(ids.length === 1 ? ids[0]! : this.host.idOf(only));
     } else {
       this.host.emit({ type: "details", details: null });
     }

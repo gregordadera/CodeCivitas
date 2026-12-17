@@ -1,0 +1,13 @@
+{
+  "schema": "codecivitas.proposal/0.1",
+  "title": "Call the invoice store a repository",
+  "origin": "agent",
+  "reason": "The interface loads and saves invoices; the rest of the code calls such types repositories.",
+  "steps": [
+    {
+      "op": "rename",
+      "target": "Shop.Billing.IInvoiceStore",
+      "name": "IInvoiceRepository"
+    }
+  ]
+}
