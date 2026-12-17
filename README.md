@@ -221,7 +221,7 @@ can show more languages:
 
 | Analyzer | Languages | Source code | Status |
 |---|---|---|---|
-| [AICB](https://github.com/gregordadera/aicb-roslyn-mcp) | C# / .NET | closed | available |
+| [AICB for C#](https://github.com/gregordadera/aicb-roslyn-mcp) | C# / .NET | closed | available |
 | [EcmaScope](https://github.com/gregordadera/EcmaScope) | TypeScript, JavaScript | open (Apache-2.0) | available |
 | [SerpentScope](https://github.com/gregordadera/SerpentScope) | Python | open (Apache-2.0) | in development |
 | [AICB for Java and Kotlin](https://github.com/gregordadera/aicb-jvm-mcp) | Java, Kotlin | closed | in development |
