@@ -196,7 +196,7 @@ can show more languages:
 | [SerpentScope](https://github.com/gregordadera/SerpentScope) | Python | open (Apache-2.0) | in development |
 | [AICB for Java and Kotlin](https://github.com/gregordadera/aicb-jvm-mcp) | Java, Kotlin | closed | in development |
 | [AICB for C and C++](https://github.com/gregordadera/aicb-cpp-mcp) | C, C++ | closed | in development |
-| [BurrowScope](https://github.com/gregordadera/BurrowScope) | Go | open (Apache-2.0) | in development |
+| [GobanScope](https://github.com/gregordadera/GobanScope) | Go | open (Apache-2.0) | in development |
 | [ElephantScope](https://github.com/gregordadera/ElephantScope) | PHP | open (Apache-2.0) | in development |
 
 The city itself does not care which language it shows. **You are welcome to fork CodeCivitas** and connect an

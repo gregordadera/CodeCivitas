@@ -200,7 +200,7 @@ Modell, damit die Stadt mehr Sprachen zeigen kann:
 | [SerpentScope](https://github.com/gregordadera/SerpentScope) | Python | offen (Apache-2.0) | in Arbeit |
 | [AICB for Java and Kotlin](https://github.com/gregordadera/aicb-jvm-mcp) | Java, Kotlin | geschlossen | in Arbeit |
 | [AICB for C and C++](https://github.com/gregordadera/aicb-cpp-mcp) | C, C++ | geschlossen | in Arbeit |
-| [BurrowScope](https://github.com/gregordadera/BurrowScope) | Go | offen (Apache-2.0) | in Arbeit |
+| [GobanScope](https://github.com/gregordadera/GobanScope) | Go | offen (Apache-2.0) | in Arbeit |
 | [ElephantScope](https://github.com/gregordadera/ElephantScope) | PHP | offen (Apache-2.0) | in Arbeit |
 
 Der Stadt selbst ist egal, welche Sprache sie zeigt. **Du bist eingeladen, CodeCivitas zu forken** und ein
