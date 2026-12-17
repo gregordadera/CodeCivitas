@@ -228,6 +228,7 @@ can show more languages:
 | [AICB for C and C++](https://github.com/gregordadera/aicb-cpp-mcp) | C, C++ | closed | in development |
 | [GobanScope](https://github.com/gregordadera/GobanScope) | Go | open (Apache-2.0) | in development |
 | [ElephantScope](https://github.com/gregordadera/ElephantScope) | PHP | open (Apache-2.0) | in development |
+| [HermitScope](https://github.com/gregordadera/HermitScope) | Rust | open (Apache-2.0) | in development |
 
 The city itself does not care which language it shows. **You are welcome to fork CodeCivitas** and connect an
 analyzer for any other language. We would love to see it. The model it reads is an open

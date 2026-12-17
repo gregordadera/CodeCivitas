@@ -237,6 +237,7 @@ Modell, damit die Stadt mehr Sprachen zeigen kann:
 | [AICB for C and C++](https://github.com/gregordadera/aicb-cpp-mcp) | C, C++ | geschlossen | in Arbeit |
 | [GobanScope](https://github.com/gregordadera/GobanScope) | Go | offen (Apache-2.0) | in Arbeit |
 | [ElephantScope](https://github.com/gregordadera/ElephantScope) | PHP | offen (Apache-2.0) | in Arbeit |
+| [HermitScope](https://github.com/gregordadera/HermitScope) | Rust | offen (Apache-2.0) | in Arbeit |
 
 Der Stadt selbst ist egal, welche Sprache sie zeigt. **Du bist eingeladen, CodeCivitas zu forken** und ein
 Analysewerkzeug für jede andere Sprache anzuschließen. Wir würden es gern sehen. Das
